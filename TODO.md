@@ -1,0 +1,74 @@
+# SonicX — TODO
+
+Plan: Tauri 2 desktop app + native scsynth (from Sonic Pi.app in dev), port sonic-browser Studio first.
+sonic-browser is read-only — we copy from it, never modify it.
+
+## Phase 1 — Setup
+- [x] Install Rust toolchain via rustup — verify: `cargo --version` and `rustc --version` print versions
+  - Verified: rustup ran; `cargo 1.100.0`, `rustc 1.100.0` (existing ~/.cargo toolchain updated from 1.92).
+- [x] Scaffold Tauri 2 + React-TS + Vite project in `logic-pi/` (`src/`, `src-tauri/`) — verify: `npm install` succeeds and `cargo build` in `src-tauri/` passes
+  - Verified: `npm install` 0 vulnerabilities; `cargo build` finished OK (48s). Window title set to "Logic Pi", 1280x800.
+- [x] Run the app shell — verify: `npm run tauri dev` opens the app window
+  - Verified: `target/debug/logic-pi` running; user screenshot shows "Logic Pi" window with Tauri starter page.
+
+## Phase 2 — Native engine (scsynth)
+- [x] Rust `engine/process.rs`: locate scsynth + plugins in Sonic Pi.app, spawn with `-u 57130 -i 0 -o 2 -U <plugins>` — verify: process starts, scsynth stdout shows "SuperCollider 3 server ready"
+  - Verified: dev log shows `[scsynth] SuperCollider 3 server ready.`; `ps` shows scsynth (port 57130, not 57110 to avoid clashing with Sonic Pi) as child of `target/debug/sonicx`. Note: Claude's Bash sandbox blocks CoreAudio/UDP — dev app must run unsandboxed.
+- [x] Rust `engine/osc.rs`: UDP OSC send/receive with `rosc`, `/status` polling — verify: `/status.reply` logged
+  - Verified: boot polls `/status` until `/status.reply` → log `[engine] server answering — 44100 Hz`; `/notify 1` acknowledged with `/done /notify`.
+- [x] Load Sonic Pi synthdefs via `/d_loadDir` — verify: `/done /d_loadDir` received
+  - Verified: log `[osc] /done [String("/d_loadDir")]` then `[engine] synthdefs loaded: 164` (from `/status.reply`).
+- [x] Tauri commands `engine_boot`, `engine_status`, `engine_send`, `engine_quit` + events to frontend — verify: frontend logs boot + status events
+  - Verified: user screenshot — UI shows "Engine: ready", scsynth log lines, `[osc] /done /d_loadDir`, `[app] engine ready — 164 synthdefs`. Engine auto-boots on app start.
+- [x] Test button plays `sonic-pi-beep` note 60 — verify: audible note
+  - Verified: user clicked "Play test note" and played the beep (UI log `[app] sent /s_new sonic-pi-beep note 60`).
+- [x] Load samples into buffers (`/b_allocRead`) + play one via `sonic-pi-basic_stereo_player` — verify: audible sample
+  - Verified: log `[engine] samples loaded: 206` (channels/frames via chunked `/b_query`); user heard `loop_amen` (buf 119, 2ch, 1.75s). Fixed: OSC recv buffer was 1536 bytes, truncating large `/b_info` replies.
+- [x] Shut down scsynth on app exit — verify: `pgrep scsynth` empty after quitting the app
+  - Verified: after user quit SonicX, dev command exited 0 and `pgrep -f "scsynth -u 57130"` returned nothing; dev log shows `/done /quit` on each app restart.
+
+## Phase 3 — Port Studio (superseded: user wants a Logic-style UI — see Phase 4)
+- [x] Copy `data/`, `utils/`, `studio/` (incl. unchanged `codeGen.ts`) and needed components/CSS from sonic-browser — verify: `npm run build` type-checks (audio stubbed)
+  - Verified: `npm run build` (tsc + vite) passes, 966 modules. Copied as-is plus `hooks/useSuperSonic.ts`, `hooks/useFxPlayer.ts`, `index.css`; Tone.js kept temporarily; router `Link` in Transport → plain span; `main.tsx` renders StudioPage.
+- [x] `src/engine/client.ts` with the same API shape as `useSuperSonic` — verify: engine boots through the client
+  - Verified: `npm run build` passes; `initEngine()` from `main.tsx` booted scsynth (log: synthdefs 164, samples 206). Audible playback through it is verified in Phase 4 task 4.
+- Studio UI rejected by user ("it has to look like logic pro"); remaining Studio-port tasks replaced by Phase 4.
+
+## Phase 4 — Logic-style main window (plan approved)
+- [x] Theme + app shell + resizable/hideable panels (control bar, library, inspector, tracks, editor, mixer toggle) with placeholders — verify: user screenshot matches agreed layout
+  - Verified: user screenshot 22:21 shows control bar (transport, LCD, toggles, engine dot green "scsynth"), Library with real synth list, Inspector with 2 strips, Tracks with ruler/cycle/3 tracks, Piano Roll editor. `npm run build` passes.
+- [x] Project types, store (reducer + undo/redo), demo song with 3 tracks — verify: `npm run build` passes; demo song regions render in Tracks
+  - Verified: `npm run build` passes; user screenshot 09:45 shows 4-track demo (Kick/Hats/Bass/Lead) with regions + step/note previews, inspector follows selected track, mixer shows per-track strips + Main.
+- [x] Tracks view: ruler, playhead, cycle range, track headers, region move/resize/split/duplicate/delete with snap + zoom — verify: user does each edit; undo restores
+  - Verified: user confirmed move (incl. cross-track, ⌥-copy), resize, split (⌘T at playhead), duplicate, delete, snap, zoom and ⌘Z undo all work; `npm run build` passes.
+- [x] Engine routing (`engine/mixer.ts`: per-track group/bus → fx_pan strip → master basic_mixer) + scheduler (lookahead, timetagged bundles) for synth + sample tracks — verify: user hears demo song in time; cycle + mute/solo work; Stop silences
+  - Verified: user heard the demo song in time through scsynth ("working good"): per-track group/bus → fx_pan strip → basic_mixer; cycle loop, live mute/solo, Stop silences. `npm run build` passes.
+- [x] Editor: piano roll (synth regions) + step grid (sample regions) — verify: editing notes is heard on next pass
+  - Verified: user edited notes/steps while looping and heard changes on the next pass ("works"); fixed note length → sustain (`noteEnvelope`) and stale-scheduler HMR (engine modules now full-reload). `npm run build` passes.
+- [x] Library: synths/samples/FX browser with search, preview, drag to create track/region — verify: preview audible; drag creates region
+  - Verified: user confirmed ("all good") click-preview of synths/samples, drag to empty space creates track + starter region that plays, drag onto same-kind track swaps instrument. `npm run build` passes.
+- [x] Inspector + channel strip, Mixer view, meters via amp_stereo_monitor — verify: fader/pan/mute/solo audible live; meters move
+  - Verified: user screenshot 15:57 + "works": faders/pan/balance/mute/solo live while playing, per-track + Main meters move (amp_stereo_monitor → /sonic-pi/amp). Layout fixed after first review. `npm run build` passes.
+- [x] FX slots per track (with_fx chain on buses, live `/n_set`) — verify: reverb on a track audibly wet; param change live
+  - Verified: user screenshots 16:02/16:06 ("amazing"): reverb on Kick (room/mix live), echo on Hats via Library drag, bypass/remove, mixer strip FX labels. `npm run build` passes.
+- [x] Rust sequencer (`engine/sequencer.rs`): playback snapshot from JS, scheduler thread (10 ms tick, ~200 ms lookahead, timetagged bundles), transport play/stop/locate/update commands, position events, per-run groups for clean stop — replaces the JS timer scheduler — verify: user plays demo 2+ min while using other apps; stays in sync; 0 `late` warnings in the log for that run
+  - Verified: user looped the demo 2+ min while using other apps — "stays in sync now"; fresh log shows 0 `late` warnings (was 1014 with the JS scheduler). `cargo clippy` clean, envelope unit test passes, `npm run build` passes.
+- [x] UI smoothness: `backgroundThrottling: "disabled"`, playhead + meters render in isolated components — verify: `npm run build` + `cargo clippy` clean; playhead smooth while in background
+  - Verified: user confirmed playhead + meters smooth ("yes"); `backgroundThrottling: "disabled"`, playhead/LCD/editor marker/meters are isolated `useLive` components. `npm run build` + `cargo clippy` clean.
+- [x] Loop stretching: long samples triggered once per pattern play at the rate that fills the pattern length exactly (follows tempo) — verify: `loop_amen` region stays locked to the kick
+  - Verified: user: loop_amen stays in sync with the kick; toggling "Stretch to pattern length" while playing takes effect live ("works") after fixing the stale-scsynth boot race (engine status stuck on error blocked live updates). `npm run build` + `cargo clippy` clean.
+- [x] Delete track: ⌘⌫ deletes the selected track; right-click a track header → Delete Track; ⌘Z restores it (incl. while playing) — verify: user deletes the loop track, then undoes
+  - Verified: user: "everything works" — ⌘⌫ and right-click → Delete Track (header, lane, region menus); undo restores. `npm run build` clean.
+- [x] Duplicate + rename track: right-click → Duplicate Track (copy below with instrument, FX, mixer settings, regions); double-click name or right-click → Rename — verify: user duplicates and renames the loop track; ⌘Z undoes each
+  - Verified: user: "everything works" — Duplicate Track and Rename (menu + double-click name); region menu (duplicate/split/delete); webview Reload/Inspect menu hidden. `npm run build` clean.
+- [x] Metronome: click on every beat (accented beat 1) from the Rust sequencer when the metronome button / K is on, live while playing, through Main only (never exported) — verify: user hears the click in time and toggles it while playing
+  - Verified: user: "metronome works" (Rust sequencer clicks via elec_tick into Main, accented beat 1, live toggle). `cargo clippy` + `npm run build` clean.
+- [x] `.rb` export of the arrangement (timed `in_thread`s, `with_fx`, codeGen per region) via Tauri save dialog — verify: exported file plays the same song in Sonic Pi.app
+  - Verified: user ran the exported demo (+ reverb on Bass, stretched loop_tabla) in Sonic Pi.app — "works". New exporter `src/project/exportRb.ts` (same envelope/stretch rules as playback) instead of Studio codeGen; Save dialog via tauri-plugin-dialog + `save_text_file` command; ⇧⌘E. Build + clippy clean.
+  - Note: stretched sample tracks (`stretchEnabled`) export as `sample :name, beat_stretch: stretchBeats(pattern)`.
+  - Note: export must use the same note envelope as playback (`noteEnvelope` in `engine/scheduler.ts`: when a release is set, sustain = note length).
+- [x] Cleanup: remove old Studio files, Tone.js, `hooks/useFxPlayer.ts` — verify: `npm run build` and `cargo clippy` clean
+  - Verified: removed `src/studio/`, `src/hooks/`, `src/utils/`, `src/index.css`, unused `data/chords.ts` + `data/loopDurations.ts`, Tone.js, the old `useEngine` hook and `silenceAll`; `npm run build` (47 modules) + `cargo clippy --all-targets` clean, `cargo test` passes.
+
+## Phase 5 — Packaging (to be detailed later)
+- [ ] Plan bundling scsynth/plugins/synthdefs/samples, signing/notarization, Linux AppImage, licensing review — verify: plan approved

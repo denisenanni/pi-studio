@@ -1,0 +1,24 @@
+# Workflow rules
+
+## 1. Ask before starting
+- Before changing any file, running a command that has side effects, or installing anything, restate what you understood the task to be and how you plan to do it, then wait for my explicit "go".
+- If anything is ambiguous, ask instead of guessing. Group your questions into one message.
+- Exception: read-only work (reading files, searching, running tests or linters that change nothing) doesn't need approval.
+
+## 2. Plan before deciding
+- For any task involving a decision (architecture, library choice, data model, refactor approach, anything with more than one reasonable option), work in plan mode: investigate read-only, then present the options, the trade-offs, and your recommendation.
+- Don't implement anything until I've approved the plan.
+- If you're not in plan mode and the task needs a decision, stop and tell me to switch to plan mode (Shift+Tab).
+
+## 3. TODO.md is the source of truth
+- Keep a `TODO.md` in the project root. Create it if it doesn't exist.
+- After I approve a plan and before you write any code, add the tasks to `TODO.md` as checkboxes, small enough that each one can be verified on its own:
+  - [ ] Task description, plus how it will be verified
+- Work on one task at a time. Mark the current one with `(in progress)`.
+- Keep completed tasks in the file. Don't delete them.
+
+## 4. Verify before checking off
+- Tick a box `[x]` only after you've confirmed the task actually works: the build passes, the tests pass, or you ran it and saw the expected output. Writing the code isn't enough.
+- Under the checked item, write one line saying how you verified it.
+- If verification fails, leave the box unchecked, write `BLOCKED:` plus the reason, and tell me. Don't move on to the next task.
+- When everything is done, re-read `TODO.md` and confirm that nothing is unchecked or blocked.

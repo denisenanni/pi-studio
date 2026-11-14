@@ -1,0 +1,251 @@
+// Project state: reducer with undo/redo. UI selection lives alongside but isn't undoable.
+
+import { useCallback, useReducer } from "react";
+import { makeDemoProject } from "./demo";
+import { emptyPattern, newId, TRACK_COLORS, type Pattern, type Project, type Region, type Track } from "./types";
+
+export type Selection = { trackId: string | null; regionIds: string[] };
+
+export type StoreState = {
+  project: Project;
+  selection: Selection;
+  undo: Project[];
+  redo: Project[];
+};
+
+export type Action =
+  // transport / song
+  | { type: "setBpm"; bpm: number }
+  | { type: "setCycle"; on?: boolean; startBar?: number; endBar?: number }
+  // selection (not undoable)
+  | { type: "selectTrack"; trackId: string }
+  | { type: "selectRegions"; regionIds: string[]; trackId?: string }
+  // tracks
+  | { type: "addTrack"; track: Partial<Track> & Pick<Track, "name" | "kind">; region?: { startBar: number; lengthBars: number; pattern: Pattern; name?: string } }
+  | { type: "updateTrack"; trackId: string; patch: Partial<Track>; undoable?: boolean }
+  | { type: "deleteTrack"; trackId: string }
+  | { type: "duplicateTrack"; trackId: string }
+  // regions
+  | { type: "addRegion"; trackId: string; startBar: number; lengthBars: number; pattern?: Pattern; name?: string }
+  | { type: "moveRegions"; regionIds: string[]; deltaBars: number; trackDelta?: number; copy?: boolean }
+  | { type: "resizeRegion"; regionId: string; lengthBars: number }
+  | { type: "splitRegions"; regionIds: string[]; atBar: number }
+  | { type: "duplicateRegions"; regionIds: string[] }
+  | { type: "deleteRegions"; regionIds: string[] }
+  | { type: "updatePattern"; regionId: string; pattern: Pattern }
+  // mixer
+  | { type: "setMasterDb"; db: number; undoable?: boolean }
+  | { type: "setMasterPan"; pan: number; undoable?: boolean }
+  // history
+  | { type: "checkpoint" }      // push an undo step now (start of a fader/knob drag)
+  | { type: "undo" }
+  | { type: "redo" }
+  | { type: "load"; project: Project };
+
+const MAX_UNDO = 100;
+const MIN_REGION_BARS = 0.25;
+
+function commit(state: StoreState, project: Project, selection = state.selection): StoreState {
+  if (project === state.project) return state;
+  return {
+    project,
+    selection,
+    undo: [...state.undo.slice(-(MAX_UNDO - 1)), state.project],
+    redo: [],
+  };
+}
+
+function mapRegions(p: Project, ids: string[], fn: (r: Region) => Region): Project {
+  const set = new Set(ids);
+  return { ...p, regions: p.regions.map((r) => (set.has(r.id) ? fn(r) : r)) };
+}
+
+export function reducer(state: StoreState, action: Action): StoreState {
+  const p = state.project;
+  switch (action.type) {
+    case "setBpm":
+      return commit(state, { ...p, bpm: action.bpm });
+
+    case "setCycle":
+      return commit(state, {
+        ...p,
+        cycle: {
+          on: action.on ?? p.cycle.on,
+          startBar: action.startBar ?? p.cycle.startBar,
+          endBar: action.endBar ?? p.cycle.endBar,
+        },
+      });
+
+    case "selectTrack":
+      return { ...state, selection: { trackId: action.trackId, regionIds: [] } };
+
+    case "selectRegions": {
+      const first = p.regions.find((r) => r.id === action.regionIds[0]);
+      return {
+        ...state,
+        selection: { trackId: action.trackId ?? first?.trackId ?? state.selection.trackId, regionIds: action.regionIds },
+      };
+    }
+
+    case "addTrack": {
+      const t: Track = {
+        id: newId("trk"),
+        color: TRACK_COLORS[p.tracks.length % TRACK_COLORS.length],
+        synth: "beep", sample: "bd_haus", fxChain: [], volumeDb: -6, pan: 0,
+        mute: false, solo: false, params: {}, rrandParams: {},
+        ...action.track,
+      };
+      if (!action.region) return commit(state, { ...p, tracks: [...p.tracks, t] }, { trackId: t.id, regionIds: [] });
+      const { name: regionName, ...placement } = action.region;
+      const r: Region = { id: newId("rgn"), trackId: t.id, name: regionName ?? t.name, ...placement };
+      return commit(state, { ...p, tracks: [...p.tracks, t], regions: [...p.regions, r] }, { trackId: t.id, regionIds: [r.id] });
+    }
+
+    case "updateTrack": {
+      const next = { ...p, tracks: p.tracks.map((t) => (t.id === action.trackId ? { ...t, ...action.patch } : t)) };
+      // Fader drags etc. can opt out of undo to avoid one entry per pixel.
+      return action.undoable === false ? { ...state, project: next } : commit(state, next);
+    }
+
+    case "duplicateTrack": {
+      const i = p.tracks.findIndex((t) => t.id === action.trackId);
+      if (i < 0) return state;
+      const src = p.tracks[i];
+      const copy: Track = {
+        ...structuredClone(src),
+        id: newId("trk"),
+        name: `${src.name} copy`,
+        solo: false,
+        fxChain: src.fxChain.map((f) => ({ ...structuredClone(f), id: newId("fx") })),
+      };
+      const regions = p.regions
+        .filter((r) => r.trackId === src.id)
+        .map((r) => ({ ...structuredClone(r), id: newId("rgn"), trackId: copy.id }));
+      const tracks = [...p.tracks.slice(0, i + 1), copy, ...p.tracks.slice(i + 1)];
+      return commit(state, { ...p, tracks, regions: [...p.regions, ...regions] }, { trackId: copy.id, regionIds: [] });
+    }
+
+    case "deleteTrack":
+      return commit(
+        state,
+        { ...p, tracks: p.tracks.filter((t) => t.id !== action.trackId), regions: p.regions.filter((r) => r.trackId !== action.trackId) },
+        { trackId: null, regionIds: [] },
+      );
+
+    case "addRegion": {
+      const r: Region = {
+        id: newId("rgn"),
+        trackId: action.trackId,
+        name: action.name ?? p.tracks.find((t) => t.id === action.trackId)?.name ?? "Region",
+        startBar: action.startBar,
+        lengthBars: action.lengthBars,
+        pattern: action.pattern ?? emptyPattern(1),
+      };
+      return commit(state, { ...p, regions: [...p.regions, r] }, { trackId: r.trackId, regionIds: [r.id] });
+    }
+
+    case "moveRegions": {
+      const td = action.trackDelta ?? 0;
+      if (action.deltaBars === 0 && td === 0 && !action.copy) return state;
+      const idx = new Map(p.tracks.map((t, i) => [t.id, i]));
+      const set = new Set(action.regionIds);
+      const moved = (r: Region): Region => {
+        const from = idx.get(r.trackId) ?? 0;
+        const target = p.tracks[Math.min(p.tracks.length - 1, Math.max(0, from + td))];
+        // Only land on a track of the same kind (synth notes vs sample steps).
+        const trackId = target && target.kind === p.tracks[from]?.kind ? target.id : r.trackId;
+        return { ...r, startBar: Math.max(0, r.startBar + action.deltaBars), trackId };
+      };
+      if (action.copy) {
+        const copies = p.regions.filter((r) => set.has(r.id)).map((r) => ({ ...moved(structuredClone(r)), id: newId("rgn") }));
+        return commit(state, { ...p, regions: [...p.regions, ...copies] }, { ...state.selection, regionIds: copies.map((c) => c.id) });
+      }
+      return commit(state, { ...p, regions: p.regions.map((r) => (set.has(r.id) ? moved(r) : r)) });
+    }
+
+    case "resizeRegion":
+      return commit(state, mapRegions(p, [action.regionId], (r) => ({ ...r, lengthBars: Math.max(MIN_REGION_BARS, action.lengthBars) })));
+
+    case "splitRegions": {
+      const newSel: string[] = [];
+      let changed = false;
+      const regions = p.regions.flatMap((r) => {
+        if (!action.regionIds.includes(r.id)) return [r];
+        const cut = action.atBar - r.startBar;
+        if (cut < MIN_REGION_BARS || r.lengthBars - cut < MIN_REGION_BARS) return [r];
+        changed = true;
+        const left: Region = { ...r, lengthBars: cut };
+        const right: Region = {
+          ...structuredClone(r), id: newId("rgn"), startBar: action.atBar, lengthBars: r.lengthBars - cut,
+          patternOffset: (r.patternOffset ?? 0) + cut,
+        };
+        newSel.push(right.id);
+        return [left, right];
+      });
+      if (!changed) return state;
+      return commit(state, { ...p, regions }, { ...state.selection, regionIds: newSel });
+    }
+
+    case "duplicateRegions": {
+      const src = p.regions.filter((r) => action.regionIds.includes(r.id));
+      if (src.length === 0) return state;
+      const end = Math.max(...src.map((r) => r.startBar + r.lengthBars));
+      const start = Math.min(...src.map((r) => r.startBar));
+      const copies = src.map((r) => ({ ...structuredClone(r), id: newId("rgn"), startBar: r.startBar + (end - start) }));
+      return commit(state, { ...p, regions: [...p.regions, ...copies] }, { ...state.selection, regionIds: copies.map((c) => c.id) });
+    }
+
+    case "deleteRegions":
+      if (action.regionIds.length === 0) return state;
+      return commit(
+        state,
+        { ...p, regions: p.regions.filter((r) => !action.regionIds.includes(r.id)) },
+        { ...state.selection, regionIds: [] },
+      );
+
+    case "updatePattern":
+      return commit(state, mapRegions(p, [action.regionId], (r) => ({ ...r, pattern: action.pattern })));
+
+    case "setMasterDb": {
+      const next = { ...p, masterDb: action.db };
+      return action.undoable === false ? { ...state, project: next } : commit(state, next);
+    }
+
+    case "setMasterPan": {
+      const next = { ...p, masterPan: action.pan };
+      return action.undoable === false ? { ...state, project: next } : commit(state, next);
+    }
+
+    case "checkpoint":
+      return { ...state, undo: [...state.undo.slice(-(MAX_UNDO - 1)), p], redo: [] };
+
+    case "undo": {
+      const prev = state.undo[state.undo.length - 1];
+      if (!prev) return state;
+      return { ...state, project: prev, undo: state.undo.slice(0, -1), redo: [...state.redo, p] };
+    }
+
+    case "redo": {
+      const next = state.redo[state.redo.length - 1];
+      if (!next) return state;
+      return { ...state, project: next, redo: state.redo.slice(0, -1), undo: [...state.undo, p] };
+    }
+
+    case "load":
+      return { project: action.project, selection: { trackId: action.project.tracks[0]?.id ?? null, regionIds: [] }, undo: [], redo: [] };
+  }
+}
+
+function init(): StoreState {
+  const project = makeDemoProject();
+  return { project, selection: { trackId: project.tracks[0]?.id ?? null, regionIds: [] }, undo: [], redo: [] };
+}
+
+export function useProjectStore() {
+  const [state, dispatch] = useReducer(reducer, undefined, init);
+  const canUndo = state.undo.length > 0;
+  const canRedo = state.redo.length > 0;
+  const undo = useCallback(() => dispatch({ type: "undo" }), []);
+  const redo = useCallback(() => dispatch({ type: "redo" }), []);
+  return { state, dispatch, canUndo, canRedo, undo, redo };
+}

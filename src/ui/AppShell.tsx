@@ -1,0 +1,293 @@
+import { useCallback, useEffect, useState } from "react";
+import { ControlBar, type PanelToggles } from "./ControlBar";
+import { Library } from "./Library";
+import { ChannelStrip, type DragPhase } from "./ChannelStrip";
+import { useMeterEngine } from "./useMeters";
+import { FxSlots } from "./FxSlots";
+import { stretchEnabled } from "../project/stretch";
+import { exportRb } from "../project/exportRb";
+import { save } from "@tauri-apps/plugin-dialog";
+import { invoke } from "@tauri-apps/api/core";
+import { SYNTH_FX_LIST } from "../data/synthFx";
+import type { Track } from "../project/types";
+import { Tracks, clampZoom, type SnapMode } from "./Tracks";
+import { Editor } from "./Editor";
+import { useResizable } from "./useResizable";
+import { useEngineStatus } from "./useEngineStatus";
+import { useProjectStore } from "../project/store";
+import { usePlayback } from "../project/usePlayback";
+import "./theme.css";
+
+const MAIN_COLOR = "#b9bbc1";
+
+function readToggles(): PanelToggles {
+  const fallback = { library: true, inspector: true, editor: true, mixer: false };
+  try {
+    const raw = localStorage.getItem("sx-panels");
+    if (raw) return { ...fallback, ...JSON.parse(raw) };
+  } catch { /* ignore */ }
+  return fallback;
+}
+
+function readStored<T>(key: string, fallback: T): T {
+  try {
+    const raw = localStorage.getItem(key);
+    if (raw) return JSON.parse(raw) as T;
+  } catch { /* ignore */ }
+  return fallback;
+}
+function store(key: string, value: unknown) {
+  try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* ignore */ }
+}
+
+const NOTE_LABEL: Record<string, string> = { major: "major", minor: "minor" };
+
+export function AppShell() {
+  const engine = useEngineStatus();
+  const { state, dispatch, undo, redo } = useProjectStore();
+  const { project, selection } = state;
+  const [panels, setPanels] = useState<PanelToggles>(readToggles);
+  const [metronomeOn, setMetronomeOn] = useState(false);
+  const [barPx, setBarPx] = useState<number>(() => clampZoom(readStored("sx-zoom", 96)));
+  const [snap, setSnap] = useState<SnapMode>(() => readStored<SnapMode>("sx-snap", "bar"));
+  const { playing, playhead, play, stop, togglePlay, locate } = usePlayback(project, engine.kind === "ready", metronomeOn);
+
+  const zoom = useCallback((px: number) => { const z = clampZoom(px); setBarPx(z); store("sx-zoom", z); }, []);
+  const changeSnap = useCallback((s: SnapMode) => { setSnap(s); store("sx-snap", s); }, []);
+
+  const library = useResizable({ storageKey: "sx-w-library", initial: 230, min: 170, max: 420, axis: "x" });
+  const inspector = useResizable({ storageKey: "sx-w-inspector", initial: 210, min: 180, max: 320, axis: "x" });
+  const bottom = useResizable({ storageKey: "sx-h-bottom", initial: 280, min: 140, max: 640, axis: "y", direction: -1 });
+
+  const togglePanel = useCallback((key: keyof PanelToggles) => {
+    setPanels((prev) => {
+      const next = { ...prev, [key]: !prev[key] };
+      // Editor and mixer share the bottom area — opening one closes the other.
+      if (key === "editor" && next.editor) next.mixer = false;
+      if (key === "mixer" && next.mixer) next.editor = false;
+      try { localStorage.setItem("sx-panels", JSON.stringify(next)); } catch { /* ignore */ }
+      return next;
+    });
+  }, []);
+
+  const openEditor = useCallback(() => {
+    setPanels((prev) => {
+      if (prev.editor) return prev;
+      const next = { ...prev, editor: true, mixer: false };
+      try { localStorage.setItem("sx-panels", JSON.stringify(next)); } catch { /* ignore */ }
+      return next;
+    });
+  }, []);
+
+  // .rb export: native Save dialog, then write via the backend.
+  const [toast, setToast] = useState<{ text: string; error?: boolean } | null>(null);
+  const showToast = useCallback((text: string, error = false) => {
+    setToast({ text, error });
+    window.setTimeout(() => setToast((t) => (t?.text === text ? null : t)), 4000);
+  }, []);
+  const exportSong = useCallback(async () => {
+    try {
+      const path = await save({
+        title: "Export as Sonic Pi code",
+        defaultPath: `${project.name.replace(/[^\w\- ]+/g, "").trim() || "song"}.rb`,
+        filters: [{ name: "Sonic Pi code", extensions: ["rb"] }],
+      });
+      if (!path) return; // cancelled
+      await invoke("save_text_file", { path, contents: exportRb(project) });
+      showToast(`Exported ${path.split("/").pop()}`);
+    } catch (err) {
+      showToast(`Export failed: ${String(err)}`, true);
+    }
+  }, [project, showToast]);
+
+  // Key commands.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) return;
+      const k = e.key.toLowerCase();
+      const sel = selection.regionIds;
+      if (e.metaKey) {
+        if (k === "e" && e.shiftKey) { e.preventDefault(); void exportSong(); return; }
+        if (k === "z") { e.preventDefault(); if (e.shiftKey) redo(); else undo(); return; }
+        if ((k === "backspace" || k === "delete") && selection.trackId) {
+          e.preventDefault();
+          dispatch({ type: "deleteTrack", trackId: selection.trackId });
+          return;
+        }
+        if (k === "d") { e.preventDefault(); if (sel.length) dispatch({ type: "duplicateRegions", regionIds: sel }); return; }
+        if (k === "a") { e.preventDefault(); dispatch({ type: "selectRegions", regionIds: project.regions.map((r) => r.id) }); return; }
+        if (k === "t") {
+          // Split at playhead: selected regions, or everything under the playhead on the selected track.
+          e.preventDefault();
+          const playheadBar = playhead.get();
+          const ids = sel.length
+            ? sel
+            : project.regions.filter((r) => r.trackId === selection.trackId && r.startBar < playheadBar && r.startBar + r.lengthBars > playheadBar).map((r) => r.id);
+          if (ids.length) dispatch({ type: "splitRegions", regionIds: ids, atBar: playheadBar });
+          return;
+        }
+        if (k === "=" || k === "+") { e.preventDefault(); zoom(barPx * 1.25); return; }
+        if (k === "-") { e.preventDefault(); zoom(barPx / 1.25); return; }
+        return;
+      }
+      if (e.ctrlKey || e.altKey) return;
+      if ((k === "backspace" || k === "delete") && sel.length) { e.preventDefault(); dispatch({ type: "deleteRegions", regionIds: sel }); return; }
+      if (k === " ") { e.preventDefault(); (document.activeElement as HTMLElement | null)?.blur(); togglePlay(); return; }
+      if (k === "enter" || k === "home") { locate(0); return; }
+      const map: Record<string, keyof PanelToggles> = { y: "library", i: "inspector", e: "editor", x: "mixer" };
+      if (map[k]) { e.preventDefault(); togglePanel(map[k]); }
+      if (k === "c") dispatch({ type: "setCycle", on: !project.cycle.on });
+      if (k === "k") setMetronomeOn((v) => !v);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [togglePanel, undo, redo, dispatch, project, selection, playhead, barPx, zoom, togglePlay, locate, exportSong]);
+
+  const selectedTrack = project.tracks.find((t) => t.id === selection.trackId) ?? null;
+  const bottomOpen = panels.editor || panels.mixer;
+
+  // Channel strips: a drag's first event makes one undo step; the rest update live without undo.
+  useMeterEngine();
+  const trackStrip = (t: Track) => ({
+    name: t.name,
+    color: t.color,
+    volumeDb: t.volumeDb,
+    pan: t.pan,
+    mute: t.mute,
+    solo: t.solo,
+    meterId: t.id,
+    fx: t.fxChain.map((f) => ({ label: SYNTH_FX_LIST.find((d) => d.key === f.fxKey)?.label ?? f.fxKey, bypass: !!f.bypass })),
+    onVolume: (db: number, ph: DragPhase) => {
+      if (ph === "start") dispatch({ type: "checkpoint" });
+      dispatch({ type: "updateTrack", trackId: t.id, patch: { volumeDb: db }, undoable: false });
+    },
+    onPan: (pan: number, ph: DragPhase) => {
+      if (ph === "start") dispatch({ type: "checkpoint" });
+      dispatch({ type: "updateTrack", trackId: t.id, patch: { pan }, undoable: false });
+    },
+    onMute: () => dispatch({ type: "updateTrack", trackId: t.id, patch: { mute: !t.mute } }),
+    onSolo: () => dispatch({ type: "updateTrack", trackId: t.id, patch: { solo: !t.solo } }),
+  });
+  const mainStrip = {
+    name: "Main",
+    color: MAIN_COLOR,
+    panLabel: "Bal",
+    volumeDb: project.masterDb ?? 0,
+    pan: project.masterPan ?? 0,
+    meterId: "main",
+    onPan: (pan: number, ph: DragPhase) => {
+      if (ph === "start") dispatch({ type: "checkpoint" });
+      dispatch({ type: "setMasterPan", pan, undoable: false });
+    },
+    onVolume: (db: number, ph: DragPhase) => {
+      if (ph === "start") dispatch({ type: "checkpoint" });
+      dispatch({ type: "setMasterDb", db, undoable: false });
+    },
+  };
+  const editRegion = project.regions.find((r) => r.id === selection.regionIds[0]) ?? null;
+  const editTrack = editRegion ? project.tracks.find((t) => t.id === editRegion.trackId) ?? null : null;
+
+  return (
+    <div className="sx-app">
+      {toast && <div className={`sx-toast ${toast.error ? "error" : ""}`}>{toast.text}</div>}
+      <ControlBar
+        isPlaying={playing}
+        cycleOn={project.cycle.on}
+        metronomeOn={metronomeOn}
+        playhead={playhead}
+        bpm={project.bpm}
+        timeSignature={project.timeSignature}
+        keyLabel={`${project.key.root} ${NOTE_LABEL[project.key.scale] ?? project.key.scale}`}
+        panels={panels}
+        engine={engine.kind}
+        onPlay={() => { if (!playing) void play(); }}
+        onStop={stop}
+        onToStart={() => locate(0)}
+        onToggleCycle={() => dispatch({ type: "setCycle", on: !project.cycle.on })}
+        onToggleMetronome={() => setMetronomeOn((v) => !v)}
+        onBpmChange={(bpm) => dispatch({ type: "setBpm", bpm })}
+        onTogglePanel={togglePanel}
+        onExport={() => void exportSong()}
+      />
+
+      <div className="sx-main">
+        {panels.library && (
+          <>
+            <Library width={library.size} />
+            <div className={`sx-resize-v ${library.dragging ? "dragging" : ""}`} {...library.handleProps} />
+          </>
+        )}
+
+        {panels.inspector && (
+          <>
+            <aside className="sx-panel sx-inspector" style={{ width: inspector.size }}>
+              <div className="sx-panel-header">Inspector</div>
+              <div className="sx-panel-body" style={{ display: "flex", flexDirection: "column" }}>
+                <div className="sx-placeholder" style={{ height: "auto", padding: "12px 10px" }}>
+                  {selectedTrack
+                    ? `${selectedTrack.name} · ${selectedTrack.kind === "synth" ? selectedTrack.synth : selectedTrack.sample}`
+                    : "No track selected"}
+                </div>
+                {selectedTrack?.kind === "sample" && (
+                  <label className="sx-inspector-option" title="Play the sample at the speed that fills its pattern length exactly (Sonic Pi's beat_stretch). Keeps loops in time at any tempo.">
+                    <input
+                      type="checkbox"
+                      checked={stretchEnabled(selectedTrack)}
+                      onChange={(e) => dispatch({ type: "updateTrack", trackId: selectedTrack.id, patch: { stretch: e.target.checked } })}
+                    />
+                    Stretch to pattern length
+                  </label>
+                )}
+                {selectedTrack && <FxSlots track={selectedTrack} dispatch={dispatch} />}
+                <div style={{ flex: 1, display: "flex", minHeight: 0 }}>
+                  {selectedTrack && (
+                    <ChannelStrip {...trackStrip(selectedTrack)} fx={undefined} />
+                  )}
+                  <ChannelStrip {...mainStrip} />
+                </div>
+              </div>
+            </aside>
+            <div className={`sx-resize-v ${inspector.dragging ? "dragging" : ""}`} {...inspector.handleProps} />
+          </>
+        )}
+
+        <div className="sx-center">
+          <Tracks
+            project={project}
+            selection={selection}
+            barPx={barPx}
+            playhead={playhead}
+            snap={snap}
+            dispatch={dispatch}
+            onSnapChange={changeSnap}
+            onZoom={zoom}
+            onSetPlayhead={locate}
+            onOpenEditor={openEditor}
+          />
+
+          {bottomOpen && (
+            <>
+              <div className={`sx-resize-h ${bottom.dragging ? "dragging" : ""}`} {...bottom.handleProps} />
+              <section className="sx-panel sx-editor" style={{ height: bottom.size }}>
+                {panels.editor ? (
+                  <Editor project={project} region={editRegion} track={editTrack} dispatch={dispatch} playhead={playhead} />
+                ) : (
+                  <>
+                    <div className="sx-panel-header">Mixer</div>
+                    <div className="sx-mixer-body">
+                      {project.tracks.map((t) => (
+                        <ChannelStrip key={t.id} {...trackStrip(t)} />
+                      ))}
+                      <ChannelStrip {...mainStrip} />
+                    </div>
+                  </>
+                )}
+              </section>
+            </>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+

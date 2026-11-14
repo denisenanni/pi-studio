@@ -1,0 +1,107 @@
+// Native engine client — talks to scsynth via the Rust backend (Tauri commands): boot, raw OSC
+// send, loaded samples, incoming OSC. Arrangement playback timing lives in Rust (transport.ts).
+
+import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
+
+// ── Types mirrored from src-tauri/src/engine ─────────────────────────────────
+
+export type OscArg = string | number;
+export type OscMsg = { address: string; args: OscArg[] };
+
+export type EngineStatus = {
+  ugens: number; synths: number; groups: number; synthdefs: number;
+  avg_cpu: number; peak_cpu: number; sample_rate: number;
+};
+export type SampleInfo = { name: string; bufnum: number; channels: number; frames: number; sample_rate: number };
+export type BootInfo = {
+  paths: { scsynth: string; plugins: string; synthdefs: string; samples: string };
+  status: EngineStatus;
+  samples: SampleInfo[];
+};
+
+// ── Engine handle ────────────────────────────────────────────────────────────
+
+export interface EngineInstance {
+  /** Send one OSC message immediately (fire-and-forget). */
+  send(address: string, ...args: OscArg[]): void;
+  /** Send messages as one bundle; `atUnixMs` schedules them sample-accurately. */
+  sendBundle(msgs: OscMsg[], atUnixMs?: number): void;
+  readonly info: BootInfo;
+}
+
+let engine: EngineInstance | null = null;
+let initPromise: Promise<void> | null = null;
+let lastError: string | null = null;
+const samplesByName = new Map<string, SampleInfo>();
+
+function reportError(err: unknown) {
+  console.error("[engine]", err);
+}
+
+function makeInstance(info: BootInfo): EngineInstance {
+  return {
+    info,
+    send(address, ...args) {
+      invoke("engine_send", { msgs: [{ address, args }] }).catch(reportError);
+    },
+    sendBundle(msgs, atUnixMs) {
+      invoke("engine_send", { msgs, atUnixMs: atUnixMs ?? null }).catch(reportError);
+    },
+  };
+}
+
+/** Returns the engine if booted, otherwise null. */
+export function getEngine(): EngineInstance | null {
+  return engine;
+}
+
+/** Boots the engine if needed; resolves when ready (or failed — check getEngineError()). */
+export async function initEngine(): Promise<void> {
+  if (engine) return;
+  if (!initPromise) {
+    initPromise = (async () => {
+      try {
+        const info = await invoke<BootInfo>("engine_boot");
+        samplesByName.clear();
+        for (const s of info.samples) samplesByName.set(s.name, s);
+        engine = makeInstance(info);
+        lastError = null;
+      } catch (err) {
+        lastError = `Failed to start audio engine: ${String(err)}`;
+        initPromise = null; // allow retry
+      }
+    })();
+  }
+  await initPromise;
+}
+
+export function getEngineError(): string | null {
+  return lastError;
+}
+
+/** Look up a loaded sample (bufnum, channel count) by Sonic Pi name, e.g. "bd_haus". */
+export function getSample(name: string): SampleInfo | undefined {
+  return samplesByName.get(name);
+}
+
+/** The Sonic Pi player synthdef to use for a sample. */
+export function samplePlayerFor(s: SampleInfo): string {
+  return s.channels === 1 ? "sonic-pi-basic_mono_player" : "sonic-pi-basic_stereo_player";
+}
+
+/** Subscribe to every OSC message coming back from scsynth. Returns an unsubscribe fn. */
+export function onOsc(cb: (m: OscMsg) => void): () => void {
+  const un = listen<OscMsg>("engine://osc", (e) => cb(e.payload));
+  return () => { un.then((f) => f()); };
+}
+
+// ── Node IDs ────────────────────────────────────────────────────────────────
+
+let _nodeId = 1000;
+function nextNodeId(): number {
+  const id = _nodeId;
+  _nodeId = _nodeId >= 30000 ? 1000 : _nodeId + 1;
+  return id;
+}
+export { nextNodeId as getNextNodeId };

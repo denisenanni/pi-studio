@@ -1,0 +1,47 @@
+// What a library item becomes when dropped on empty space in the arrangement: a new track plus a
+// starter region, so there's something to hear (and edit) straight away.
+
+import { SYNTHS } from "../data/synths";
+import { getSample } from "../engine/client";
+import { emptyPattern, newId, type Pattern, type Project, type Track } from "./types";
+
+const ROOTS = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
+
+export function trackFromLibrary(kind: "synth" | "sample", name: string): Partial<Track> & Pick<Track, "name" | "kind"> {
+  if (kind === "synth") {
+    const label = SYNTHS.find((s) => s.name === name)?.label ?? name;
+    return { name: label, kind: "synth", synth: name };
+  }
+  return { name, kind: "sample", sample: name };
+}
+
+/** Starter region: synths get one held root note per bar; one-shots hit every beat; loops play once per their length. */
+export function starterRegion(kind: "synth" | "sample", name: string, project: Project, startBar: number):
+  { startBar: number; lengthBars: number; pattern: Pattern } {
+  const beats = project.timeSignature[0];
+  const spb = 16;
+  const stepsPerBeat = spb / beats;
+
+  if (kind === "synth") {
+    const rootIdx = Math.max(0, ROOTS.indexOf(project.key.root.replace("♯", "#")));
+    const pattern: Pattern = {
+      ...emptyPattern(1, spb),
+      notes: [{ id: newId("n"), step: 0, note: 60 + rootIdx, duration: spb / 2, velocity: 0.8, params: {}, rrandParams: {} }],
+    };
+    return { startBar, lengthBars: 4, pattern };
+  }
+
+  const info = getSample(name);
+  const barSec = (beats * 60) / project.bpm;
+  const durSec = info ? info.frames / info.sample_rate : 0;
+  if (durSec > barSec * 0.75) {
+    // A loop or long sound: trigger once, region as long as the sample (whole bars).
+    const bars = Math.min(16, Math.max(1, Math.round(durSec / barSec)));
+    const pattern = emptyPattern(bars, spb);
+    pattern.activeSteps[0] = true;
+    return { startBar, lengthBars: Math.max(bars, 4), pattern }; // stretched to `bars` exactly when stretch is on
+  }
+  const pattern = emptyPattern(1, spb);
+  for (let b = 0; b < beats; b++) pattern.activeSteps[b * stepsPerBeat] = true;
+  return { startBar, lengthBars: 4, pattern };
+}

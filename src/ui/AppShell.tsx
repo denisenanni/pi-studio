@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ControlBar, type PanelToggles } from "./ControlBar";
 import { Library } from "./Library";
 import { ChannelStrip, type DragPhase } from "./ChannelStrip";
@@ -8,6 +8,11 @@ import { stretchEnabled } from "../project/stretch";
 import { exportRb } from "../project/exportRb";
 import { save } from "@tauri-apps/plugin-dialog";
 import { invoke } from "@tauri-apps/api/core";
+import { midiSetTarget } from "../engine/midi";
+import { KeyboardPanel } from "./KeyboardPanel";
+import { useMidiNoteEngine } from "./midiNotes";
+import { useRecorder, type RecQuantize } from "../project/useRecorder";
+import type { RecMode } from "../project/takes";
 import { SYNTH_FX_LIST } from "../data/synthFx";
 import type { Track } from "../project/types";
 import { Tracks, clampZoom, type SnapMode } from "./Tracks";
@@ -21,7 +26,7 @@ import "./theme.css";
 const MAIN_COLOR = "#b9bbc1";
 
 function readToggles(): PanelToggles {
-  const fallback = { library: true, inspector: true, editor: true, mixer: false };
+  const fallback = { library: true, inspector: true, editor: true, mixer: false, keyboard: false };
   try {
     const raw = localStorage.getItem("sx-panels");
     if (raw) return { ...fallback, ...JSON.parse(raw) };
@@ -50,7 +55,10 @@ export function AppShell() {
   const [metronomeOn, setMetronomeOn] = useState(false);
   const [barPx, setBarPx] = useState<number>(() => clampZoom(readStored("sx-zoom", 96)));
   const [snap, setSnap] = useState<SnapMode>(() => readStored<SnapMode>("sx-snap", "bar"));
-  const { playing, playhead, play, stop, togglePlay, locate } = usePlayback(project, engine.kind === "ready", metronomeOn);
+  const playback = usePlayback(project, engine.kind === "ready", metronomeOn);
+  const { playing, playhead, play, stop, togglePlay, locate } = playback;
+  // Record toggle is created further down (needs the target track); keys reach it through this ref.
+  const toggleRecordRef = useRef<() => void>(() => {});
 
   const zoom = useCallback((px: number) => { const z = clampZoom(px); setBarPx(z); store("sx-zoom", z); }, []);
   const changeSnap = useCallback((s: SnapMode) => { setSnap(s); store("sx-snap", s); }, []);
@@ -62,9 +70,11 @@ export function AppShell() {
   const togglePanel = useCallback((key: keyof PanelToggles) => {
     setPanels((prev) => {
       const next = { ...prev, [key]: !prev[key] };
-      // Editor and mixer share the bottom area — opening one closes the other.
-      if (key === "editor" && next.editor) next.mixer = false;
-      if (key === "mixer" && next.mixer) next.editor = false;
+      // Editor, mixer and keyboard share the bottom area — opening one closes the others.
+      const bottomPanels = ["editor", "mixer", "keyboard"] as const;
+      if ((bottomPanels as readonly string[]).includes(key) && next[key]) {
+        for (const b of bottomPanels) if (b !== key) next[b] = false;
+      }
       try { localStorage.setItem("sx-panels", JSON.stringify(next)); } catch { /* ignore */ }
       return next;
     });
@@ -73,7 +83,7 @@ export function AppShell() {
   const openEditor = useCallback(() => {
     setPanels((prev) => {
       if (prev.editor) return prev;
-      const next = { ...prev, editor: true, mixer: false };
+      const next = { ...prev, editor: true, mixer: false, keyboard: false };
       try { localStorage.setItem("sx-panels", JSON.stringify(next)); } catch { /* ignore */ }
       return next;
     });
@@ -108,6 +118,7 @@ export function AppShell() {
       const sel = selection.regionIds;
       if (e.metaKey) {
         if (k === "e" && e.shiftKey) { e.preventDefault(); void exportSong(); return; }
+        if (k === "k") { e.preventDefault(); togglePanel("keyboard"); return; }
         if (k === "z") { e.preventDefault(); if (e.shiftKey) redo(); else undo(); return; }
         if ((k === "backspace" || k === "delete") && selection.trackId) {
           e.preventDefault();
@@ -134,6 +145,7 @@ export function AppShell() {
       if ((k === "backspace" || k === "delete") && sel.length) { e.preventDefault(); dispatch({ type: "deleteRegions", regionIds: sel }); return; }
       if (k === " ") { e.preventDefault(); (document.activeElement as HTMLElement | null)?.blur(); togglePlay(); return; }
       if (k === "enter" || k === "home") { locate(0); return; }
+      if (k === "r") { e.preventDefault(); toggleRecordRef.current(); return; }
       const map: Record<string, keyof PanelToggles> = { y: "library", i: "inspector", e: "editor", x: "mixer" };
       if (map[k]) { e.preventDefault(); togglePanel(map[k]); }
       if (k === "c") dispatch({ type: "setCycle", on: !project.cycle.on });
@@ -144,10 +156,32 @@ export function AppShell() {
   }, [togglePanel, undo, redo, dispatch, project, selection, playhead, barPx, zoom, togglePlay, locate, exportSong]);
 
   const selectedTrack = project.tracks.find((t) => t.id === selection.trackId) ?? null;
-  const bottomOpen = panels.editor || panels.mixer;
+
+  // Record-arm (one track) and recording quantise.
+  const [armedId, setArmedId] = useState<string | null>(null);
+  const [recQuantize, setRecQuantize] = useState<RecQuantize>(() => readStored<RecQuantize>("sx-rec-q", "1/16"));
+  const [recMode, setRecMode] = useState<RecMode>(() => readStored<RecMode>("sx-rec-mode", "merge"));
+  const armedTrack = project.tracks.find((t) => t.id === armedId) ?? null;
+  const keyboardTrack = armedTrack ?? selectedTrack;
+  const recorder = useRecorder({
+    project, target: keyboardTrack, quantize: recQuantize, mode: recMode, metronomeOn, playback, dispatch, onMessage: showToast,
+  });
+  toggleRecordRef.current = recorder.toggleRecord;
+  // A deleted track can't stay armed.
+  useEffect(() => { if (armedId && !armedTrack) setArmedId(null); }, [armedId, armedTrack]);
+
+  // The MIDI keyboard plays the armed track, else the selected one (live, straight from Rust).
+  const engineReady = engine.kind === "ready";
+  useEffect(() => {
+    if (engineReady) midiSetTarget(project, keyboardTrack);
+    // Re-send when that track (instrument, params, mixer nodes) or the tempo changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [keyboardTrack, project.bpm, engineReady]);
+  const bottomOpen = panels.editor || panels.mixer || panels.keyboard;
 
   // Channel strips: a drag's first event makes one undo step; the rest update live without undo.
   useMeterEngine();
+  useMidiNoteEngine();
   const trackStrip = (t: Track) => ({
     name: t.name,
     color: t.color,
@@ -208,6 +242,8 @@ export function AppShell() {
         onBpmChange={(bpm) => dispatch({ type: "setBpm", bpm })}
         onTogglePanel={togglePanel}
         onExport={() => void exportSong()}
+        isRecording={recorder.recording}
+        onRecord={recorder.toggleRecord}
       />
 
       <div className="sx-main">
@@ -263,6 +299,13 @@ export function AppShell() {
             onZoom={zoom}
             onSetPlayhead={locate}
             onOpenEditor={openEditor}
+            armedId={armedId}
+            onArm={setArmedId}
+            recQuantize={recQuantize}
+            onRecQuantize={(q) => { setRecQuantize(q); store("sx-rec-q", q); }}
+            recMode={recMode}
+            onRecMode={(m) => { setRecMode(m); store("sx-rec-mode", m); }}
+            recPreview={recorder.preview}
           />
 
           {bottomOpen && (
@@ -271,6 +314,8 @@ export function AppShell() {
               <section className="sx-panel sx-editor" style={{ height: bottom.size }}>
                 {panels.editor ? (
                   <Editor project={project} region={editRegion} track={editTrack} dispatch={dispatch} playhead={playhead} />
+                ) : panels.keyboard ? (
+                  <KeyboardPanel targetName={keyboardTrack?.name ?? null} armed={!!armedTrack} />
                 ) : (
                   <>
                     <div className="sx-panel-header">Mixer</div>

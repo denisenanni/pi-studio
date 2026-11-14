@@ -55,3 +55,6 @@ export const IconPlus = (p: P) => (
 export const IconExport = (p: P) => (
   <svg {...base(p)}><path d="M12 4v11" /><path d="M8 8l4-4 4 4" /><path d="M5 14v4a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-4" /></svg>
 );
+export const IconKeys = (p: P) => (
+  <svg {...base(p)}><rect x="3" y="6" width="18" height="12" rx="1.5" /><path d="M7.5 6v12M12 6v12M16.5 6v12" /><path d="M5.8 6v6h3.4V6M14.3 6v6h3.4V6" fill="currentColor" /></svg>
+);

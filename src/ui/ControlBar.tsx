@@ -1,11 +1,12 @@
 import {
   IconCycle, IconEditor, IconInspector, IconLibrary, IconMetronome, IconMixer,
-  IconExport, IconPlay, IconRecord, IconStop, IconToStart,
+  IconExport, IconKeys, IconPlay, IconRecord, IconStop, IconToStart,
 } from "./icons";
 import type { EngineStatusKind } from "./useEngineStatus";
 import { useLive, type Live } from "./live";
+import { MidiIndicator } from "./MidiIndicator";
 
-export type PanelToggles = { library: boolean; inspector: boolean; editor: boolean; mixer: boolean };
+export type PanelToggles = { library: boolean; inspector: boolean; editor: boolean; mixer: boolean; keyboard: boolean };
 
 interface ControlBarProps {
   isPlaying: boolean;
@@ -25,6 +26,8 @@ interface ControlBarProps {
   onBpmChange: (bpm: number) => void;
   onTogglePanel: (p: keyof PanelToggles) => void;
   onExport: () => void;
+  isRecording: boolean;
+  onRecord: () => void;
 }
 
 const pad = (n: number, w: number) => String(n).padStart(w, " ");
@@ -76,7 +79,7 @@ export function ControlBar(p: ControlBarProps) {
         <button className="sx-btn" title="Go to start (Return)" onClick={p.onToStart}><IconToStart /></button>
         <button className={`sx-btn play ${p.isPlaying ? "on" : ""}`} title="Play (Space)" onClick={p.onPlay}><IconPlay /></button>
         <button className="sx-btn" title="Stop (Space)" onClick={p.onStop}><IconStop /></button>
-        <button className="sx-btn record" title="Record (coming later)" disabled><IconRecord /></button>
+        <button className={`sx-btn record ${p.isRecording ? "on" : ""}`} title="Record (R) — records the keyboard onto the armed track" onClick={p.onRecord}><IconRecord /></button>
         <button className={`sx-btn cycle ${p.cycleOn ? "on" : ""}`} title="Cycle (C)" onClick={p.onToggleCycle}><IconCycle /></button>
       </div>
 
@@ -110,6 +113,10 @@ export function ControlBar(p: ControlBarProps) {
 
       <div className="sx-cb-spacer" />
 
+      <div className="sx-cb-group">
+        <MidiIndicator engineReady={p.engine === "ready"} />
+      </div>
+
       <div className="sx-cb-group" title={`Audio engine: ${p.engine}`}>
         <span className={`sx-engine-dot ${p.engine}`} />
         <span className="sx-engine-label">{p.engine === "ready" ? "scsynth" : p.engine}</span>
@@ -122,6 +129,7 @@ export function ControlBar(p: ControlBarProps) {
       <div className="sx-cb-group">
         {toggle("mixer", "Mixer (X)", IconMixer)}
         {toggle("editor", "Editor (E)", IconEditor)}
+        {toggle("keyboard", "Keyboard (⌘K)", IconKeys)}
       </div>
     </header>
   );

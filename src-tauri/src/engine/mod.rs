@@ -1,6 +1,7 @@
 //! Native audio engine: owns the scsynth child process and the OSC link to it.
 
 pub mod osc;
+pub mod midi;
 pub mod process;
 pub mod sequencer;
 
@@ -15,11 +16,14 @@ use tauri::{AppHandle, Emitter};
 pub use osc::JsonMsg;
 use osc::OscLink;
 pub use process::EnginePaths;
+use midi::{LiveTarget, MidiDevice, MidiHub};
 use sequencer::{Sequencer, Snapshot};
 
 pub const EVENT_LOG: &str = "engine://log";
 pub const EVENT_OSC: &str = "engine://osc";
 pub const EVENT_TRANSPORT: &str = "engine://transport";
+pub const EVENT_MIDI: &str = "engine://midi";
+pub const EVENT_MIDI_DEVICES: &str = "engine://midi-devices";
 
 /// Parsed `/status.reply`.
 #[derive(Debug, Clone, Serialize)]
@@ -56,6 +60,7 @@ pub struct Engine {
     link: Mutex<Option<OscLink>>,
     samples: Mutex<Vec<SampleInfo>>,
     sequencer: Mutex<Option<Sequencer>>,
+    midi: Mutex<Option<MidiHub>>,
     boot_lock: Mutex<()>,
 }
 
@@ -102,6 +107,17 @@ impl Engine {
             let _ = tr.emit(EVENT_TRANSPORT, e);
         });
         *self.sequencer.lock().unwrap() = Some(seq);
+
+        // MIDI keyboards: played straight from the MIDI callback; events also go to the UI.
+        let (ev_app, dev_app) = (app.clone(), app.clone());
+        match MidiHub::start(
+            link.sender()?,
+            std::sync::Arc::new(move |e| { let _ = ev_app.emit(EVENT_MIDI, e); }),
+            std::sync::Arc::new(move |d: Vec<MidiDevice>| { let _ = dev_app.emit(EVENT_MIDI_DEVICES, d); }),
+        ) {
+            Ok(hub) => *self.midi.lock().unwrap() = Some(hub),
+            Err(e) => self.emit_log(app, format!("[midi] unavailable: {e}")),
+        }
         *self.link.lock().unwrap() = Some(link);
 
         let result = (|| {
@@ -233,8 +249,8 @@ impl Engine {
 
     /// Kill scsynth (if running) and drop the OSC link.
     /// Start playback from `from_bar` with the given arrangement snapshot.
-    pub fn transport_play(&self, from_bar: f64, snapshot: Snapshot) -> Result<(), String> {
-        self.with_sequencer(|s| s.play(from_bar, snapshot))
+    pub fn transport_play(&self, from_bar: f64, count_in: f64, snapshot: Snapshot) -> Result<(), String> {
+        self.with_sequencer(|s| s.play(from_bar, count_in, snapshot))
     }
 
     /// Replace what's being played (project edits); applies from the next unscheduled note.
@@ -246,6 +262,28 @@ impl Engine {
         self.with_sequencer(|s| s.stop())
     }
 
+    pub fn midi_devices(&self) -> Vec<MidiDevice> {
+        self.midi.lock().unwrap().as_ref().map(|m| m.devices()).unwrap_or_default()
+    }
+
+    pub fn midi_select(&self, id: Option<String>) {
+        if let Some(m) = self.midi.lock().unwrap().as_ref() {
+            m.select(id);
+        }
+    }
+
+    pub fn midi_inject(&self, bytes: &[u8], device: &str) {
+        if let Some(m) = self.midi.lock().unwrap().as_ref() {
+            m.inject(bytes, device);
+        }
+    }
+
+    pub fn midi_set_target(&self, target: Option<LiveTarget>) {
+        if let Some(m) = self.midi.lock().unwrap().as_ref() {
+            m.set_target(target);
+        }
+    }
+
     fn with_sequencer(&self, f: impl FnOnce(&Sequencer)) -> Result<(), String> {
         let guard = self.sequencer.lock().unwrap();
         f(guard.as_ref().ok_or("engine not running")?);
@@ -254,6 +292,7 @@ impl Engine {
 
     pub fn shutdown(&self) {
         // Stop the sequencer thread first so nothing is sent to a dying server.
+        drop(self.midi.lock().unwrap().take());
         drop(self.sequencer.lock().unwrap().take());
         self.samples.lock().unwrap().clear();
         if let Some(l) = self.link.lock().unwrap().take() {

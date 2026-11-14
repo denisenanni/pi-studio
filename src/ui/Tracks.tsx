@@ -8,6 +8,8 @@ import { useLive, type Live } from "./live";
 import { starterRegion, trackFromLibrary } from "../project/dropDefaults";
 import { newTrackFx } from "./FxSlots";
 import { MAX_FX_PER_TRACK } from "../engine/mixer";
+import { REC_QUANTIZE_LABEL, type RecPreview, type RecQuantize } from "../project/useRecorder";
+import { REC_MODE_LABEL, type RecMode } from "../project/takes";
 
 export const TRACK_H = 56;
 const RULER_H = 26;
@@ -38,6 +40,13 @@ interface TracksProps {
   onZoom: (barPx: number) => void;
   onSetPlayhead: (bar: number) => void;
   onOpenEditor: () => void;
+  armedId: string | null;
+  onArm: (trackId: string | null) => void;
+  recQuantize: RecQuantize;
+  onRecQuantize: (q: RecQuantize) => void;
+  recMode: RecMode;
+  onRecMode: (m: RecMode) => void;
+  recPreview: Live<RecPreview | null>;
 }
 
 type Drag =
@@ -48,7 +57,7 @@ type Drag =
 type DragView = { dxBars: number; dTracks: number; resizeLen?: number; cycle?: { start: number; end: number } };
 
 export function Tracks(props: TracksProps) {
-  const { project, selection, barPx, playhead, snap, dispatch, onSnapChange, onZoom, onSetPlayhead, onOpenEditor } = props;
+  const { project, selection, barPx, playhead, snap, dispatch, onSnapChange, onZoom, onSetPlayhead, onOpenEditor, armedId, onArm, recQuantize, onRecQuantize, recMode, onRecMode, recPreview } = props;
   const { tracks, regions, cycle, lengthBars, timeSignature } = project;
   const beatsPerBar = timeSignature[0];
   const grid = gridBars(snap, beatsPerBar);
@@ -300,6 +309,18 @@ export function Tracks(props: TracksProps) {
             {(Object.keys(SNAP_LABEL) as SnapMode[]).map((s) => <option key={s} value={s}>{SNAP_LABEL[s]}</option>)}
           </select>
         </div>
+        <div className="sx-toolbar-group" title="Recording quantise: where recorded notes snap to">
+          <span>Rec Q</span>
+          <select className="sx-select" value={recQuantize} onChange={(e) => onRecQuantize(e.target.value as RecQuantize)}>
+            {(Object.keys(REC_QUANTIZE_LABEL) as RecQuantize[]).map((q) => <option key={q} value={q}>{REC_QUANTIZE_LABEL[q]}</option>)}
+          </select>
+          <select
+            className="sx-select" value={recMode} onChange={(e) => onRecMode(e.target.value as RecMode)}
+            title="Merge: add recorded notes into the region underneath · Replace: recorded bars replace what was there"
+          >
+            {(Object.keys(REC_MODE_LABEL) as RecMode[]).map((m) => <option key={m} value={m}>{REC_MODE_LABEL[m]}</option>)}
+          </select>
+        </div>
         <div className="sx-toolbar-group">
           <button className="sx-mini-btn" title="Zoom out (⌘−)" onClick={() => onZoom(clampZoom(barPx / 1.25))}>−</button>
           <input
@@ -333,6 +354,8 @@ export function Tracks(props: TracksProps) {
                 }
               }}
               onStartRename={() => setRenamingId(t.id)}
+              armed={armedId === t.id}
+              onArm={() => onArm(armedId === t.id ? null : t.id)}
             />
           ))}
           <div style={{ height: 200, flex: "none" }} />
@@ -403,11 +426,39 @@ export function Tracks(props: TracksProps) {
                 {dropHint.label.startsWith("Add ") ? dropHint.label : dropHint.swap ? `Replace instrument with ${dropHint.label}` : `New track: ${dropHint.label}`}
               </div>
             )}
+            <RecordingOverlay preview={recPreview} tracks={tracks} barPx={barPx} />
             <PlayheadLine playhead={playhead} barPx={barPx} height={RULER_H + tracks.length * TRACK_H} />
           </div>
         </div>
       </div>
     </section>
+  );
+}
+
+/** The take being recorded, drawn on its track while recording (red, grows with the playhead). */
+function RecordingOverlay({ preview, tracks, barPx }: { preview: Live<RecPreview | null>; tracks: Track[]; barPx: number }) {
+  const rec = useLive(preview);
+  if (!rec) return null;
+  const row = tracks.findIndex((t) => t.id === rec.trackId);
+  if (row < 0) return null;
+  const width = Math.max(4, (rec.end - rec.start) * barPx);
+  const pitches = rec.notes.map((n) => n.note);
+  const lo = pitches.length ? Math.min(...pitches) : 60;
+  const span = Math.max(12, (pitches.length ? Math.max(...pitches) : 60) - lo + 1);
+  const H = TRACK_H - 6 - 14;
+  return (
+    <div className="sx-rec-take" style={{ left: rec.start * barPx, top: RULER_H + row * TRACK_H + 3, width, height: TRACK_H - 6 }}>
+      <div className="sx-rec-take-title">● Recording{rec.notes.length ? ` · ${rec.notes.length}` : ""}</div>
+      <svg width={width} height={H} style={{ display: "block" }}>
+        {rec.notes.map((n, i) => {
+          const x = (n.start - rec.start) * barPx;
+          const end = n.end ?? rec.end;
+          const w = Math.max(3, (Math.max(end, n.start) - n.start) * barPx);
+          const y = H - 3 - ((n.note - lo) / span) * (H - 6);
+          return <rect key={i} x={x} y={y - 2} width={w} height={3} rx={1} className={n.end === null ? "held" : ""} />;
+        })}
+      </svg>
+    </div>
   );
 }
 
@@ -448,9 +499,10 @@ export const ZOOM_MIN = 24;
 export const ZOOM_MAX = 400;
 export const clampZoom = (px: number) => Math.round(Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, px)));
 
-function TrackHeader({ track, selected, dimmed, dispatch, onMenu, renaming, onRename, onStartRename }: {
+function TrackHeader({ track, selected, dimmed, dispatch, onMenu, renaming, onRename, onStartRename, armed, onArm }: {
   track: Track; selected: boolean; dimmed: boolean; dispatch: (a: Action) => void; onMenu: (x: number, y: number) => void;
   renaming: boolean; onRename: (name: string | null) => void; onStartRename: () => void;
+  armed: boolean; onArm: () => void;
 }) {
   return (
     <div
@@ -483,6 +535,12 @@ function TrackHeader({ track, selected, dimmed, dispatch, onMenu, renaming, onRe
         >{track.name}</div>
       )}
       <div className="sx-ms">
+        <button
+          className={`r ${armed ? "on" : ""}`}
+          title="Record-arm: the keyboard plays this track and Record records onto it"
+          onPointerDown={(e) => e.stopPropagation()}
+          onClick={onArm}
+        >R</button>
         <button
           className={`m ${track.mute ? "on" : ""}`}
           title="Mute"

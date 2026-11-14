@@ -8,6 +8,7 @@ import type { Action } from "../project/store";
 import { SCALES } from "../data/scales";
 import { previewNote, previewSample } from "../engine/preview";
 import { useLive, type Live } from "./live";
+import { useNoteHeld } from "./midiNotes";
 
 const NOTE_NAMES = ["C", "C♯", "D", "D♯", "E", "F", "F♯", "G", "G♯", "A", "A♯", "B"];
 const BLACK = new Set([1, 3, 6, 8, 10]);
@@ -88,6 +89,18 @@ export function Editor({ project, region, track, dispatch, playhead }: EditorPro
         ? <PianoRoll key={region.id} project={project} pattern={p} track={track} onCommit={commit} playhead={playhead} region={region} />
         : <StepGrid key={region.id} project={project} pattern={p} track={track} onCommit={commit} playhead={playhead} region={region} />}
     </>
+  );
+}
+
+/** Piano-roll key; lights up while that note is held on a MIDI keyboard / the Keyboard panel. */
+function RollKey({ midi, onPress }: { midi: number; onPress: () => void }) {
+  const held = useNoteHeld(midi);
+  return (
+    <div
+      className={`sx-roll-key ${BLACK.has(midi % 12) ? "black" : "white"} ${held ? "held" : ""}`}
+      style={{ height: ROW_H }}
+      onPointerDown={onPress}
+    >{midi % 12 === 0 ? midiName(midi) : ""}</div>
   );
 }
 
@@ -323,12 +336,7 @@ function PianoRoll({ project, pattern, track, onCommit, playhead, region }: {
         <div style={{ display: "flex", width: KEYS_W + width + 8 }}>
           <div className="sx-roll-keys" style={{ width: KEYS_W }}>
             {keyRows.map((m) => (
-              <div
-                key={m}
-                className={`sx-roll-key ${BLACK.has(m % 12) ? "black" : "white"}`}
-                style={{ height: ROW_H }}
-                onPointerDown={() => previewNote(project, track, m, 0.8, 0.5)}
-              >{m % 12 === 0 ? midiName(m) : ""}</div>
+              <RollKey key={m} midi={m} onPress={() => previewNote(project, track, m, 0.8, 0.5)} />
             ))}
           </div>
           <div

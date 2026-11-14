@@ -70,5 +70,16 @@ sonic-browser is read-only — we copy from it, never modify it.
 - [x] Cleanup: remove old Studio files, Tone.js, `hooks/useFxPlayer.ts` — verify: `npm run build` and `cargo clippy` clean
   - Verified: removed `src/studio/`, `src/hooks/`, `src/utils/`, `src/index.css`, unused `data/chords.ts` + `data/loopDurations.ts`, Tone.js, the old `useEngine` hook and `silenceAll`; `npm run build` (47 modules) + `cargo clippy --all-targets` clean, `cargo test` passes.
 
-## Phase 5 — Packaging (to be detailed later)
+## Phase 5 — Packaging (postponed by user, 2026-11-14 — after MIDI)
 - [ ] Plan bundling scsynth/plugins/synthdefs/samples, signing/notarization, Linux AppImage, licensing review — verify: plan approved
+
+## Phase 6 — MIDI keyboard (plan approved 2026-11-14)
+- [x] MIDI input in Rust (`engine/midi.rs`, midir): list inputs, listen to all by default or one picked, hot-plug, control-bar indicator — verify: user's keyboard appears; indicator flashes when playing
+  - Verified: user: keyboard detected, indicator flashes, input picker; "works". `cargo clippy` + build clean.
+- [x] Live play on the armed/selected track straight from Rust: velocity, note-off fade over release, sustain pedal, pitch bend ±2, mod wheel → cutoff, sample tracks pitched by key — verify: user plays and hears the track (with FX + fader), no noticeable latency
+  - Verified: user played the hardware keyboard on synth + sample tracks through FX/fader ("works"); notes played directly from the Rust MIDI callback.
+- [x] Keyboard panel (bottom tab next to Editor/Mixer, ⌘K): on-screen keys light up with MIDI input, mouse play (via Rust, same path as hardware), musical typing (A–K row, Z/X octave, C/V velocity), octave + velocity controls, target track shown; piano-roll keys light up too — verify: user sees keys light when playing the hardware keyboard and plays notes with mouse + computer keys
+  - Verified: user screenshot 18:00 + "works": keys light with MIDI, mouse + musical typing play the selected track; C-key typing labels fixed (A/K). Build clean.
+- [x] Recording: track arm (R), Record button / R key, 1-bar count-in when metronome on, quantise (1/16 default, 1/8, Off = 1/64), cycle merge, sample tracks record hits + velocity, one undo step — verify: user records a phrase, it plays back correctly, ⌘Z removes it
+  - Verified: user recorded onto Lead with live red take preview; Merge adds into the existing region, Replace swaps the recorded range, ⌘Z restores ("works"). Region building + merge/replace unit-tested (scratch scripts); count-in in Rust sequencer; anchor-at-cycle-wrap fix. Build + clippy clean.
+

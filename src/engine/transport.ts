@@ -106,8 +106,8 @@ export function buildSnapshot(project: Project, opts: SnapshotOptions = {}): Sna
 
 const report = (err: unknown) => console.error("[transport]", err);
 
-export function transportPlay(fromBar: number, project: Project, opts: SnapshotOptions = {}) {
-  invoke("transport_play", { fromBar, snapshot: buildSnapshot(project, opts) }).catch(report);
+export function transportPlay(fromBar: number, project: Project, opts: SnapshotOptions = {}, countIn = 0) {
+  invoke("transport_play", { fromBar, countIn, snapshot: buildSnapshot(project, opts) }).catch(report);
 }
 
 export function transportUpdate(project: Project, opts: SnapshotOptions = {}) {

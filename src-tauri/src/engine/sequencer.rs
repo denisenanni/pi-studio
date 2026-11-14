@@ -134,7 +134,7 @@ pub struct TransportEvent {
 // ── Thread & commands ───────────────────────────────────────────────────────
 
 enum Cmd {
-    Play { from_bar: f64, snapshot: Snapshot },
+    Play { from_bar: f64, count_in: f64, snapshot: Snapshot },
     Update(Snapshot),
     Stop,
     Quit,
@@ -157,7 +157,7 @@ impl Sequencer {
                 let mut st = State::new(out, Box::new(on_event));
                 loop {
                     match rx.recv_timeout(TICK) {
-                        Ok(Cmd::Play { from_bar, snapshot }) => st.play(from_bar, snapshot),
+                        Ok(Cmd::Play { from_bar, count_in, snapshot }) => st.play(from_bar, count_in, snapshot),
                         Ok(Cmd::Update(s)) => st.update(s),
                         Ok(Cmd::Stop) => st.stop(),
                         Ok(Cmd::Quit) | Err(RecvTimeoutError::Disconnected) => {
@@ -173,8 +173,10 @@ impl Sequencer {
         Self { tx, handle: Some(handle) }
     }
 
-    pub fn play(&self, from_bar: f64, snapshot: Snapshot) {
-        let _ = self.tx.send(Cmd::Play { from_bar, snapshot });
+    /// Start at `from_bar`; with `count_in` > 0, start that many bars earlier with only the
+    /// metronome sounding (regions stay silent until `from_bar`).
+    pub fn play(&self, from_bar: f64, count_in: f64, snapshot: Snapshot) {
+        let _ = self.tx.send(Cmd::Play { from_bar, count_in, snapshot });
     }
     pub fn update(&self, snapshot: Snapshot) {
         let _ = self.tx.send(Cmd::Update(snapshot));
@@ -206,6 +208,8 @@ struct State {
     /// Per-track run group for the current run: track id → (parent group, run group).
     /// If a track's parent group changes (deleted + restored via undo), a new run group is made.
     run_groups: HashMap<String, (i32, i32)>,
+    /// Regions stay silent before this bar (count-in: only the metronome plays).
+    silent_until: f64,
     /// Groups of earlier runs that ended naturally; freed at the next Play/Stop.
     stale_groups: Vec<i32>,
     next_group: i32,
@@ -228,6 +232,7 @@ impl State {
             cursor_bar: 0.0,
             cursor_ms: 0.0,
             run_groups: HashMap::new(),
+            silent_until: 0.0,
             stale_groups: Vec::new(),
             next_group: RUN_GROUP_BASE,
             next_node: NOTE_NODE_BASE,
@@ -292,12 +297,13 @@ impl State {
         self.send_now(msgs);
     }
 
-    fn play(&mut self, from_bar: f64, snapshot: Snapshot) {
+    fn play(&mut self, from_bar: f64, count_in: f64, snapshot: Snapshot) {
         self.stop_silently();
         self.snap = Some(snapshot);
         self.run += 1;
         self.playing = true;
-        self.cursor_bar = from_bar.max(0.0);
+        self.silent_until = from_bar.max(0.0);
+        self.cursor_bar = self.silent_until - count_in.max(0.0);
         self.cursor_ms = now_ms() + START_DELAY_MS;
         self.ensure_run_groups();
         self.emit_position(self.cursor_ms, self.cursor_bar);
@@ -420,6 +426,9 @@ impl State {
 
                 for k in k_first..k_end {
                     let step_bar = origin + k as f64 * step_bars;
+                    if step_bar < self.silent_until - EPS {
+                        continue;
+                    }
                     let at = from_ms + (step_bar - from_bar) * bar_ms;
                     let local = k.rem_euclid(steps) as u32;
                     if t.bufnum.is_none() {

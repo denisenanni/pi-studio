@@ -49,7 +49,9 @@ export function usePlayback(project: Project, engineReady: boolean, metronomeOn 
     if (e.playing) {
       // Keep anchors that haven't been superseded by one already in the past.
       const now = Date.now();
-      const kept = anchorsRef.current.filter((a) => a.run === e.run && a.unixMs > now - 5000);
+      const same = anchorsRef.current.filter((a) => a.run === e.run);
+      const current = same.filter((a) => a.unixMs <= now).at(-1); // still in effect until `e` starts
+      const kept = same.filter((a) => a === current || a.unixMs > now);
       anchorsRef.current = [...kept, e].sort((a, b) => a.unixMs - b.unixMs);
       if (!playingRef.current) setPlayingBoth(true);
     } else {
@@ -76,26 +78,30 @@ export function usePlayback(project: Project, engineReady: boolean, metronomeOn 
     let raf = 0;
     const loop = () => {
       const pos = positionAt(anchorsRef.current, Date.now());
-      if (pos !== null) setPlayheadBar(pos);
+      if (pos !== null) setPlayheadBar(Math.max(0, pos)); // count-in runs below bar 1
       raf = requestAnimationFrame(loop);
     };
     raf = requestAnimationFrame(loop);
     return () => cancelAnimationFrame(raf);
   }, [playing]);
 
-  const start = useCallback((bar: number) => {
+  const start = useCallback((bar: number, countIn = 0) => {
     anchorsRef.current = [];
     minRunRef.current = maxSeenRef.current + 1; // Rust will number this run maxSeen+1 or later
-    transportPlay(bar, projectRef.current, optsRef.current);
+    transportPlay(bar, projectRef.current, optsRef.current, countIn);
     setPlayingBoth(true);
   }, []);
 
-  const play = useCallback(async () => {
+  const play = useCallback(async (countIn = 0) => {
     await initEngine();
     const from = playhead.get();
     startBarRef.current = from;
-    start(from);
+    start(from, countIn);
   }, [playhead, start]);
+
+  /** Song position (bars) at a wall-clock time while playing — used to place recorded notes. */
+  const positionAtTime = useCallback((unixMs: number) => positionAt(anchorsRef.current, unixMs), []);
+  const isPlaying = useCallback(() => playingRef.current, []);
 
   const stop = useCallback(() => {
     if (playingRef.current) {
@@ -117,5 +123,5 @@ export function usePlayback(project: Project, engineReady: boolean, metronomeOn 
     if (playingRef.current) start(bar);
   }, [start, setPlayheadBar]);
 
-  return { playing, playhead, play, stop, togglePlay, locate };
+  return { playing, playhead, play, stop, togglePlay, locate, positionAtTime, isPlaying };
 }

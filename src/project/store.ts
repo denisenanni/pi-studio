@@ -2,6 +2,7 @@
 
 import { useCallback, useReducer } from "react";
 import { makeDemoProject } from "./demo";
+import { placeTake, type RecMode, type Take } from "./takes";
 import { emptyPattern, newId, TRACK_COLORS, type Pattern, type Project, type Region, type Track } from "./types";
 
 export type Selection = { trackId: string | null; regionIds: string[] };
@@ -33,6 +34,7 @@ export type Action =
   | { type: "duplicateRegions"; regionIds: string[] }
   | { type: "deleteRegions"; regionIds: string[] }
   | { type: "updatePattern"; regionId: string; pattern: Pattern }
+  | { type: "recordTake"; trackId: string; take: Take; mode: RecMode }
   // mixer
   | { type: "setMasterDb"; db: number; undoable?: boolean }
   | { type: "setMasterPan"; pan: number; undoable?: boolean }
@@ -218,6 +220,12 @@ export function reducer(state: StoreState, action: Action): StoreState {
 
     case "checkpoint":
       return { ...state, undo: [...state.undo.slice(-(MAX_UNDO - 1)), p], redo: [] };
+
+    case "recordTake": {
+      const { remove, add } = placeTake(p.regions, action.trackId, action.take, action.mode);
+      const regions = [...p.regions.filter((r) => !remove.includes(r.id)), add];
+      return commit(state, { ...p, regions }, { trackId: action.trackId, regionIds: [add.id] });
+    }
 
     case "undo": {
       const prev = state.undo[state.undo.length - 1];

@@ -1,5 +1,6 @@
 mod engine;
 
+use engine::midi::{LiveTarget, MidiDevice};
 use engine::sequencer::Snapshot;
 use engine::{BootInfo, Engine, EngineStatus, JsonMsg};
 use tauri::{AppHandle, Manager, RunEvent, State};
@@ -21,8 +22,8 @@ fn engine_send(engine: State<'_, Engine>, msgs: Vec<JsonMsg>, at_unix_ms: Option
 }
 
 #[tauri::command]
-fn transport_play(engine: State<'_, Engine>, from_bar: f64, snapshot: Snapshot) -> Result<(), String> {
-    engine.transport_play(from_bar, snapshot)
+fn transport_play(engine: State<'_, Engine>, from_bar: f64, count_in: Option<f64>, snapshot: Snapshot) -> Result<(), String> {
+    engine.transport_play(from_bar, count_in.unwrap_or(0.0), snapshot)
 }
 
 #[tauri::command]
@@ -42,6 +43,31 @@ fn save_text_file(path: String, contents: String) -> Result<(), String> {
 }
 
 #[tauri::command]
+fn midi_devices(engine: State<'_, Engine>) -> Vec<MidiDevice> {
+    engine.midi_devices()
+}
+
+/// Listen to one MIDI input (`id`) or all of them (`null`).
+#[tauri::command]
+fn midi_select(engine: State<'_, Engine>, id: Option<String>) {
+    engine.midi_select(id);
+}
+
+/// What the MIDI keyboard plays (the armed / selected track), or `null` for nothing.
+#[tauri::command]
+fn midi_set_target(engine: State<'_, Engine>, target: Option<LiveTarget>) {
+    engine.midi_set_target(target);
+}
+
+/// Note on/off from the on-screen keyboard or musical typing (velocity 0 = off).
+#[tauri::command]
+fn midi_play(engine: State<'_, Engine>, note: u8, velocity: u8) {
+    let note = note.min(127);
+    let bytes = if velocity > 0 { [0x90, note, velocity.min(127)] } else { [0x80, note, 0] };
+    engine.midi_inject(&bytes, "SonicX Keyboard");
+}
+
+#[tauri::command]
 fn engine_quit(engine: State<'_, Engine>) {
     engine.shutdown();
 }
@@ -54,7 +80,8 @@ pub fn run() {
         .manage(Engine::default())
         .invoke_handler(tauri::generate_handler![
             engine_boot, engine_status, engine_send, engine_quit,
-            transport_play, transport_update, transport_stop, save_text_file
+            transport_play, transport_update, transport_stop, save_text_file,
+            midi_devices, midi_select, midi_set_target, midi_play
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application")

@@ -1,6 +1,6 @@
 # SonicX — TODO
 
-Plan: Tauri 2 desktop app + native scsynth (from Sonic Pi.app in dev), port sonic-browser Studio first.
+Plan: Tauri 2 desktop app + native scsynth (bundled from a pinned Sonic Pi release, see scripts/fetch-engine.sh), port sonic-browser Studio first.
 sonic-browser is read-only — we copy from it, never modify it.
 
 ## Phase 1 — Setup
@@ -71,9 +71,22 @@ sonic-browser is read-only — we copy from it, never modify it.
   - Verified: removed `src/studio/`, `src/hooks/`, `src/utils/`, `src/index.css`, unused `data/chords.ts` + `data/loopDurations.ts`, Tone.js, the old `useEngine` hook and `silenceAll`; `npm run build` (47 modules) + `cargo clippy --all-targets` clean, `cargo test` passes.
 
 ## Phase 5 — Packaging (postponed 2026-11-14; bundling moved up 2026-11-15 — do it before Phase 8)
-- [ ] Plan bundling scsynth/plugins/synthdefs/samples, signing/notarization, Linux AppImage, licensing review — verify: plan approved
-- [ ] Bundle scsynth, its plugins, the synthdefs and the samples into the app (no paths into Sonic Pi.app) — verify: the built app runs and plays on a Mac / user account without Sonic Pi installed
+- [x] Plan bundling scsynth/plugins/synthdefs/samples — verify: plan approved
+  - Verified: user approved the plan 2026-11-15 (bundling only; ad-hoc signing; engine files from a pinned Sonic Pi 4.6.0 arm64 release download; test = user deletes Sonic Pi.app). Signing/notarization, Linux and licensing split out below.
+- [x] Bundle scsynth, its plugins, the synthdefs and the samples into the app (no paths into Sonic Pi.app) — verify: the built app runs and plays on a Mac / user account without Sonic Pi installed
+  - Verified: all four sub-tasks below pass; release and dev builds play with Sonic Pi.app deleted.
   - Why first: Phase 8 adds more native pieces (VSTPlugin, disk recording for bounce) — every hardcoded Sonic Pi.app path added now is one more to rip out later; and the plugin spike must be tested inside a real bundled app, not only the dev build.
+  - [x] `scripts/fetch-engine.sh` + `npm run fetch-engine`: download the pinned Sonic Pi 4.6.0 arm64 DMG, check SHA-256, mount read-only, copy scsynth + 8 dylibs + 28 plugins + synthdefs + samples + licences into `src-tauri/resources/engine/` (git-ignored), write VERSION; skip when up to date; run before dev/build — verify: checksum passes; second run skips; every file byte-identical to the installed Sonic Pi.app (`cmp`)
+    - Verified: SHA-256 matched the official release notes; second run printed "up to date"; `cmp` of all 408 files vs /Applications/Sonic Pi.app → 0 differences; scsynth signature intact (`codesign -v`). 42 MB. Note: the DMG has a licence agreement, auto-accepted ("Y", PAGER=true) so the mount isn't cancelled.
+  - [x] Tauri bundles `engine/` as a resource (ad-hoc signing, arm64); `EnginePaths::resolve` uses `SONICX_ENGINE_DIR` or the app's resource dir, no Sonic Pi.app paths left — verify: dev log shows the engine folder under `target/` and the demo plays; `grep "Sonic Pi.app"` in src finds nothing
+    - Verified: dev log `[engine] using …/src-tauri/target/debug/engine/supercollider/Resources/scsynth`, 164 synthdefs + 206 samples loaded; user: demo plays ("works"); grep for Sonic Pi.app / SONICX_SONIC_PI_APP in src + src-tauri/src → nothing; clippy clean. (arm64: the build host default; scsynth is arm64-only.)
+  - [x] Release build — verify: `npm run tauri build` gives SonicX.app + .dmg; `otool -L` on the bundled scsynth resolves to bundled libs; `codesign --verify --deep` passes; the app launches and plays the demo
+    - Verified: build OK → SonicX.app (45.6 MiB) + SonicX_0.1.0_aarch64.dmg (37.8 MiB); engine at Contents/Resources/engine (VERSION 4.6.0); scsynth → `@loader_path/../Frameworks/libsndfile.1.dylib`, all 8 dylibs present; `codesign --verify --deep --strict` OK (ad-hoc); release log `[engine] using …/SonicX.app/Contents/Resources/engine/…`, no plugin/library errors; user: demo plays ("it plays"). `spctl` rejects (expected without Developer ID → notarization item).
+  - [x] Without Sonic Pi — verify: user moves Sonic Pi.app to the Trash; the release app plays the demo, samples, an FX track, MIDI keyboard, save/open; dev build still works
+    - Verified 2026-11-15: user deleted Sonic Pi.app (confirmed gone from /Applications, no other copy via Spotlight); release app engine started from its bundle, user: demo, samples, FX, MIDI keyboard, save/open "it works"; dev build started from target/debug/engine, user: plays ("yes").
+- [ ] Developer ID signing + notarization (needs Apple Developer Program) — verify: a notarized .dmg opens on another Mac without warnings
+- [ ] Linux AppImage — verify: launches and plays on Linux
+- [ ] Licensing review (scsynth GPL-3, LGPL audio libs, MIT synthdefs, CC0 samples; VSTPlugin / VST3 before Phase 8 plugins) — verify: NOTICE complete, distribution terms written down
 
 ## Phase 6 — MIDI keyboard (plan approved 2026-11-14)
 - [x] MIDI input in Rust (`engine/midi.rs`, midir): list inputs, listen to all by default or one picked, hot-plug, control-bar indicator — verify: user's keyboard appears; indicator flashes when playing

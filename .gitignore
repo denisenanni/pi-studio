@@ -25,3 +25,8 @@ src-tauri/gen/
 src-tauri/target/
 yarn-debug.log*
 yarn-error.log*
+
+# Bundled audio engine (scripts/fetch-engine.sh)
+src-tauri/resources/engine/
+src-tauri/resources/engine.tmp/
+.engine-cache/

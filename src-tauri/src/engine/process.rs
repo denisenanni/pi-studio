@@ -1,19 +1,20 @@
 //! Locating and spawning the scsynth child process.
 //!
-//! In development we use the scsynth, plugins, synthdefs and samples shipped
-//! inside the installed Sonic Pi.app. Override the location with the
-//! `SONICX_SONIC_PI_APP` environment variable.
+//! scsynth, its plugins, the synthdefs and the samples are bundled with the app
+//! (`engine/` in the resource dir; fetched by `scripts/fetch-engine.sh` into
+//! `src-tauri/resources/engine/`). Dev and release builds use the same files.
+//! Override the location with the `SONICX_ENGINE_DIR` environment variable.
 
 use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::thread;
 
+use tauri::{AppHandle, Manager};
+
 /// UDP port scsynth listens on. Deliberately not 57110 so we don't clash with
 /// a running Sonic Pi / SuperCollider instance.
 pub const SCSYNTH_PORT: u16 = 57130;
-
-const DEFAULT_SONIC_PI_APP: &str = "/Applications/Sonic Pi.app";
 
 /// Filesystem locations of everything the engine needs.
 #[derive(Debug, Clone, serde::Serialize)]
@@ -25,17 +26,17 @@ pub struct EnginePaths {
 }
 
 impl EnginePaths {
-    pub fn resolve() -> Result<Self, String> {
-        let app = std::env::var("SONICX_SONIC_PI_APP")
-            .map(PathBuf::from)
-            .unwrap_or_else(|_| PathBuf::from(DEFAULT_SONIC_PI_APP));
-        let res = app.join("Contents/Resources");
-        let native = res.join("app/server/native");
+    pub fn resolve(app: &AppHandle) -> Result<Self, String> {
+        let root = match std::env::var("SONICX_ENGINE_DIR") {
+            Ok(dir) => PathBuf::from(dir),
+            Err(_) => app.path().resource_dir().map_err(|e| format!("no resource dir: {e}"))?.join("engine"),
+        };
+        let sc = root.join("supercollider/Resources");
         let paths = Self {
-            scsynth: native.join("scsynth"),
-            plugins: native.join("supercollider/Resources/plugins"),
-            synthdefs: res.join("etc/synthdefs/compiled"),
-            samples: res.join("etc/samples"),
+            scsynth: sc.join("scsynth"),
+            plugins: sc.join("plugins"),
+            synthdefs: root.join("synthdefs"),
+            samples: root.join("samples"),
         };
         for (label, p) in [
             ("scsynth", &paths.scsynth),
@@ -44,7 +45,7 @@ impl EnginePaths {
             ("samples", &paths.samples),
         ] {
             if !p.exists() {
-                return Err(format!("{label} not found at {}", p.display()));
+                return Err(format!("{label} not found at {} (run `npm run fetch-engine`)", p.display()));
             }
         }
         Ok(paths)

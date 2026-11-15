@@ -76,11 +76,12 @@ impl Engine {
     /// Boot scsynth (if needed), wait for `/status.reply`, load Sonic Pi synthdefs.
     pub fn boot(&self, app: &AppHandle) -> Result<BootInfo, String> {
         let _guard = self.boot_lock.lock().unwrap();
-        let paths = EnginePaths::resolve()?;
+        let paths = EnginePaths::resolve(app)?;
         if self.is_running() && self.link.lock().unwrap().is_some() {
             let samples = self.samples.lock().unwrap().clone();
             return Ok(BootInfo { status: self.status()?, paths, samples });
         }
+        println!("[engine] using {}", paths.scsynth.display());
         self.shutdown();
         // A scsynth left over from a previous run (e.g. the dev app was restarted without a clean
         // exit) would still own our port: ask it to quit before starting a fresh one.

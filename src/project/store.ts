@@ -35,6 +35,9 @@ export type Action =
   | { type: "deleteRegions"; regionIds: string[] }
   | { type: "updatePattern"; regionId: string; pattern: Pattern }
   | { type: "recordTake"; trackId: string; take: Take; mode: RecMode }
+  | { type: "importTracks"; tracks: Track[]; regions: Region[]; bpm?: number | null; timeSignature?: [number, number] | null }
+  // song name (follows the file name; not an undoable edit)
+  | { type: "setName"; name: string }
   // mixer
   | { type: "setMasterDb"; db: number; undoable?: boolean }
   | { type: "setMasterPan"; pan: number; undoable?: boolean }
@@ -226,6 +229,22 @@ export function reducer(state: StoreState, action: Action): StoreState {
       const regions = [...p.regions.filter((r) => !remove.includes(r.id)), add];
       return commit(state, { ...p, regions }, { trackId: action.trackId, regionIds: [add.id] });
     }
+
+    case "importTracks": {
+      if (!action.tracks.length) return state;
+      const next: Project = {
+        ...p,
+        ...(action.bpm ? { bpm: action.bpm } : {}),
+        ...(action.timeSignature ? { timeSignature: action.timeSignature } : {}),
+        tracks: [...p.tracks, ...action.tracks],
+        regions: [...p.regions, ...action.regions],
+        lengthBars: Math.max(p.lengthBars, Math.ceil(Math.max(0, ...action.regions.map((r) => r.startBar + r.lengthBars)) / 8) * 8),
+      };
+      return commit(state, next, { trackId: action.tracks[0].id, regionIds: action.regions.map((r) => r.id) });
+    }
+
+    case "setName":
+      return p.name === action.name ? state : { ...state, project: { ...p, name: action.name } };
 
     case "undo": {
       const prev = state.undo[state.undo.length - 1];

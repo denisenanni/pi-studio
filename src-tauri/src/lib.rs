@@ -1,9 +1,37 @@
+mod app_menu;
 mod engine;
 
 use engine::midi::{LiveTarget, MidiDevice};
 use engine::sequencer::Snapshot;
 use engine::{BootInfo, Engine, EngineStatus, JsonMsg};
-use tauri::{AppHandle, Manager, RunEvent, State};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
+use std::time::Duration;
+
+use tauri::{AppHandle, Emitter, Manager, RunEvent, State, WindowEvent};
+
+/// Asked to close/quit and waiting for the frontend to confirm (unsaved-changes prompt).
+/// If the frontend doesn't acknowledge quickly (e.g. it failed to load), we quit anyway.
+#[derive(Default)]
+struct ClosePending(Arc<AtomicBool>);
+
+const EVENT_CLOSE_REQUESTED: &str = "app://close-requested";
+const CLOSE_ACK_TIMEOUT: Duration = Duration::from_secs(3);
+
+fn request_close(app: &AppHandle) {
+    let pending = app.state::<ClosePending>().0.clone();
+    if pending.swap(true, Ordering::SeqCst) {
+        return; // already asking
+    }
+    let _ = app.emit(EVENT_CLOSE_REQUESTED, ());
+    let handle = app.clone();
+    std::thread::spawn(move || {
+        std::thread::sleep(CLOSE_ACK_TIMEOUT);
+        if pending.load(Ordering::SeqCst) {
+            handle.exit(0); // no answer from the UI
+        }
+    });
+}
 
 #[tauri::command]
 async fn engine_boot(app: AppHandle, engine: State<'_, Engine>) -> Result<BootInfo, String> {
@@ -68,6 +96,62 @@ fn midi_play(engine: State<'_, Engine>, note: u8, velocity: u8) {
 }
 
 #[tauri::command]
+fn read_text_file(path: String) -> Result<String, String> {
+    std::fs::read_to_string(&path).map_err(|e| format!("could not read {path}: {e}"))
+}
+
+#[tauri::command]
+fn save_binary_file(path: String, bytes: Vec<u8>) -> Result<(), String> {
+    std::fs::write(&path, bytes).map_err(|e| format!("could not write {path}: {e}"))
+}
+
+#[tauri::command]
+fn read_binary_file(path: String) -> Result<Vec<u8>, String> {
+    std::fs::read(&path).map_err(|e| format!("could not read {path}: {e}"))
+}
+
+fn autosave_path(app: &AppHandle) -> Result<std::path::PathBuf, String> {
+    let dir = app.path().app_data_dir().map_err(|e| e.to_string())?;
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    Ok(dir.join("autosave.sonicx"))
+}
+
+/// Crash-recovery copy of the current song (written periodically while there are unsaved edits).
+#[tauri::command]
+fn autosave_write(app: AppHandle, contents: String) -> Result<(), String> {
+    std::fs::write(autosave_path(&app)?, contents).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn autosave_read(app: AppHandle) -> Option<String> {
+    std::fs::read_to_string(autosave_path(&app).ok()?).ok()
+}
+
+#[tauri::command]
+fn autosave_clear(app: AppHandle) {
+    if let Ok(p) = autosave_path(&app) {
+        let _ = std::fs::remove_file(p);
+    }
+}
+
+#[tauri::command]
+fn set_recent_menu(app: AppHandle, paths: Vec<String>) -> Result<(), String> {
+    app_menu::set_recent(&app, &paths).map_err(|e| e.to_string())
+}
+
+/// The UI got the close request and is handling it (prompting).
+#[tauri::command]
+fn close_ack(pending: State<'_, ClosePending>) {
+    pending.0.store(false, Ordering::SeqCst);
+}
+
+/// The UI decided to quit (after saving / "Don't Save").
+#[tauri::command]
+fn app_exit(app: AppHandle) {
+    app.exit(0);
+}
+
+#[tauri::command]
 fn engine_quit(engine: State<'_, Engine>) {
     engine.shutdown();
 }
@@ -78,16 +162,36 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
         .manage(Engine::default())
+        .manage(ClosePending::default())
+        .setup(|app| {
+            let menu = app_menu::build(app.handle())?;
+            app.set_menu(menu)?;
+            app.on_menu_event(|app, event| app_menu::on_event(app, event.id().as_ref()));
+            Ok(())
+        })
+        .on_window_event(|window, event| {
+            // Closing the window = quitting; let the UI ask about unsaved changes first.
+            if let WindowEvent::CloseRequested { api, .. } = event {
+                api.prevent_close();
+                request_close(window.app_handle());
+            }
+        })
         .invoke_handler(tauri::generate_handler![
             engine_boot, engine_status, engine_send, engine_quit,
             transport_play, transport_update, transport_stop, save_text_file,
-            midi_devices, midi_select, midi_set_target, midi_play
+            midi_devices, midi_select, midi_set_target, midi_play,
+            read_text_file, save_binary_file, read_binary_file,
+            autosave_write, autosave_read, autosave_clear, set_recent_menu, close_ack, app_exit
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application")
-        .run(|app, event| {
-            if let RunEvent::Exit = event {
-                app.state::<Engine>().shutdown();
+        .run(|app, event| match event {
+            // ⌘Q from the Dock / system (not our own exit): ask the UI first.
+            RunEvent::ExitRequested { api, code: None, .. } => {
+                api.prevent_exit();
+                request_close(app);
             }
+            RunEvent::Exit => app.state::<Engine>().shutdown(),
+            _ => {}
         });
 }

@@ -15,12 +15,12 @@ export type Take = { startBar: number; lengthBars: number; pattern: Pattern; nam
 const EPS = 1e-6;
 
 /** A note or a drum hit at an absolute song position (bars). */
-type Ev =
+export type Ev =
   | { kind: "note"; at: number; dur: number; note: number; velocity: number; params: Record<string, number>; rrand: Record<string, RrandRange> }
   | { kind: "hit"; at: number; params: Record<string, number>; rrand: Record<string, RrandRange> };
 
 /** Every note/hit a region actually plays (repeats + split offset), notes cut at the region end. */
-function expand(r: { startBar: number; lengthBars: number; patternOffset?: number; pattern: Pattern }): Ev[] {
+export function expand(r: { startBar: number; lengthBars: number; patternOffset?: number; pattern: Pattern }): Ev[] {
   const p = r.pattern;
   const stepBars = p.bars / p.steps;
   const origin = r.startBar - (r.patternOffset ?? 0);

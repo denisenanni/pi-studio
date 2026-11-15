@@ -1,0 +1,119 @@
+// `.sonicx` project files: versioned JSON around the in-memory Project. Small, readable, and
+// every sound is a built-in Sonic Pi synth/sample referenced by name, so nothing else is needed.
+
+import { newId, TRACK_COLORS, type Project, type Region, type Track } from "./types";
+
+export const FILE_FORMAT = "sonicx";
+export const FILE_VERSION = 1;
+export const FILE_EXT = "sonicx";
+
+type FileV1 = { format: typeof FILE_FORMAT; version: number; savedAt: string; project: Project };
+
+export function serializeProject(project: Project): string {
+  const file: FileV1 = { format: FILE_FORMAT, version: FILE_VERSION, savedAt: new Date().toISOString(), project };
+  return JSON.stringify(file, null, 2) + "\n";
+}
+
+const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
+const num = (v: unknown, d: number) => (typeof v === "number" && Number.isFinite(v) ? v : d);
+const str = (v: unknown, d: string) => (typeof v === "string" ? v : d);
+const bool = (v: unknown, d = false) => (typeof v === "boolean" ? v : d);
+const numRecord = (v: unknown): Record<string, number> =>
+  isObj(v) ? Object.fromEntries(Object.entries(v).filter(([, x]) => typeof x === "number" && Number.isFinite(x))) as Record<string, number> : {};
+
+/** Parse a `.sonicx` file; fills defaults for anything missing so older/odd files still open. */
+export function parseProject(text: string): Project {
+  let raw: unknown;
+  try { raw = JSON.parse(text); } catch { throw new Error("This file isn't a SonicX song (not valid JSON)."); }
+  if (!isObj(raw) || raw.format !== FILE_FORMAT || !isObj(raw.project)) throw new Error("This file isn't a SonicX song.");
+  if (num(raw.version, 0) > FILE_VERSION) throw new Error("This song was saved by a newer SonicX. Please update SonicX to open it.");
+  const p = raw.project as Record<string, unknown>;
+
+  const tracks: Track[] = (Array.isArray(p.tracks) ? p.tracks : []).filter(isObj).map((t, i) => ({
+    id: str(t.id, newId("trk")),
+    name: str(t.name, `Track ${i + 1}`),
+    color: str(t.color, TRACK_COLORS[i % TRACK_COLORS.length]),
+    kind: t.kind === "sample" ? "sample" : "synth",
+    synth: str(t.synth, "beep"),
+    sample: str(t.sample, "bd_haus"),
+    fxChain: (Array.isArray(t.fxChain) ? t.fxChain : []).filter(isObj).map((f) => ({
+      id: str(f.id, newId("fx")), fxKey: str(f.fxKey, "reverb"), params: numRecord(f.params), bypass: bool(f.bypass),
+    })),
+    volumeDb: num(t.volumeDb, -6),
+    pan: num(t.pan, 0),
+    mute: bool(t.mute),
+    solo: bool(t.solo),
+    params: numRecord(t.params),
+    rrandParams: (isObj(t.rrandParams) ? t.rrandParams : {}) as Track["rrandParams"],
+    ...(typeof t.stretch === "boolean" ? { stretch: t.stretch } : {}),
+  }));
+  const trackIds = new Set(tracks.map((t) => t.id));
+
+  const regions: Region[] = (Array.isArray(p.regions) ? p.regions : []).filter(isObj)
+    .filter((r) => trackIds.has(str(r.trackId, "")) && isObj(r.pattern))
+    .map((r) => {
+      const pat = r.pattern as Record<string, unknown>;
+      const steps = Math.max(1, Math.round(num(pat.steps, 16)));
+      const activeSteps = Array.isArray(pat.activeSteps) ? pat.activeSteps.map(Boolean) : [];
+      return {
+        id: str(r.id, newId("rgn")),
+        trackId: str(r.trackId, ""),
+        name: str(r.name, "Region"),
+        startBar: Math.max(0, num(r.startBar, 0)),
+        lengthBars: Math.max(0.25, num(r.lengthBars, 1)),
+        ...(typeof r.patternOffset === "number" ? { patternOffset: r.patternOffset } : {}),
+        pattern: {
+          steps,
+          bars: Math.max(1, num(pat.bars, 1)),
+          notes: (Array.isArray(pat.notes) ? pat.notes : []).filter(isObj).map((n) => ({
+            id: str(n.id, newId("n")), step: Math.round(num(n.step, 0)), note: num(n.note, 60),
+            duration: Math.max(1, num(n.duration, 1)), velocity: num(n.velocity, 0.8),
+            params: numRecord(n.params), rrandParams: (isObj(n.rrandParams) ? n.rrandParams : {}) as Region["pattern"]["notes"][number]["rrandParams"],
+          })),
+          activeSteps: Array.from({ length: steps }, (_, i) => !!activeSteps[i]),
+          stepParams: (isObj(pat.stepParams) ? pat.stepParams : {}) as Region["pattern"]["stepParams"],
+          stepRrandParams: (isObj(pat.stepRrandParams) ? pat.stepRrandParams : {}) as Region["pattern"]["stepRrandParams"],
+          repeatGroups: Array.isArray(pat.repeatGroups) ? (pat.repeatGroups as Region["pattern"]["repeatGroups"]) : [],
+        },
+      };
+    });
+
+  const ts = Array.isArray(p.timeSignature) && p.timeSignature.length === 2 ? p.timeSignature : [4, 4];
+  const cycle = isObj(p.cycle) ? p.cycle : {};
+  const key = isObj(p.key) ? p.key : {};
+  return {
+    name: str(p.name, "Untitled"),
+    bpm: Math.min(300, Math.max(20, num(p.bpm, 120))),
+    timeSignature: [num(ts[0], 4), num(ts[1], 4)],
+    key: { root: str(key.root, "C"), scale: str(key.scale, "major") },
+    lengthBars: Math.max(8, num(p.lengthBars, 32)),
+    cycle: { on: bool(cycle.on), startBar: num(cycle.startBar, 0), endBar: num(cycle.endBar, 4) },
+    ...(typeof p.masterDb === "number" ? { masterDb: p.masterDb } : {}),
+    ...(typeof p.masterPan === "number" ? { masterPan: p.masterPan } : {}),
+    tracks,
+    regions,
+  };
+}
+
+/** File ▸ New: an empty song with one synth track. */
+export function makeEmptyProject(): Project {
+  return {
+    name: "Untitled",
+    bpm: 120,
+    timeSignature: [4, 4],
+    key: { root: "C", scale: "major" },
+    lengthBars: 32,
+    cycle: { on: false, startBar: 0, endBar: 4 },
+    tracks: [{
+      id: newId("trk"), name: "Synth", color: TRACK_COLORS[0], kind: "synth", synth: "prophet", sample: "bd_haus",
+      fxChain: [], volumeDb: -6, pan: 0, mute: false, solo: false, params: {}, rrandParams: {},
+    }],
+    regions: [],
+  };
+}
+
+/** "/Users/me/Songs/My Song.sonicx" → "My Song". */
+export function songNameFromPath(path: string): string {
+  const base = path.split(/[\\/]/).pop() ?? path;
+  return base.replace(/\.[^.]+$/, "") || "Untitled";
+}

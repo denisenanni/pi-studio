@@ -1,0 +1,308 @@
+// The song as a document: file path, unsaved state, menu commands (New / Open / Save / Save As /
+// Open Recent / Import & Export), the "Save changes?" prompt on New / Open / close / quit,
+// window title, reopening the last song on launch, and autosave for crash recovery.
+
+import { useCallback, useEffect, useRef, useState } from "react";
+import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
+import { getCurrentWindow } from "@tauri-apps/api/window";
+import { message, open, save } from "@tauri-apps/plugin-dialog";
+import type { Action } from "./store";
+import type { Project } from "./types";
+import { FILE_EXT, makeEmptyProject, parseProject, serializeProject, songNameFromPath } from "./projectFile";
+import { exportRb } from "./exportRb";
+import { exportMidi, importMidi } from "./midiFile";
+
+const RECENT_KEY = "sx-recent";
+const LAST_KEY = "sx-last-file";
+const MAX_RECENT = 10;
+const AUTOSAVE_MS = 30_000;
+
+type Autosave = { path: string | null; savedAt: string; file: string };
+
+function readRecent(): string[] {
+  try { const v = JSON.parse(localStorage.getItem(RECENT_KEY) ?? "[]"); return Array.isArray(v) ? v.filter((x) => typeof x === "string") : []; } catch { return []; }
+}
+function writeLocal(key: string, value: string | null) {
+  try { if (value === null) localStorage.removeItem(key); else localStorage.setItem(key, value); } catch { /* ignore */ }
+}
+
+export function useDocument(opts: {
+  project: Project;
+  dispatch: (a: Action) => void;
+  onMessage: (text: string, error?: boolean) => void;
+  /** Edit-menu commands handled by the app (undo / redo / select all). */
+  onEditCommand: (id: "undo" | "redo" | "select-all") => void;
+}) {
+  const { project } = opts;
+  const live = useRef(opts);
+  live.current = opts;
+
+  const [path, setPath] = useState<string | null>(null);
+  const pathRef = useRef<string | null>(null);
+  pathRef.current = path;
+  // The project object as last saved/opened. Edits create new objects, and undoing back to it
+  // returns the very same object, so "unsaved" is simply `project !== saved`.
+  const savedRef = useRef<Project>(project);
+  const markSavedNext = useRef(false); // after a save that renamed the song, adopt the renamed object
+  const [, force] = useState(0);
+  const dirty = project !== savedRef.current;
+  const dirtyRef = useRef(dirty);
+  dirtyRef.current = dirty;
+  const [recent, setRecent] = useState<string[]>(readRecent);
+
+  useEffect(() => {
+    if (markSavedNext.current) { savedRef.current = project; markSavedNext.current = false; force((n) => n + 1); }
+  }, [project]);
+
+  // Window title: "● Song — SonicX" while unsaved.
+  useEffect(() => {
+    void getCurrentWindow().setTitle(`${dirty ? "● " : ""}${project.name} — SonicX`).catch(() => {});
+  }, [dirty, project.name]);
+
+  // Open Recent menu.
+  const pushRecent = useCallback((p: string | null, remove = false) => {
+    setRecent((cur) => {
+      const next = p === null ? [] : remove ? cur.filter((x) => x !== p) : [p, ...cur.filter((x) => x !== p)].slice(0, MAX_RECENT);
+      writeLocal(RECENT_KEY, JSON.stringify(next));
+      return next;
+    });
+  }, []);
+  useEffect(() => { invoke("set_recent_menu", { paths: recent }).catch(() => {}); }, [recent]);
+
+  const loadProject = useCallback((p: Project, filePath: string | null) => {
+    savedRef.current = p;
+    setPath(filePath);
+    writeLocal(LAST_KEY, filePath);
+    live.current.dispatch({ type: "load", project: p });
+    if (filePath) pushRecent(filePath);
+  }, [pushRecent]);
+
+  // ── Saving ────────────────────────────────────────────────────────────────
+
+  const writeTo = useCallback(async (filePath: string): Promise<boolean> => {
+    const proj = live.current.project;
+    const name = songNameFromPath(filePath);
+    try {
+      await invoke("save_text_file", { path: filePath, contents: serializeProject({ ...proj, name }) });
+    } catch (err) {
+      live.current.onMessage(`Couldn't save: ${String(err)}`, true);
+      return false;
+    }
+    setPath(filePath);
+    writeLocal(LAST_KEY, filePath);
+    pushRecent(filePath);
+    if (proj.name !== name) { markSavedNext.current = true; live.current.dispatch({ type: "setName", name }); }
+    else { savedRef.current = proj; force((n) => n + 1); }
+    void invoke("autosave_clear");
+    live.current.onMessage(`Saved ${name}.${FILE_EXT}`);
+    return true;
+  }, [pushRecent]);
+
+  const saveAs = useCallback(async (): Promise<boolean> => {
+    const target = await save({
+      title: "Save Song",
+      defaultPath: `${live.current.project.name || "Untitled"}.${FILE_EXT}`,
+      filters: [{ name: "SonicX Song", extensions: [FILE_EXT] }],
+    });
+    if (!target) return false;
+    return writeTo(target.endsWith(`.${FILE_EXT}`) ? target : `${target}.${FILE_EXT}`);
+  }, [writeTo]);
+
+  const saveSong = useCallback(async (): Promise<boolean> => (pathRef.current ? writeTo(pathRef.current) : saveAs()), [writeTo, saveAs]);
+
+  /** If there are unsaved changes, ask. Returns false when the user cancels. */
+  const confirmDiscard = useCallback(async (): Promise<boolean> => {
+    if (!dirtyRef.current) return true;
+    const answer = await message(`Do you want to save the changes you made to “${live.current.project.name}”?`, {
+      title: "SonicX",
+      kind: "warning",
+      buttons: { yes: "Save", no: "Don't Save", cancel: "Cancel" },
+    });
+    if (answer === "Save" || answer === "Yes") return saveSong();
+    if (answer === "Don't Save" || answer === "No") return true;
+    return false;
+  }, [saveSong]);
+
+  // ── Opening ───────────────────────────────────────────────────────────────
+
+  const openPath = useCallback(async (filePath: string, quiet = false): Promise<boolean> => {
+    try {
+      const text = await invoke<string>("read_text_file", { path: filePath });
+      const p = parseProject(text);
+      loadProject({ ...p, name: songNameFromPath(filePath) }, filePath);
+      return true;
+    } catch (err) {
+      if (!quiet) live.current.onMessage(String(err).replace(/^Error: /, ""), true);
+      pushRecent(filePath, true);
+      return false;
+    }
+  }, [loadProject, pushRecent]);
+
+  const openDialog = useCallback(async () => {
+    if (!(await confirmDiscard())) return;
+    const picked = await open({ title: "Open Song", multiple: false, filters: [{ name: "SonicX Song", extensions: [FILE_EXT] }] });
+    if (typeof picked === "string") await openPath(picked);
+  }, [confirmDiscard, openPath]);
+
+  const newSong = useCallback(async () => {
+    if (!(await confirmDiscard())) return;
+    loadProject(makeEmptyProject(), null);
+    void invoke("autosave_clear");
+  }, [confirmDiscard, loadProject]);
+
+  // ── Export / import ───────────────────────────────────────────────────────
+
+  const baseName = () => (live.current.project.name.replace(/[^\w\- ]+/g, "").trim() || "song");
+
+  const exportCode = useCallback(async () => {
+    const target = await save({ title: "Export as Sonic Pi Code", defaultPath: `${baseName()}.rb`, filters: [{ name: "Sonic Pi code", extensions: ["rb"] }] });
+    if (!target) return;
+    try {
+      await invoke("save_text_file", { path: target, contents: exportRb(live.current.project) });
+      live.current.onMessage(`Exported ${target.split("/").pop()}`);
+    } catch (err) { live.current.onMessage(`Export failed: ${String(err)}`, true); }
+  }, []);
+
+  const exportMid = useCallback(async () => {
+    const target = await save({ title: "Export as MIDI File", defaultPath: `${baseName()}.mid`, filters: [{ name: "MIDI file", extensions: ["mid"] }] });
+    if (!target) return;
+    try {
+      await invoke("save_binary_file", { path: target, bytes: Array.from(exportMidi(live.current.project)) });
+      live.current.onMessage(`Exported ${target.split("/").pop()}`);
+    } catch (err) { live.current.onMessage(`Export failed: ${String(err)}`, true); }
+  }, []);
+
+  /** Import a .mid as a new, unsaved song named after the file (like opening it in Logic). */
+  const importMid = useCallback(async () => {
+    if (!(await confirmDiscard())) return;
+    const picked = await open({ title: "Import MIDI File", multiple: false, filters: [{ name: "MIDI file", extensions: ["mid", "midi"] }] });
+    if (typeof picked !== "string") return;
+    try {
+      const bytes = new Uint8Array(await invoke<number[]>("read_binary_file", { path: picked }));
+      const fileName = picked.split("/").pop() ?? "MIDI";
+      const base: Project = { ...makeEmptyProject(), tracks: [] };
+      const r = importMidi(bytes, base, fileName);
+      const end = Math.max(0, ...r.regions.map((g) => g.startBar + g.lengthBars));
+      const song: Project = {
+        ...base,
+        name: fileName.replace(/\.[^.]+$/, "") || "Untitled",
+        ...(r.bpm ? { bpm: r.bpm } : {}),
+        ...(r.timeSignature ? { timeSignature: r.timeSignature } : {}),
+        tracks: r.tracks,
+        regions: r.regions,
+        lengthBars: Math.max(base.lengthBars, Math.ceil(end / 8) * 8),
+      };
+      loadProject(song, null); // clean until edited: the .mid is still on disk, nothing to lose
+      void invoke("autosave_clear");
+      live.current.onMessage(`Imported ${r.noteCount} notes on ${r.tracks.length} track${r.tracks.length === 1 ? "" : "s"} from ${fileName}`);
+    } catch (err) {
+      live.current.onMessage(`Import failed: ${String(err).replace(/^Error: /, "")}`, true);
+    }
+  }, [confirmDiscard, loadProject]);
+
+  // ── Quit ──────────────────────────────────────────────────────────────────
+
+  const quitting = useRef(false);
+  const requestQuit = useCallback(async () => {
+    if (quitting.current) return;
+    quitting.current = true;
+    try {
+      if (await confirmDiscard()) {
+        await invoke("autosave_clear");
+        await invoke("app_exit");
+      }
+    } finally {
+      quitting.current = false;
+    }
+  }, [confirmDiscard]);
+
+  // ── Menu + window events ──────────────────────────────────────────────────
+
+  const handlers = useRef<Record<string, () => void>>({});
+  handlers.current = {
+    new: () => void newSong(),
+    open: () => void openDialog(),
+    save: () => void saveSong(),
+    "save-as": () => void saveAs(),
+    "import-mid": () => void importMid(),
+    "export-rb": () => void exportCode(),
+    "export-mid": () => void exportMid(),
+    close: () => void requestQuit(),
+    quit: () => void requestQuit(),
+    "recent-clear": () => pushRecent(null),
+    undo: () => live.current.onEditCommand("undo"),
+    redo: () => live.current.onEditCommand("redo"),
+    "select-all": () => live.current.onEditCommand("select-all"),
+  };
+
+  useEffect(() => {
+    const unMenu = listen<string>("menu", (e) => {
+      const id = e.payload;
+      if (id.startsWith("recent:")) {
+        const p = readRecent()[Number(id.slice(7))];
+        if (p) void (async () => { if (await confirmDiscardRef.current()) await openPath(p); })();
+        return;
+      }
+      handlers.current[id]?.();
+    });
+    const unClose = listen("app://close-requested", () => {
+      void invoke("close_ack");
+      void requestQuitRef.current();
+    });
+    return () => { unMenu.then((f) => f()); unClose.then((f) => f()); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const confirmDiscardRef = useRef(confirmDiscard);
+  confirmDiscardRef.current = confirmDiscard;
+  const requestQuitRef = useRef(requestQuit);
+  requestQuitRef.current = requestQuit;
+
+  // ── Launch: recover a crashed session, else reopen the last song ─────────
+
+  const started = useRef(false);
+  useEffect(() => {
+    if (started.current) return;
+    started.current = true;
+    void (async () => {
+      const raw = await invoke<string | null>("autosave_read").catch(() => null);
+      if (raw) {
+        try {
+          const a = JSON.parse(raw) as Autosave;
+          const p = parseProject(a.file);
+          const when = new Date(a.savedAt).toLocaleString();
+          const answer = await message(
+            `SonicX didn't close properly. Restore your unsaved changes to “${p.name}” from ${when}?`,
+            { title: "SonicX", kind: "warning", buttons: { ok: "Restore", cancel: "Discard" } },
+          );
+          if (answer === "Restore" || answer === "Ok") {
+            loadProject(p, a.path);
+            savedRef.current = makeEmptyProject(); // not saved yet → shows as unsaved
+            force((n) => n + 1);
+            return;
+          }
+        } catch { /* unreadable autosave: ignore */ }
+        await invoke("autosave_clear");
+      }
+      let last: string | null = null;
+      try { last = localStorage.getItem(LAST_KEY); } catch { /* ignore */ }
+      if (last) {
+        const ok = await openPath(last, true);
+        if (!ok) live.current.onMessage("The last song couldn't be found — starting with the demo");
+      }
+    })();
+  }, [loadProject, openPath]);
+
+  // Autosave while there are unsaved changes.
+  useEffect(() => {
+    const id = window.setInterval(() => {
+      if (!dirtyRef.current) return;
+      const a: Autosave = { path: pathRef.current, savedAt: new Date().toISOString(), file: serializeProject(live.current.project) };
+      void invoke("autosave_write", { contents: JSON.stringify(a) }).catch(() => {});
+    }, AUTOSAVE_MS);
+    return () => window.clearInterval(id);
+  }, []);
+
+  return { path, dirty, saveSong, newSong, openDialog, exportCode, exportMid, importMid };
+}
+

@@ -83,3 +83,10 @@ sonic-browser is read-only — we copy from it, never modify it.
 - [x] Recording: track arm (R), Record button / R key, 1-bar count-in when metronome on, quantise (1/16 default, 1/8, Off = 1/64), cycle merge, sample tracks record hits + velocity, one undo step — verify: user records a phrase, it plays back correctly, ⌘Z removes it
   - Verified: user recorded onto Lead with live red take preview; Merge adds into the existing region, Replace swaps the recorded range, ⌘Z restores ("works"). Region building + merge/replace unit-tested (scratch scripts); count-in in Rust sequencer; anchor-at-cycle-wrap fix. Build + clippy clean.
 
+
+## Phase 7 — Save / open + MIDI files (plan approved 2026-11-14)
+- [ ] (in progress) `.sonicx` project files (JSON, versioned): native macOS menu bar (SonicX / File / Edit / Window), New ⌘N, Open ⌘O, Open Recent, Save ⌘S, Save As ⇧⌘S; window title with ● when unsaved; "Save changes?" on New / Open / close / quit; reopen last song on launch; autosave + crash recovery — verify: user saves, quits, relaunches and gets the song back; quitting with edits prompts; Open Recent works
+- [x] Export MIDI file (.mid, SMF type 1: tempo, time signature, one track per SonicX track, drum/sample tracks on channel 10 with General MIDI notes) — verify: the file opens in Logic/GarageBand with the right notes, tempo and track names
+  - Verified: user exported a .mid and confirmed it opens correctly ("export works").
+- [ ] (in progress) Import MIDI file opens it as a new song ("Save changes?" first; melodic → Rhodey synth tracks, channel 10 → sample tracks via a GM drum map; tempo + time signature from the file; named after the file; no file path, so ⌘S asks where to save; counts as unchanged until edited) — verify: user imports a .mid with the demo open, gets the prompt, then a new song that plays back correctly with no demo tracks
+  - Changed 2026-11-15: user found the first version (adding tracks to the open song) imported on top of the demo. Then: asking "Save changes?" on an untouched import was annoying → clean until edited.

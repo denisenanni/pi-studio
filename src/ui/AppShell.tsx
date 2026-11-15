@@ -5,9 +5,7 @@ import { ChannelStrip, type DragPhase } from "./ChannelStrip";
 import { useMeterEngine } from "./useMeters";
 import { FxSlots } from "./FxSlots";
 import { stretchEnabled } from "../project/stretch";
-import { exportRb } from "../project/exportRb";
-import { save } from "@tauri-apps/plugin-dialog";
-import { invoke } from "@tauri-apps/api/core";
+import { useDocument } from "../project/useDocument";
 import { midiSetTarget } from "../engine/midi";
 import { KeyboardPanel } from "./KeyboardPanel";
 import { useMidiNoteEngine } from "./midiNotes";
@@ -89,26 +87,30 @@ export function AppShell() {
     });
   }, []);
 
-  // .rb export: native Save dialog, then write via the backend.
+  // Bottom-of-window messages.
   const [toast, setToast] = useState<{ text: string; error?: boolean } | null>(null);
   const showToast = useCallback((text: string, error = false) => {
     setToast({ text, error });
     window.setTimeout(() => setToast((t) => (t?.text === text ? null : t)), 4000);
   }, []);
-  const exportSong = useCallback(async () => {
-    try {
-      const path = await save({
-        title: "Export as Sonic Pi code",
-        defaultPath: `${project.name.replace(/[^\w\- ]+/g, "").trim() || "song"}.rb`,
-        filters: [{ name: "Sonic Pi code", extensions: ["rb"] }],
-      });
-      if (!path) return; // cancelled
-      await invoke("save_text_file", { path, contents: exportRb(project) });
-      showToast(`Exported ${path.split("/").pop()}`);
-    } catch (err) {
-      showToast(`Export failed: ${String(err)}`, true);
-    }
-  }, [project, showToast]);
+  // Edit menu → undo / redo / select all (text fields keep their own behaviour).
+  const onEditCommand = useCallback((id: "undo" | "redo" | "select-all") => {
+    const el = document.activeElement;
+    const inText = el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement;
+    if (id === "select-all") {
+      if (inText) (el as HTMLInputElement).select();
+      else dispatch({ type: "selectRegions", regionIds: projectRef.current.regions.map((r) => r.id) });
+    } else if (inText) {
+      document.execCommand(id);
+    } else if (id === "undo") undo();
+    else redo();
+  }, [dispatch, undo, redo]);
+  const projectRef = useRef(project);
+  projectRef.current = project;
+
+  // The song as a file: menu bar commands, Save prompts, autosave, reopen on launch.
+  const doc = useDocument({ project, dispatch, onMessage: showToast, onEditCommand });
+  const exportSong = doc.exportCode;
 
   // Key commands.
   useEffect(() => {
@@ -117,16 +119,13 @@ export function AppShell() {
       const k = e.key.toLowerCase();
       const sel = selection.regionIds;
       if (e.metaKey) {
-        if (k === "e" && e.shiftKey) { e.preventDefault(); void exportSong(); return; }
         if (k === "k") { e.preventDefault(); togglePanel("keyboard"); return; }
-        if (k === "z") { e.preventDefault(); if (e.shiftKey) redo(); else undo(); return; }
         if ((k === "backspace" || k === "delete") && selection.trackId) {
           e.preventDefault();
           dispatch({ type: "deleteTrack", trackId: selection.trackId });
           return;
         }
         if (k === "d") { e.preventDefault(); if (sel.length) dispatch({ type: "duplicateRegions", regionIds: sel }); return; }
-        if (k === "a") { e.preventDefault(); dispatch({ type: "selectRegions", regionIds: project.regions.map((r) => r.id) }); return; }
         if (k === "t") {
           // Split at playhead: selected regions, or everything under the playhead on the selected track.
           e.preventDefault();
@@ -153,7 +152,7 @@ export function AppShell() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [togglePanel, undo, redo, dispatch, project, selection, playhead, barPx, zoom, togglePlay, locate, exportSong]);
+  }, [togglePanel, undo, redo, dispatch, project, selection, playhead, barPx, zoom, togglePlay, locate]);
 
   const selectedTrack = project.tracks.find((t) => t.id === selection.trackId) ?? null;
 

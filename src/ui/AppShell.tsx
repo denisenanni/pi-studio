@@ -109,7 +109,14 @@ export function AppShell() {
   projectRef.current = project;
 
   // The song as a file: menu bar commands, Save prompts, autosave, reopen on launch.
-  const doc = useDocument({ project, dispatch, onMessage: showToast, onEditCommand });
+  // Loading another song stops the transport (and drops a take in progress), playhead to bar 1.
+  const recorderCancelRef = useRef<() => void>(() => {});
+  const onBeforeLoad = useCallback(() => {
+    recorderCancelRef.current();
+    if (playback.isPlaying()) stop();
+    locate(0);
+  }, [playback, stop, locate]);
+  const doc = useDocument({ project, dispatch, onMessage: showToast, onEditCommand, onBeforeLoad });
   const exportSong = doc.exportCode;
 
   // Key commands.
@@ -166,6 +173,7 @@ export function AppShell() {
     project, target: keyboardTrack, quantize: recQuantize, mode: recMode, metronomeOn, playback, dispatch, onMessage: showToast,
   });
   toggleRecordRef.current = recorder.toggleRecord;
+  recorderCancelRef.current = recorder.cancel;
   // A deleted track can't stay armed.
   useEffect(() => { if (armedId && !armedTrack) setArmedId(null); }, [armedId, armedTrack]);
 

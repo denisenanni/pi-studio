@@ -92,3 +92,32 @@ sonic-browser is read-only — we copy from it, never modify it.
 - [x] Import MIDI file opens it as a new song ("Save changes?" first; melodic → Rhodey synth tracks, channel 10 → sample tracks via a GM drum map; tempo + time signature from the file; named after the file; no file path, so ⌘S asks where to save; counts as unchanged until edited) — verify: user imports a .mid with the demo open, gets the prompt, then a new song that plays back correctly with no demo tracks
   - Changed 2026-11-15: user found the first version (adding tracks to the open song) imported on top of the demo. Then: asking "Save changes?" on an untouched import was annoying → clean until edited.
   - Verified: user imported a .mid as a new song, it played back, no prompt when untouched ("all works", 2026-11-15). tsc clean.
+
+
+## Bugs
+- [x] Silent playback: sometimes after a restart / opening a song, every note fails with `/s_new Group 2000xx not found` (sequencer run groups created fine, then removed silently — suspect two copies of the frontend mixer re-creating track groups 31000/31100+). Plan: temporary logging of every group create/free with its source + `initMixer` + page load, reproduce, fix; plus a safety net (sequencer re-creates its run groups on "Group not found") — verify: several restarts / song opens / MIDI imports, Play after each, no "Group not found" in the log and the user hears it every time
+  - Cause (found with temporary group create/free logging): a Play pressed while the engine booted was cancelled 11 ms later by the startup "stop leftover sequencer" effect (usePlayback). Fix: that stop now runs inside initEngine before the engine counts as ready; effect removed; logging removed. Verified: user pressed Play during startup and it played ("seems working"); tsc + clippy clean. The "Group not found" lines right after Stop are expected (queued notes of a stopped run).
+- [x] Loading another song (New / Open / Open Recent / Import MIDI / launch reopen / recovery) stops playback, drops a take in progress, playhead to bar 1; cancelling the Save prompt keeps playing — verify: user opens / imports / New while playing → it stops at bar 1; Cancel on the prompt keeps the old song playing
+  - Verified: user opened / imported / New while playing → stopped at bar 1; Cancel kept playing ("works good", 2026-11-15). tsc clean.
+
+## Phase 8 — Biggest gaps vs Logic (ideas, not planned yet — each needs a plan)
+- [ ] Bounce / export song to audio (WAV, then MP3) via scsynth disk recording — verify: exported file plays in QuickTime and matches the song
+- [ ] Instrument picker + full synth params in the Inspector; imported MIDI tracks can change instrument — verify: user switches a track's synth and hears it; params change the sound live
+- [ ] Instrument presets, multi-sampled instruments (piano, strings), drum kits (several samples on one track) — verify: user loads a preset/kit and plays it from the keyboard
+- [ ] Automation lanes per track (volume, pan, synth/FX params), drawn curves, record knob moves while playing — verify: drawn volume/cutoff curve is heard on playback; recorded moves play back
+- [ ] Audio tracks: record from an input to WAV, waveform display, import audio files onto the timeline — verify: user records a voice/guitar take and it plays back in time
+- [ ] Deeper MIDI editing: velocity lane, quantise existing notes, transpose, legato, note-length tools, CC editing — verify: each tool changes the notes as expected and is undoable
+- [ ] Score view and list editor — verify: notes shown match the piano roll; edits in either view sync
+- [ ] MIDI effects (arpeggiator, chord trigger) — verify: holding a chord arpeggiates live and on playback
+- [ ] Arrangement: markers / arrangement track (Intro / Verse / Chorus), move sections — verify: dragging a section moves all its regions
+- [ ] Tempo and time-signature changes within a song — verify: playback, ruler and MIDI export follow the changes
+- [ ] Track folders / summing stacks; region loops; ⌥-drag copy; marquee select across tracks — verify: each works and is undoable
+- [ ] Mixer: send/return buses (shared reverb), groups, sidechain, master limiter, pre/post-fader meters — verify: a send to a reverb bus is audible; limiter stops clipping
+- [ ] MIDI learn (map controller knobs to params) and MIDI clock sync — verify: turning a hardware knob moves the mapped param; external gear follows tempo
+
+## Phase 9 — Beyond Logic (ideas, not planned yet — each needs a plan)
+- [ ] Code regions: a region that is a Sonic Pi `live_loop` on the timeline, next to normal regions (generative / random patterns, `rrand`, `choose`) — verify: a code region plays in time and varies each pass
+- [ ] Two-way code: edit the generated Sonic Pi code and the timeline updates (and vice versa; today `.rb` export is one-way) — verify: a code edit changes the regions; a region edit changes the code
+- [ ] Live-coding performance mode: arrange in the DAW, then perform by changing code live — verify: user edits code while playing and hears the change on the next loop
+- [ ] Highlight Sonic Pi's unusual synths/FX (tb303, prophet, dsaw, slicer, ixi_techno, krush) in the Library with ready-made presets — verify: user finds and uses them from the Library
+- [ ] Cross-platform: Linux build (with Phase 5 packaging) — verify: AppImage launches and plays on Linux

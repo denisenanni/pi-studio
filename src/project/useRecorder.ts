@@ -192,6 +192,13 @@ export function useRecorder(opts: {
     else void startRecording();
   }, [startRecording]);
 
-  return { recording, toggleRecord, preview };
+  /** Drop the take in progress without saving it (e.g. another song is being loaded). */
+  const cancel = useCallback(() => {
+    recRef.current = null;
+    setRecording(false);
+    preview.set(null);
+  }, [preview]);
+
+  return { recording, toggleRecord, preview, cancel };
 }
 

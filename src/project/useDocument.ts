@@ -33,6 +33,8 @@ export function useDocument(opts: {
   onMessage: (text: string, error?: boolean) => void;
   /** Edit-menu commands handled by the app (undo / redo / select all). */
   onEditCommand: (id: "undo" | "redo" | "select-all") => void;
+  /** Called right before another song replaces this one (stop playback / recording). */
+  onBeforeLoad?: () => void;
 }) {
   const { project } = opts;
   const live = useRef(opts);
@@ -71,6 +73,7 @@ export function useDocument(opts: {
   useEffect(() => { invoke("set_recent_menu", { paths: recent }).catch(() => {}); }, [recent]);
 
   const loadProject = useCallback((p: Project, filePath: string | null) => {
+    live.current.onBeforeLoad?.();
     savedRef.current = p;
     setPath(filePath);
     writeLocal(LAST_KEY, filePath);

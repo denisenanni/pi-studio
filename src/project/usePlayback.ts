@@ -38,9 +38,6 @@ export function usePlayback(project: Project, engineReady: boolean, metronomeOn 
 
   const setPlayingBoth = (v: boolean) => { playingRef.current = v; setPlaying(v); };
 
-  // A reloaded page may find the sequencer still running from before — stop it.
-  useEffect(() => { if (engineReady) transportStop(); }, [engineReady]);
-
   // Position / state events from Rust.
   useEffect(() => onTransport((e) => {
     maxSeenRef.current = Math.max(maxSeenRef.current, e.run);

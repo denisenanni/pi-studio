@@ -63,6 +63,9 @@ export async function initEngine(): Promise<void> {
     initPromise = (async () => {
       try {
         const info = await invoke<BootInfo>("engine_boot");
+        // A reloaded page may find the sequencer still running from before: stop it here, before
+        // the engine counts as ready, so a Play pressed during boot always runs after this stop.
+        await invoke("transport_stop").catch(reportError);
         samplesByName.clear();
         for (const s of info.samples) samplesByName.set(s.name, s);
         engine = makeInstance(info);

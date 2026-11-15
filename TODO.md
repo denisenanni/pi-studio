@@ -70,8 +70,10 @@ sonic-browser is read-only — we copy from it, never modify it.
 - [x] Cleanup: remove old Studio files, Tone.js, `hooks/useFxPlayer.ts` — verify: `npm run build` and `cargo clippy` clean
   - Verified: removed `src/studio/`, `src/hooks/`, `src/utils/`, `src/index.css`, unused `data/chords.ts` + `data/loopDurations.ts`, Tone.js, the old `useEngine` hook and `silenceAll`; `npm run build` (47 modules) + `cargo clippy --all-targets` clean, `cargo test` passes.
 
-## Phase 5 — Packaging (postponed by user, 2026-11-14 — after MIDI)
+## Phase 5 — Packaging (postponed 2026-11-14; bundling moved up 2026-11-15 — do it before Phase 8)
 - [ ] Plan bundling scsynth/plugins/synthdefs/samples, signing/notarization, Linux AppImage, licensing review — verify: plan approved
+- [ ] Bundle scsynth, its plugins, the synthdefs and the samples into the app (no paths into Sonic Pi.app) — verify: the built app runs and plays on a Mac / user account without Sonic Pi installed
+  - Why first: Phase 8 adds more native pieces (VSTPlugin, disk recording for bounce) — every hardcoded Sonic Pi.app path added now is one more to rip out later; and the plugin spike must be tested inside a real bundled app, not only the dev build.
 
 ## Phase 6 — MIDI keyboard (plan approved 2026-11-14)
 - [x] MIDI input in Rust (`engine/midi.rs`, midir): list inputs, listen to all by default or one picked, hot-plug, control-bar indicator — verify: user's keyboard appears; indicator flashes when playing
@@ -114,6 +116,8 @@ sonic-browser is read-only — we copy from it, never modify it.
 - [ ] Track folders / summing stacks; region loops; ⌥-drag copy; marquee select across tracks — verify: each works and is undoable
 - [ ] Mixer: send/return buses (shared reverb), groups, sidechain, master limiter, pre/post-fader meters — verify: a send to a reverb bus is audible; limiter stops clipping
 - [ ] MIDI learn (map controller knobs to params) and MIDI clock sync — verify: turning a hardware knob moves the mapped param; external gear follows tempo
+- [ ] Spike: third-party plugins via the VSTPlugin SuperCollider extension (VST3 first) — load one free VST3 instrument and one effect on a track, open the plugin's editor window on macOS, save/restore its state in .sonicx; check stability (a plugin crash kills scsynth) and licensing (GPL / VST3 terms) — needs the bundled app (Phase 5) — verify: instrument + effect heard in the bundled app, editor opens, state survives save/reopen; findings written here
+- [ ] Third-party plugin hosting (VST3) as instruments and in FX slots, plugin browser in the Library, state in .sonicx — after the spike; AU later (not supported by VSTPlugin, much harder) — verify: user plays a VST3 instrument through a VST3 effect, saves, reopens and it sounds the same
 
 ## Phase 9 — Beyond Logic (ideas, not planned yet — each needs a plan)
 - [ ] Code regions: a region that is a Sonic Pi `live_loop` on the timeline, next to normal regions (generative / random patterns, `rrand`, `choose`) — verify: a code region plays in time and varies each pass

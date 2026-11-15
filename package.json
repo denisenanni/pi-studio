@@ -8,7 +8,11 @@
     "build": "tsc && vite build",
     "preview": "vite preview",
     "tauri": "tauri",
-    "fetch-engine": "bash scripts/fetch-engine.sh"
+    "fetch-engine": "bash scripts/fetch-engine.sh",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:all": "npm test && cd src-tauri && cargo test && cargo clippy --all-targets -- -D warnings",
+    "test:audio:update": "cd src-tauri && SONICX_UPDATE_GOLDEN=1 cargo test golden_two_bars -- --nocapture"
   },
   "dependencies": {
     "@tauri-apps/api": "^2",
@@ -23,6 +27,7 @@
     "@types/react-dom": "^19.1.6",
     "@vitejs/plugin-react": "^6.0.2",
     "typescript": "~6.0.3",
-    "vite": "^8.0.16"
+    "vite": "^8.0.16",
+    "vitest": "^3.2.7"
   }
 }

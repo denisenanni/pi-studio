@@ -22,3 +22,7 @@
 - Under the checked item, write one line saying how you verified it.
 - If verification fails, leave the box unchecked, write `BLOCKED:` plus the reason, and tell me. Don't move on to the next task.
 - When everything is done, re-read `TODO.md` and confirm that nothing is unchecked or blocked.
+- Every task that changes logic ships with automated tests that fail without the change and pass with it. `cargo test`, `cargo clippy` and `npm test` must pass before a box is ticked.
+- Manual verification ("user confirms") only for sound quality and UI feel, and on top of tests, never instead of them.
+- When fixing a bug, first write a test that reproduces it, then fix it.
+- After writing tests for a change, prove they work: temporarily break the code they cover (flip a condition, change a number, skip a line), run the tests, and confirm they fail. Show me the failing output, then revert the break and confirm they pass again. A test that still passes with the code broken is useless — rewrite it.

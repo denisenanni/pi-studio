@@ -127,3 +127,25 @@ export function onTransport(cb: (e: TransportEvent) => void): () => void {
   const un = listen<TransportEvent>("engine://transport", (e) => cb(e.payload));
   return () => { un.then((f) => f()); };
 }
+
+// ── Bounce (realtime render of the song to a WAV) ───────────────────────────
+
+export type BounceEvent =
+  | { state: "progress"; seconds: number; totalSeconds: number }
+  | { state: "done"; path: string; seconds: number; late: number; peak: number }
+  | { state: "cancelled" }
+  | { state: "error"; message: string };
+
+/** Start recording bars `fromBar..toBar` (plus the effect tail) to `path`. The metronome is never included. */
+export function bounceStart(path: string, fromBar: number, toBar: number, project: Project): Promise<void> {
+  return invoke("bounce_start", { path, fromBar, toBar, snapshot: buildSnapshot(project, { metronome: false }) });
+}
+
+export function bounceCancel() {
+  invoke("bounce_cancel").catch(report);
+}
+
+export function onBounce(cb: (e: BounceEvent) => void): () => void {
+  const un = listen<BounceEvent>("engine://bounce", (e) => cb(e.payload));
+  return () => { un.then((f) => f()); };
+}

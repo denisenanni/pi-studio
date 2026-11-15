@@ -1,17 +1,21 @@
 //! Native audio engine: owns the scsynth child process and the OSC link to it.
 
+pub mod bounce;
+#[cfg(test)]
+mod golden;
 pub mod osc;
 pub mod midi;
 pub mod process;
 pub mod sequencer;
 
 use std::process::Child;
-use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use rosc::OscType;
 use serde::Serialize;
-use tauri::{AppHandle, Emitter};
+use tauri::{AppHandle, Emitter, Manager};
 
 pub use osc::JsonMsg;
 use osc::OscLink;
@@ -24,6 +28,7 @@ pub const EVENT_OSC: &str = "engine://osc";
 pub const EVENT_TRANSPORT: &str = "engine://transport";
 pub const EVENT_MIDI: &str = "engine://midi";
 pub const EVENT_MIDI_DEVICES: &str = "engine://midi-devices";
+pub const EVENT_BOUNCE: &str = "engine://bounce";
 
 /// Parsed `/status.reply`.
 #[derive(Debug, Clone, Serialize)]
@@ -62,6 +67,10 @@ pub struct Engine {
     sequencer: Mutex<Option<Sequencer>>,
     midi: Mutex<Option<MidiHub>>,
     boot_lock: Mutex<()>,
+    /// scsynth `late` warnings seen so far (audio scheduled too late → possible glitch).
+    late: Arc<AtomicU32>,
+    /// Cancel flag of the bounce in progress, if any.
+    bounce: Mutex<Option<Arc<AtomicBool>>>,
 }
 
 impl Engine {
@@ -88,7 +97,11 @@ impl Engine {
         quit_stale_server(process::SCSYNTH_PORT);
 
         let log = app.clone();
+        let late = self.late.clone();
         let child = process::spawn_scsynth(&paths, move |line| {
+            if line.starts_with("late ") {
+                late.fetch_add(1, Ordering::SeqCst);
+            }
             println!("[scsynth] {line}");
             let _ = log.emit(EVENT_LOG, line);
         })?;
@@ -251,7 +264,7 @@ impl Engine {
     /// Kill scsynth (if running) and drop the OSC link.
     /// Start playback from `from_bar` with the given arrangement snapshot.
     pub fn transport_play(&self, from_bar: f64, count_in: f64, snapshot: Snapshot) -> Result<(), String> {
-        self.with_sequencer(|s| s.play(from_bar, count_in, snapshot))
+        self.with_sequencer(|s| s.play(from_bar, count_in, snapshot, None))
     }
 
     /// Replace what's being played (project edits); applies from the next unscheduled note.
@@ -260,6 +273,56 @@ impl Engine {
     }
 
     pub fn transport_stop(&self) -> Result<(), String> {
+        self.with_sequencer(|s| s.stop())
+    }
+
+    /// Realtime bounce of bars `from_bar..to_bar` to a WAV at `path` (see `bounce.rs`).
+    /// Returns once recording has started; progress/result arrive as `engine://bounce` events.
+    pub fn bounce_start(&self, app: &AppHandle, path: String, from_bar: f64, to_bar: f64, snapshot: Snapshot) -> Result<(), String> {
+        let mut active = self.bounce.lock().unwrap();
+        if active.is_some() {
+            return Err("a bounce is already running".into());
+        }
+        let snapshot = bounce::bounce_snapshot(snapshot, to_bar);
+        let bar_ms = snapshot.beats_per_bar * 60_000.0 / snapshot.bpm.max(1.0);
+
+        let (out, rx) = self.with_link(|l| Ok((l.sender()?, l.subscribe())))?;
+        self.with_sequencer(|s| s.stop())?;
+        bounce::open_file(&out, &rx, &path)?;
+        let late_before = self.late.load(Ordering::SeqCst);
+        let t0 = sequencer::now_ms() + bounce::LEAD_MS;
+        bounce::start_recorder(&out, t0)?;
+        self.with_sequencer(|s| s.play(from_bar, 0.0, snapshot, Some(t0)))?;
+
+        let cancel = Arc::new(AtomicBool::new(false));
+        *active = Some(cancel.clone());
+        let w = bounce::Watch {
+            out, rx, path, t0,
+            end_ms: t0 + (to_bar - from_bar).max(0.0) * bar_ms,
+            cancel,
+            late: self.late.clone(),
+            late_before,
+        };
+        let app = app.clone();
+        std::thread::Builder::new()
+            .name("sonicx-bounce".into())
+            .spawn(move || {
+                bounce::watch(w, |e| {
+                    if !matches!(e, bounce::BounceEvent::Progress { .. }) {
+                        app.state::<Engine>().bounce.lock().unwrap().take(); // free for the next bounce
+                    }
+                    let _ = app.emit(EVENT_BOUNCE, e);
+                });
+            })
+            .map_err(|e| e.to_string())?;
+        Ok(())
+    }
+
+    /// Stop a running bounce; the partial file is deleted.
+    pub fn bounce_cancel(&self) -> Result<(), String> {
+        if let Some(flag) = self.bounce.lock().unwrap().as_ref() {
+            flag.store(true, Ordering::SeqCst);
+        }
         self.with_sequencer(|s| s.stop())
     }
 

@@ -1,0 +1,430 @@
+{
+  "setup": [
+    {
+      "address": "/n_free",
+      "args": [
+        31000
+      ]
+    },
+    {
+      "address": "/n_free",
+      "args": [
+        31001
+      ]
+    },
+    {
+      "address": "/g_new",
+      "args": [
+        31000,
+        0,
+        0
+      ]
+    },
+    {
+      "address": "/g_new",
+      "args": [
+        31001,
+        3,
+        31000
+      ]
+    },
+    {
+      "address": "/s_new",
+      "args": [
+        "sonic-pi-fx_pan",
+        31004,
+        0,
+        31001,
+        "in_bus",
+        18,
+        "out_bus",
+        16,
+        "pan",
+        0,
+        "pan_slide",
+        0.03
+      ]
+    },
+    {
+      "address": "/s_new",
+      "args": [
+        "sonic-pi-basic_mixer",
+        31002,
+        3,
+        31004,
+        "in_bus",
+        16,
+        "out_bus",
+        0,
+        "amp",
+        1
+      ]
+    },
+    {
+      "address": "/s_new",
+      "args": [
+        "sonic-pi-amp_stereo_monitor",
+        31003,
+        3,
+        31002,
+        "bus",
+        0
+      ]
+    },
+    {
+      "address": "/g_new",
+      "args": [
+        31100,
+        1,
+        31000
+      ]
+    },
+    {
+      "address": "/g_new",
+      "args": [
+        31101,
+        0,
+        31100
+      ]
+    },
+    {
+      "address": "/g_new",
+      "args": [
+        31102,
+        3,
+        31101
+      ]
+    },
+    {
+      "address": "/s_new",
+      "args": [
+        "sonic-pi-fx_pan",
+        31103,
+        1,
+        31100,
+        "in_bus",
+        32,
+        "out_bus",
+        18,
+        "amp",
+        0.6309573444801932,
+        "pan",
+        0,
+        "amp_slide",
+        0.03,
+        "pan_slide",
+        0.03
+      ]
+    },
+    {
+      "address": "/s_new",
+      "args": [
+        "sonic-pi-amp_stereo_monitor",
+        31104,
+        3,
+        31102,
+        "bus",
+        32
+      ]
+    },
+    {
+      "address": "/g_new",
+      "args": [
+        31105,
+        1,
+        31000
+      ]
+    },
+    {
+      "address": "/g_new",
+      "args": [
+        31106,
+        0,
+        31105
+      ]
+    },
+    {
+      "address": "/g_new",
+      "args": [
+        31107,
+        3,
+        31106
+      ]
+    },
+    {
+      "address": "/s_new",
+      "args": [
+        "sonic-pi-fx_pan",
+        31108,
+        1,
+        31105,
+        "in_bus",
+        48,
+        "out_bus",
+        18,
+        "amp",
+        0.251188643150958,
+        "pan",
+        0.2,
+        "amp_slide",
+        0.03,
+        "pan_slide",
+        0.03
+      ]
+    },
+    {
+      "address": "/s_new",
+      "args": [
+        "sonic-pi-amp_stereo_monitor",
+        31109,
+        3,
+        31107,
+        "bus",
+        48
+      ]
+    },
+    {
+      "address": "/g_new",
+      "args": [
+        31110,
+        1,
+        31000
+      ]
+    },
+    {
+      "address": "/g_new",
+      "args": [
+        31111,
+        0,
+        31110
+      ]
+    },
+    {
+      "address": "/g_new",
+      "args": [
+        31112,
+        3,
+        31111
+      ]
+    },
+    {
+      "address": "/s_new",
+      "args": [
+        "sonic-pi-fx_pan",
+        31113,
+        1,
+        31110,
+        "in_bus",
+        64,
+        "out_bus",
+        18,
+        "amp",
+        0.5011872336272722,
+        "pan",
+        0,
+        "amp_slide",
+        0.03,
+        "pan_slide",
+        0.03
+      ]
+    },
+    {
+      "address": "/s_new",
+      "args": [
+        "sonic-pi-amp_stereo_monitor",
+        31114,
+        3,
+        31112,
+        "bus",
+        64
+      ]
+    }
+  ],
+  "snapshot": {
+    "bpm": 120,
+    "beatsPerBar": 4,
+    "lengthBars": 2,
+    "cycle": null,
+    "tracks": [
+      {
+        "id": "kick",
+        "audible": true,
+        "group": 31101,
+        "bus": 32,
+        "synthdef": "sonic-pi-basic_stereo_player",
+        "bufnum": 0,
+        "params": {},
+        "rrand": {},
+        "regions": [
+          {
+            "startBar": 0,
+            "lengthBars": 2,
+            "patternOffset": 0,
+            "patternBars": 1,
+            "steps": 16,
+            "notes": [],
+            "hits": [
+              {
+                "step": 0,
+                "params": {},
+                "rrand": {}
+              },
+              {
+                "step": 4,
+                "params": {},
+                "rrand": {}
+              },
+              {
+                "step": 8,
+                "params": {},
+                "rrand": {}
+              },
+              {
+                "step": 12,
+                "params": {},
+                "rrand": {}
+              }
+            ],
+            "hitParams": {}
+          }
+        ]
+      },
+      {
+        "id": "hats",
+        "audible": true,
+        "group": 31106,
+        "bus": 48,
+        "synthdef": "sonic-pi-basic_mono_player",
+        "bufnum": 2,
+        "params": {},
+        "rrand": {},
+        "regions": [
+          {
+            "startBar": 0,
+            "lengthBars": 2,
+            "patternOffset": 0,
+            "patternBars": 1,
+            "steps": 16,
+            "notes": [],
+            "hits": [
+              {
+                "step": 2,
+                "params": {},
+                "rrand": {}
+              },
+              {
+                "step": 6,
+                "params": {},
+                "rrand": {}
+              },
+              {
+                "step": 10,
+                "params": {},
+                "rrand": {}
+              },
+              {
+                "step": 14,
+                "params": {},
+                "rrand": {}
+              }
+            ],
+            "hitParams": {}
+          }
+        ]
+      },
+      {
+        "id": "bass",
+        "audible": true,
+        "group": 31111,
+        "bus": 64,
+        "synthdef": "sonic-pi-tb303",
+        "bufnum": null,
+        "params": {
+          "cutoff": 80,
+          "release": 0.2
+        },
+        "rrand": {},
+        "regions": [
+          {
+            "startBar": 0,
+            "lengthBars": 2,
+            "patternOffset": 0,
+            "patternBars": 1,
+            "steps": 16,
+            "notes": [
+              {
+                "step": 0,
+                "note": 36,
+                "duration": 2,
+                "velocity": 0.8,
+                "params": {},
+                "rrand": {}
+              },
+              {
+                "step": 3,
+                "note": 36,
+                "duration": 1,
+                "velocity": 0.8,
+                "params": {},
+                "rrand": {}
+              },
+              {
+                "step": 6,
+                "note": 39,
+                "duration": 2,
+                "velocity": 0.8,
+                "params": {},
+                "rrand": {}
+              },
+              {
+                "step": 8,
+                "note": 36,
+                "duration": 2,
+                "velocity": 0.8,
+                "params": {},
+                "rrand": {}
+              },
+              {
+                "step": 11,
+                "note": 43,
+                "duration": 1,
+                "velocity": 0.8,
+                "params": {},
+                "rrand": {}
+              },
+              {
+                "step": 12,
+                "note": 41,
+                "duration": 2,
+                "velocity": 0.8,
+                "params": {},
+                "rrand": {}
+              },
+              {
+                "step": 14,
+                "note": 39,
+                "duration": 2,
+                "velocity": 0.8,
+                "params": {},
+                "rrand": {}
+              }
+            ],
+            "hits": [],
+            "hitParams": {}
+          }
+        ]
+      }
+    ],
+    "metronome": null
+  },
+  "samples": [
+    {
+      "bufnum": 0,
+      "name": "bd_haus"
+    },
+    {
+      "bufnum": 2,
+      "name": "drum_cymbal_closed"
+    }
+  ]
+}

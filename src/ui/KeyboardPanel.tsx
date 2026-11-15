@@ -122,6 +122,14 @@ export function KeyboardPanel({ targetName, armed }: { targetName: string | null
           <input type="checkbox" checked={s.typing} onChange={(e) => update({ typing: e.target.checked })} />
           <span>Musical typing</span>
         </label>
+        {s.typing && (
+          <span
+            className="sx-kb-hint"
+            title="While musical typing is on, letter keys play notes: Z/X change the octave, C/V the velocity. Shortcuts like C (cycle) and K (metronome) are off until you untick it or close this panel (⌘K)."
+          >
+            Letters play notes · Z/X octave · C/V velocity · shortcuts like C, K are off
+          </span>
+        )}
       </div>
       <div className="sx-kb-body">
         <div className="sx-kb">

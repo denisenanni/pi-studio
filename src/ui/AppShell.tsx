@@ -7,6 +7,8 @@ import { FxSlots } from "./FxSlots";
 import { stretchEnabled } from "../project/stretch";
 import { useDocument } from "../project/useDocument";
 import { midiSetTarget } from "../engine/midi";
+import { bounceCancel, onBounce } from "../engine/transport";
+import { BounceOverlay } from "./BounceOverlay";
 import { KeyboardPanel } from "./KeyboardPanel";
 import { useMidiNoteEngine } from "./midiNotes";
 import { useRecorder, type RecQuantize } from "../project/useRecorder";
@@ -89,10 +91,32 @@ export function AppShell() {
 
   // Bottom-of-window messages.
   const [toast, setToast] = useState<{ text: string; error?: boolean } | null>(null);
-  const showToast = useCallback((text: string, error = false) => {
+  const showToast = useCallback((text: string, error = false, ms = 4000) => {
     setToast({ text, error });
-    window.setTimeout(() => setToast((t) => (t?.text === text ? null : t)), 4000);
+    window.setTimeout(() => setToast((t) => (t?.text === text ? null : t)), ms);
   }, []);
+
+  // Bounce in progress (realtime): overlay + result messages.
+  const [bounce, setBounce] = useState<{ name: string; seconds: number; total: number } | null>(null);
+  const bouncingRef = useRef(false);
+  bouncingRef.current = bounce !== null;
+  useEffect(() => onBounce((e) => {
+    if (e.state === "progress") {
+      setBounce((b) => (b ? { ...b, seconds: e.seconds, total: e.totalSeconds } : b));
+      return;
+    }
+    setBounce(null);
+    if (e.state === "cancelled") { showToast("Bounce cancelled"); return; }
+    if (e.state === "error") { showToast(`Bounce failed: ${e.message}`, true); return; }
+    const name = e.path.split("/").pop() ?? e.path;
+    const m = Math.floor(e.seconds / 60), s = String(Math.floor(e.seconds % 60)).padStart(2, "0");
+    const warnings: string[] = [];
+    if (e.late > 0) warnings.push(`${e.late} timing glitch${e.late === 1 ? "" : "es"} during the bounce: the file may contain clicks; try again with fewer apps running`);
+    if (e.peak >= 1) warnings.push(`the mix clipped (peak ${(20 * Math.log10(e.peak)).toFixed(1)} dB): lower the master fader and bounce again`);
+    const done = `Bounced ${name} (${m}:${s})`;
+    if (warnings.length) showToast(`${done}. Warning: ${warnings.join(". ")}.`, true, 12000);
+    else showToast(done);
+  }), [showToast]);
   // Edit menu → undo / redo / select all (text fields keep their own behaviour).
   const onEditCommand = useCallback((id: "undo" | "redo" | "select-all") => {
     const el = document.activeElement;
@@ -116,12 +140,30 @@ export function AppShell() {
     if (playback.isPlaying()) stop();
     locate(0);
   }, [playback, stop, locate]);
-  const doc = useDocument({ project, dispatch, onMessage: showToast, onEditCommand, onBeforeLoad });
+  const onBeforeBounce = useCallback(() => {
+    recorderCancelRef.current();
+    if (playback.isPlaying()) stop();
+  }, [playback, stop]);
+  const onBounceStarted = useCallback((fileName: string) => setBounce({ name: fileName, seconds: 0, total: 0 }), []);
+  const doc = useDocument({ project, dispatch, onMessage: showToast, onEditCommand, onBeforeLoad, onBeforeBounce, onBounceStarted });
   const exportSong = doc.exportCode;
+
+  // After picking a value in any dropdown, give focus back so key commands (C, K, Space…) work again.
+  useEffect(() => {
+    const onChange = (e: Event) => { if (e.target instanceof HTMLSelectElement) e.target.blur(); };
+    document.addEventListener("change", onChange);
+    return () => document.removeEventListener("change", onChange);
+  }, []);
 
   // Key commands.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      // While bouncing, only Esc (cancel) does anything.
+      if (bouncingRef.current) {
+        e.preventDefault();
+        if (e.key === "Escape") bounceCancel();
+        return;
+      }
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) return;
       const k = e.key.toLowerCase();
       const sel = selection.regionIds;
@@ -180,10 +222,11 @@ export function AppShell() {
   // The MIDI keyboard plays the armed track, else the selected one (live, straight from Rust).
   const engineReady = engine.kind === "ready";
   useEffect(() => {
-    if (engineReady) midiSetTarget(project, keyboardTrack);
+    // The MIDI keyboard is silent during a bounce (it would be recorded).
+    if (engineReady) midiSetTarget(project, bounce ? null : keyboardTrack);
     // Re-send when that track (instrument, params, mixer nodes) or the tempo changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [keyboardTrack, project.bpm, engineReady]);
+  }, [keyboardTrack, project.bpm, engineReady, bounce !== null]);
   const bottomOpen = panels.editor || panels.mixer || panels.keyboard;
 
   // Channel strips: a drag's first event makes one undo step; the rest update live without undo.
@@ -231,6 +274,7 @@ export function AppShell() {
   return (
     <div className="sx-app">
       {toast && <div className={`sx-toast ${toast.error ? "error" : ""}`}>{toast.text}</div>}
+      {bounce && <BounceOverlay name={bounce.name} seconds={bounce.seconds} total={bounce.total} onCancel={bounceCancel} />}
       <ControlBar
         isPlaying={playing}
         cycleOn={project.cycle.on}

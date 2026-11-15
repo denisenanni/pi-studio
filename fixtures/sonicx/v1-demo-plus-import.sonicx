@@ -1,0 +1,1638 @@
+{
+  "format": "sonicx",
+  "version": 1,
+  "savedAt": "2026-11-15T09:39:03.816Z",
+  "project": {
+    "name": "testsave",
+    "bpm": 120,
+    "timeSignature": [
+      4,
+      4
+    ],
+    "key": {
+      "root": "C",
+      "scale": "minor"
+    },
+    "lengthBars": 32,
+    "cycle": {
+      "on": true,
+      "startBar": 0,
+      "endBar": 8
+    },
+    "tracks": [
+      {
+        "id": "trk_mwhmulhl_1",
+        "name": "Kick",
+        "color": "#59c27a",
+        "kind": "sample",
+        "synth": "beep",
+        "sample": "bd_haus",
+        "fxChain": [],
+        "volumeDb": -4,
+        "pan": 0,
+        "mute": false,
+        "solo": false,
+        "params": {},
+        "rrandParams": {}
+      },
+      {
+        "id": "trk_mwhmulhl_2",
+        "name": "Hats",
+        "color": "#45c4b0",
+        "kind": "sample",
+        "synth": "beep",
+        "sample": "drum_cymbal_closed",
+        "fxChain": [],
+        "volumeDb": -12,
+        "pan": 0.2,
+        "mute": false,
+        "solo": false,
+        "params": {},
+        "rrandParams": {}
+      },
+      {
+        "id": "trk_mwhmulhl_3",
+        "name": "Bass",
+        "color": "#3fa7d6",
+        "kind": "synth",
+        "synth": "tb303",
+        "sample": "bd_haus",
+        "fxChain": [],
+        "volumeDb": -6,
+        "pan": 0,
+        "mute": false,
+        "solo": false,
+        "params": {
+          "cutoff": 80,
+          "release": 0.2
+        },
+        "rrandParams": {}
+      },
+      {
+        "id": "trk_mwhmulhl_4",
+        "name": "Lead",
+        "color": "#e2a03f",
+        "kind": "synth",
+        "synth": "prophet",
+        "sample": "bd_haus",
+        "fxChain": [],
+        "volumeDb": -10,
+        "pan": 0,
+        "mute": false,
+        "solo": false,
+        "params": {
+          "cutoff": 95,
+          "release": 0.4
+        },
+        "rrandParams": {}
+      },
+      {
+        "id": "trk_mwhmvanb_45",
+        "name": "Kick",
+        "color": "#9b7be0",
+        "kind": "sample",
+        "synth": "rhodey",
+        "sample": "bd_haus",
+        "fxChain": [],
+        "volumeDb": -6,
+        "pan": 0,
+        "mute": false,
+        "solo": false,
+        "params": {},
+        "rrandParams": {}
+      },
+      {
+        "id": "trk_mwhmvanb_47",
+        "name": "Hats",
+        "color": "#45c4b0",
+        "kind": "sample",
+        "synth": "rhodey",
+        "sample": "drum_cymbal_closed",
+        "fxChain": [],
+        "volumeDb": -6,
+        "pan": 0,
+        "mute": false,
+        "solo": false,
+        "params": {},
+        "rrandParams": {}
+      },
+      {
+        "id": "trk_mwhmvanc_49",
+        "name": "Bass",
+        "color": "#3fa7d6",
+        "kind": "synth",
+        "synth": "rhodey",
+        "sample": "bd_haus",
+        "fxChain": [],
+        "volumeDb": -6,
+        "pan": 0,
+        "mute": false,
+        "solo": false,
+        "params": {},
+        "rrandParams": {}
+      },
+      {
+        "id": "trk_mwhn60y1_431",
+        "name": "Mod Saw",
+        "color": "#e2a03f",
+        "kind": "synth",
+        "synth": "mod_saw",
+        "sample": "bd_haus",
+        "fxChain": [],
+        "volumeDb": -6,
+        "pan": 0,
+        "mute": false,
+        "solo": false,
+        "params": {},
+        "rrandParams": {}
+      }
+    ],
+    "regions": [
+      {
+        "id": "rgn_mwhmulhl_18",
+        "trackId": "trk_mwhmulhl_1",
+        "name": "Kick",
+        "startBar": 0,
+        "lengthBars": 8,
+        "pattern": {
+          "steps": 16,
+          "bars": 1,
+          "notes": [],
+          "activeSteps": [
+            true,
+            false,
+            false,
+            false,
+            true,
+            false,
+            false,
+            false,
+            true,
+            false,
+            false,
+            false,
+            true,
+            false,
+            false,
+            false
+          ],
+          "stepParams": {},
+          "stepRrandParams": {},
+          "repeatGroups": []
+        }
+      },
+      {
+        "id": "rgn_mwhmulhl_19",
+        "trackId": "trk_mwhmulhl_2",
+        "name": "Hats",
+        "startBar": 2,
+        "lengthBars": 6,
+        "pattern": {
+          "steps": 16,
+          "bars": 1,
+          "notes": [],
+          "activeSteps": [
+            false,
+            false,
+            true,
+            false,
+            false,
+            false,
+            true,
+            false,
+            false,
+            false,
+            true,
+            false,
+            false,
+            false,
+            true,
+            false
+          ],
+          "stepParams": {},
+          "stepRrandParams": {},
+          "repeatGroups": []
+        }
+      },
+      {
+        "id": "rgn_mwhmulhl_20",
+        "trackId": "trk_mwhmulhl_3",
+        "name": "Bassline",
+        "startBar": 0,
+        "lengthBars": 4,
+        "pattern": {
+          "steps": 16,
+          "bars": 1,
+          "notes": [
+            {
+              "id": "n_mwhmulhl_5",
+              "step": 0,
+              "note": 36,
+              "duration": 2,
+              "velocity": 0.8,
+              "params": {},
+              "rrandParams": {}
+            },
+            {
+              "id": "n_mwhmulhl_6",
+              "step": 3,
+              "note": 36,
+              "duration": 1,
+              "velocity": 0.8,
+              "params": {},
+              "rrandParams": {}
+            },
+            {
+              "id": "n_mwhmulhl_7",
+              "step": 6,
+              "note": 39,
+              "duration": 2,
+              "velocity": 0.8,
+              "params": {},
+              "rrandParams": {}
+            },
+            {
+              "id": "n_mwhmulhl_8",
+              "step": 8,
+              "note": 36,
+              "duration": 2,
+              "velocity": 0.8,
+              "params": {},
+              "rrandParams": {}
+            },
+            {
+              "id": "n_mwhmulhl_9",
+              "step": 11,
+              "note": 43,
+              "duration": 1,
+              "velocity": 0.8,
+              "params": {},
+              "rrandParams": {}
+            },
+            {
+              "id": "n_mwhmulhl_10",
+              "step": 12,
+              "note": 41,
+              "duration": 2,
+              "velocity": 0.8,
+              "params": {},
+              "rrandParams": {}
+            },
+            {
+              "id": "n_mwhmulhl_11",
+              "step": 14,
+              "note": 39,
+              "duration": 2,
+              "velocity": 0.8,
+              "params": {},
+              "rrandParams": {}
+            }
+          ],
+          "activeSteps": [
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "stepParams": {},
+          "stepRrandParams": {},
+          "repeatGroups": []
+        }
+      },
+      {
+        "id": "rgn_mwhmulhl_21",
+        "trackId": "trk_mwhmulhl_3",
+        "name": "Bassline",
+        "startBar": 4,
+        "lengthBars": 4,
+        "pattern": {
+          "steps": 16,
+          "bars": 1,
+          "notes": [
+            {
+              "id": "n_mwhmulhl_5",
+              "step": 0,
+              "note": 36,
+              "duration": 2,
+              "velocity": 0.8,
+              "params": {},
+              "rrandParams": {}
+            },
+            {
+              "id": "n_mwhmulhl_6",
+              "step": 3,
+              "note": 36,
+              "duration": 1,
+              "velocity": 0.8,
+              "params": {},
+              "rrandParams": {}
+            },
+            {
+              "id": "n_mwhmulhl_7",
+              "step": 6,
+              "note": 39,
+              "duration": 2,
+              "velocity": 0.8,
+              "params": {},
+              "rrandParams": {}
+            },
+            {
+              "id": "n_mwhmulhl_8",
+              "step": 8,
+              "note": 36,
+              "duration": 2,
+              "velocity": 0.8,
+              "params": {},
+              "rrandParams": {}
+            },
+            {
+              "id": "n_mwhmulhl_9",
+              "step": 11,
+              "note": 43,
+              "duration": 1,
+              "velocity": 0.8,
+              "params": {},
+              "rrandParams": {}
+            },
+            {
+              "id": "n_mwhmulhl_10",
+              "step": 12,
+              "note": 41,
+              "duration": 2,
+              "velocity": 0.8,
+              "params": {},
+              "rrandParams": {}
+            },
+            {
+              "id": "n_mwhmulhl_11",
+              "step": 14,
+              "note": 39,
+              "duration": 2,
+              "velocity": 0.8,
+              "params": {},
+              "rrandParams": {}
+            }
+          ],
+          "activeSteps": [
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "stepParams": {},
+          "stepRrandParams": {},
+          "repeatGroups": []
+        }
+      },
+      {
+        "id": "rgn_mwhmulhm_22",
+        "trackId": "trk_mwhmulhl_4",
+        "name": "Lead",
+        "startBar": 4,
+        "lengthBars": 4,
+        "pattern": {
+          "steps": 32,
+          "bars": 2,
+          "notes": [
+            {
+              "id": "n_mwhmulhl_12",
+              "step": 0,
+              "note": 72,
+              "duration": 4,
+              "velocity": 0.7,
+              "params": {},
+              "rrandParams": {}
+            },
+            {
+              "id": "n_mwhmulhl_13",
+              "step": 4,
+              "note": 70,
+              "duration": 2,
+              "velocity": 0.7,
+              "params": {},
+              "rrandParams": {}
+            },
+            {
+              "id": "n_mwhmulhl_14",
+              "step": 6,
+              "note": 67,
+              "duration": 6,
+              "velocity": 0.7,
+              "params": {},
+              "rrandParams": {}
+            },
+            {
+              "id": "n_mwhmulhl_15",
+              "step": 16,
+              "note": 68,
+              "duration": 4,
+              "velocity": 0.7,
+              "params": {},
+              "rrandParams": {}
+            },
+            {
+              "id": "n_mwhmulhl_16",
+              "step": 20,
+              "note": 67,
+              "duration": 2,
+              "velocity": 0.7,
+              "params": {},
+              "rrandParams": {}
+            },
+            {
+              "id": "n_mwhmulhl_17",
+              "step": 22,
+              "note": 63,
+              "duration": 8,
+              "velocity": 0.7,
+              "params": {},
+              "rrandParams": {}
+            }
+          ],
+          "activeSteps": [
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "stepParams": {},
+          "stepRrandParams": {},
+          "repeatGroups": []
+        }
+      },
+      {
+        "id": "rgn_mwhmvanb_46",
+        "trackId": "trk_mwhmvanb_45",
+        "name": "Kick",
+        "startBar": 0,
+        "lengthBars": 8,
+        "pattern": {
+          "steps": 128,
+          "bars": 8,
+          "notes": [],
+          "activeSteps": [
+            true,
+            false,
+            false,
+            false,
+            true,
+            false,
+            false,
+            false,
+            true,
+            false,
+            false,
+            false,
+            true,
+            false,
+            false,
+            false,
+            true,
+            false,
+            false,
+            false,
+            true,
+            false,
+            false,
+            false,
+            true,
+            false,
+            false,
+            false,
+            true,
+            false,
+            false,
+            false,
+            true,
+            false,
+            false,
+            false,
+            true,
+            false,
+            false,
+            false,
+            true,
+            false,
+            false,
+            false,
+            true,
+            false,
+            false,
+            false,
+            true,
+            false,
+            false,
+            false,
+            true,
+            false,
+            false,
+            false,
+            true,
+            false,
+            false,
+            false,
+            true,
+            false,
+            false,
+            false,
+            true,
+            false,
+            false,
+            false,
+            true,
+            false,
+            false,
+            false,
+            true,
+            false,
+            false,
+            false,
+            true,
+            false,
+            false,
+            false,
+            true,
+            false,
+            false,
+            false,
+            true,
+            false,
+            false,
+            false,
+            true,
+            false,
+            false,
+            false,
+            true,
+            false,
+            false,
+            false,
+            true,
+            false,
+            false,
+            false,
+            true,
+            false,
+            false,
+            false,
+            true,
+            false,
+            false,
+            false,
+            true,
+            false,
+            false,
+            false,
+            true,
+            false,
+            false,
+            false,
+            true,
+            false,
+            false,
+            false,
+            true,
+            false,
+            false,
+            false,
+            true,
+            false,
+            false,
+            false
+          ],
+          "stepParams": {
+            "0": {
+              "amp": 1
+            },
+            "4": {
+              "amp": 1
+            },
+            "8": {
+              "amp": 1
+            },
+            "12": {
+              "amp": 1
+            },
+            "16": {
+              "amp": 1
+            },
+            "20": {
+              "amp": 1
+            },
+            "24": {
+              "amp": 1
+            },
+            "28": {
+              "amp": 1
+            },
+            "32": {
+              "amp": 1
+            },
+            "36": {
+              "amp": 1
+            },
+            "40": {
+              "amp": 1
+            },
+            "44": {
+              "amp": 1
+            },
+            "48": {
+              "amp": 1
+            },
+            "52": {
+              "amp": 1
+            },
+            "56": {
+              "amp": 1
+            },
+            "60": {
+              "amp": 1
+            },
+            "64": {
+              "amp": 1
+            },
+            "68": {
+              "amp": 1
+            },
+            "72": {
+              "amp": 1
+            },
+            "76": {
+              "amp": 1
+            },
+            "80": {
+              "amp": 1
+            },
+            "84": {
+              "amp": 1
+            },
+            "88": {
+              "amp": 1
+            },
+            "92": {
+              "amp": 1
+            },
+            "96": {
+              "amp": 1
+            },
+            "100": {
+              "amp": 1
+            },
+            "104": {
+              "amp": 1
+            },
+            "108": {
+              "amp": 1
+            },
+            "112": {
+              "amp": 1
+            },
+            "116": {
+              "amp": 1
+            },
+            "120": {
+              "amp": 1
+            },
+            "124": {
+              "amp": 1
+            }
+          },
+          "stepRrandParams": {},
+          "repeatGroups": []
+        }
+      },
+      {
+        "id": "rgn_mwhmvanc_48",
+        "trackId": "trk_mwhmvanb_47",
+        "name": "Hats",
+        "startBar": 2,
+        "lengthBars": 6,
+        "pattern": {
+          "steps": 96,
+          "bars": 6,
+          "notes": [],
+          "activeSteps": [
+            false,
+            false,
+            true,
+            false,
+            false,
+            false,
+            true,
+            false,
+            false,
+            false,
+            true,
+            false,
+            false,
+            false,
+            true,
+            false,
+            false,
+            false,
+            true,
+            false,
+            false,
+            false,
+            true,
+            false,
+            false,
+            false,
+            true,
+            false,
+            false,
+            false,
+            true,
+            false,
+            false,
+            false,
+            true,
+            false,
+            false,
+            false,
+            true,
+            false,
+            false,
+            false,
+            true,
+            false,
+            false,
+            false,
+            true,
+            false,
+            false,
+            false,
+            true,
+            false,
+            false,
+            false,
+            true,
+            false,
+            false,
+            false,
+            true,
+            false,
+            false,
+            false,
+            true,
+            false,
+            false,
+            false,
+            true,
+            false,
+            false,
+            false,
+            true,
+            false,
+            false,
+            false,
+            true,
+            false,
+            false,
+            false,
+            true,
+            false,
+            false,
+            false,
+            true,
+            false,
+            false,
+            false,
+            true,
+            false,
+            false,
+            false,
+            true,
+            false,
+            false,
+            false,
+            true,
+            false
+          ],
+          "stepParams": {
+            "2": {
+              "amp": 1
+            },
+            "6": {
+              "amp": 1
+            },
+            "10": {
+              "amp": 1
+            },
+            "14": {
+              "amp": 1
+            },
+            "18": {
+              "amp": 1
+            },
+            "22": {
+              "amp": 1
+            },
+            "26": {
+              "amp": 1
+            },
+            "30": {
+              "amp": 1
+            },
+            "34": {
+              "amp": 1
+            },
+            "38": {
+              "amp": 1
+            },
+            "42": {
+              "amp": 1
+            },
+            "46": {
+              "amp": 1
+            },
+            "50": {
+              "amp": 1
+            },
+            "54": {
+              "amp": 1
+            },
+            "58": {
+              "amp": 1
+            },
+            "62": {
+              "amp": 1
+            },
+            "66": {
+              "amp": 1
+            },
+            "70": {
+              "amp": 1
+            },
+            "74": {
+              "amp": 1
+            },
+            "78": {
+              "amp": 1
+            },
+            "82": {
+              "amp": 1
+            },
+            "86": {
+              "amp": 1
+            },
+            "90": {
+              "amp": 1
+            },
+            "94": {
+              "amp": 1
+            }
+          },
+          "stepRrandParams": {},
+          "repeatGroups": []
+        }
+      },
+      {
+        "id": "rgn_mwhmvanc_106",
+        "trackId": "trk_mwhmvanc_49",
+        "name": "Bass",
+        "startBar": 0,
+        "lengthBars": 8,
+        "pattern": {
+          "steps": 128,
+          "bars": 8,
+          "notes": [
+            {
+              "id": "n_mwhmvanc_50",
+              "step": 0,
+              "note": 36,
+              "duration": 2,
+              "velocity": 0.8,
+              "params": {},
+              "rrandParams": {}
+            },
+            {
+              "id": "n_mwhmvanc_51",
+              "step": 3,
+              "note": 36,
+              "duration": 1,
+              "velocity": 0.8,
+              "params": {},
+              "rrandParams": {}
+            },
+            {
+              "id": "n_mwhmvanc_52",
+              "step": 6,
+              "note": 39,
+              "duration": 2,
+              "velocity": 0.8,
+              "params": {},
+              "rrandParams": {}
+            },
+            {
+              "id": "n_mwhmvanc_53",
+              "step": 8,
+              "note": 36,
+              "duration": 2,
+              "velocity": 0.8,
+              "params": {},
+              "rrandParams": {}
+            },
+            {
+              "id": "n_mwhmvanc_54",
+              "step": 11,
+              "note": 43,
+              "duration": 1,
+              "velocity": 0.8,
+              "params": {},
+              "rrandParams": {}
+            },
+            {
+              "id": "n_mwhmvanc_55",
+              "step": 12,
+              "note": 41,
+              "duration": 2,
+              "velocity": 0.8,
+              "params": {},
+              "rrandParams": {}
+            },
+            {
+              "id": "n_mwhmvanc_56",
+              "step": 14,
+              "note": 39,
+              "duration": 2,
+              "velocity": 0.8,
+              "params": {},
+              "rrandParams": {}
+            },
+            {
+              "id": "n_mwhmvanc_57",
+              "step": 16,
+              "note": 36,
+              "duration": 2,
+              "velocity": 0.8,
+              "params": {},
+              "rrandParams": {}
+            },
+            {
+              "id": "n_mwhmvanc_58",
+              "step": 19,
+              "note": 36,
+              "duration": 1,
+              "velocity": 0.8,
+              "params": {},
+              "rrandParams": {}
+            },
+            {
+              "id": "n_mwhmvanc_59",
+              "step": 22,
+              "note": 39,
+              "duration": 2,
+              "velocity": 0.8,
+              "params": {},
+              "rrandParams": {}
+            },
+            {
+              "id": "n_mwhmvanc_60",
+              "step": 24,
+              "note": 36,
+              "duration": 2,
+              "velocity": 0.8,
+              "params": {},
+              "rrandParams": {}
+            },
+            {
+              "id": "n_mwhmvanc_61",
+              "step": 27,
+              "note": 43,
+              "duration": 1,
+              "velocity": 0.8,
+              "params": {},
+              "rrandParams": {}
+            },
+            {
+              "id": "n_mwhmvanc_62",
+              "step": 28,
+              "note": 41,
+              "duration": 2,
+              "velocity": 0.8,
+              "params": {},
+              "rrandParams": {}
+            },
+            {
+              "id": "n_mwhmvanc_63",
+              "step": 30,
+              "note": 39,
+              "duration": 2,
+              "velocity": 0.8,
+              "params": {},
+              "rrandParams": {}
+            },
+            {
+              "id": "n_mwhmvanc_64",
+              "step": 32,
+              "note": 36,
+              "duration": 2,
+              "velocity": 0.8,
+              "params": {},
+              "rrandParams": {}
+            },
+            {
+              "id": "n_mwhmvanc_65",
+              "step": 35,
+              "note": 36,
+              "duration": 1,
+              "velocity": 0.8,
+              "params": {},
+              "rrandParams": {}
+            },
+            {
+              "id": "n_mwhmvanc_66",
+              "step": 38,
+              "note": 39,
+              "duration": 2,
+              "velocity": 0.8,
+              "params": {},
+              "rrandParams": {}
+            },
+            {
+              "id": "n_mwhmvanc_67",
+              "step": 40,
+              "note": 36,
+              "duration": 2,
+              "velocity": 0.8,
+              "params": {},
+              "rrandParams": {}
+            },
+            {
+              "id": "n_mwhmvanc_68",
+              "step": 43,
+              "note": 43,
+              "duration": 1,
+              "velocity": 0.8,
+              "params": {},
+              "rrandParams": {}
+            },
+            {
+              "id": "n_mwhmvanc_69",
+              "step": 44,
+              "note": 41,
+              "duration": 2,
+              "velocity": 0.8,
+              "params": {},
+              "rrandParams": {}
+            },
+            {
+              "id": "n_mwhmvanc_70",
+              "step": 46,
+              "note": 39,
+              "duration": 2,
+              "velocity": 0.8,
+              "params": {},
+              "rrandParams": {}
+            },
+            {
+              "id": "n_mwhmvanc_71",
+              "step": 48,
+              "note": 36,
+              "duration": 2,
+              "velocity": 0.8,
+              "params": {},
+              "rrandParams": {}
+            },
+            {
+              "id": "n_mwhmvanc_72",
+              "step": 51,
+              "note": 36,
+              "duration": 1,
+              "velocity": 0.8,
+              "params": {},
+              "rrandParams": {}
+            },
+            {
+              "id": "n_mwhmvanc_73",
+              "step": 54,
+              "note": 39,
+              "duration": 2,
+              "velocity": 0.8,
+              "params": {},
+              "rrandParams": {}
+            },
+            {
+              "id": "n_mwhmvanc_74",
+              "step": 56,
+              "note": 36,
+              "duration": 2,
+              "velocity": 0.8,
+              "params": {},
+              "rrandParams": {}
+            },
+            {
+              "id": "n_mwhmvanc_75",
+              "step": 59,
+              "note": 43,
+              "duration": 1,
+              "velocity": 0.8,
+              "params": {},
+              "rrandParams": {}
+            },
+            {
+              "id": "n_mwhmvanc_76",
+              "step": 60,
+              "note": 41,
+              "duration": 2,
+              "velocity": 0.8,
+              "params": {},
+              "rrandParams": {}
+            },
+            {
+              "id": "n_mwhmvanc_77",
+              "step": 62,
+              "note": 39,
+              "duration": 2,
+              "velocity": 0.8,
+              "params": {},
+              "rrandParams": {}
+            },
+            {
+              "id": "n_mwhmvanc_78",
+              "step": 64,
+              "note": 36,
+              "duration": 2,
+              "velocity": 0.8,
+              "params": {},
+              "rrandParams": {}
+            },
+            {
+              "id": "n_mwhmvanc_79",
+              "step": 67,
+              "note": 36,
+              "duration": 1,
+              "velocity": 0.8,
+              "params": {},
+              "rrandParams": {}
+            },
+            {
+              "id": "n_mwhmvanc_80",
+              "step": 70,
+              "note": 39,
+              "duration": 2,
+              "velocity": 0.8,
+              "params": {},
+              "rrandParams": {}
+            },
+            {
+              "id": "n_mwhmvanc_81",
+              "step": 72,
+              "note": 36,
+              "duration": 2,
+              "velocity": 0.8,
+              "params": {},
+              "rrandParams": {}
+            },
+            {
+              "id": "n_mwhmvanc_82",
+              "step": 75,
+              "note": 43,
+              "duration": 1,
+              "velocity": 0.8,
+              "params": {},
+              "rrandParams": {}
+            },
+            {
+              "id": "n_mwhmvanc_83",
+              "step": 76,
+              "note": 41,
+              "duration": 2,
+              "velocity": 0.8,
+              "params": {},
+              "rrandParams": {}
+            },
+            {
+              "id": "n_mwhmvanc_84",
+              "step": 78,
+              "note": 39,
+              "duration": 2,
+              "velocity": 0.8,
+              "params": {},
+              "rrandParams": {}
+            },
+            {
+              "id": "n_mwhmvanc_85",
+              "step": 80,
+              "note": 36,
+              "duration": 2,
+              "velocity": 0.8,
+              "params": {},
+              "rrandParams": {}
+            },
+            {
+              "id": "n_mwhmvanc_86",
+              "step": 83,
+              "note": 36,
+              "duration": 1,
+              "velocity": 0.8,
+              "params": {},
+              "rrandParams": {}
+            },
+            {
+              "id": "n_mwhmvanc_87",
+              "step": 86,
+              "note": 39,
+              "duration": 2,
+              "velocity": 0.8,
+              "params": {},
+              "rrandParams": {}
+            },
+            {
+              "id": "n_mwhmvanc_88",
+              "step": 88,
+              "note": 36,
+              "duration": 2,
+              "velocity": 0.8,
+              "params": {},
+              "rrandParams": {}
+            },
+            {
+              "id": "n_mwhmvanc_89",
+              "step": 91,
+              "note": 43,
+              "duration": 1,
+              "velocity": 0.8,
+              "params": {},
+              "rrandParams": {}
+            },
+            {
+              "id": "n_mwhmvanc_90",
+              "step": 92,
+              "note": 41,
+              "duration": 2,
+              "velocity": 0.8,
+              "params": {},
+              "rrandParams": {}
+            },
+            {
+              "id": "n_mwhmvanc_91",
+              "step": 94,
+              "note": 39,
+              "duration": 2,
+              "velocity": 0.8,
+              "params": {},
+              "rrandParams": {}
+            },
+            {
+              "id": "n_mwhmvanc_92",
+              "step": 96,
+              "note": 36,
+              "duration": 2,
+              "velocity": 0.8,
+              "params": {},
+              "rrandParams": {}
+            },
+            {
+              "id": "n_mwhmvanc_93",
+              "step": 99,
+              "note": 36,
+              "duration": 1,
+              "velocity": 0.8,
+              "params": {},
+              "rrandParams": {}
+            },
+            {
+              "id": "n_mwhmvanc_94",
+              "step": 102,
+              "note": 39,
+              "duration": 2,
+              "velocity": 0.8,
+              "params": {},
+              "rrandParams": {}
+            },
+            {
+              "id": "n_mwhmvanc_95",
+              "step": 104,
+              "note": 36,
+              "duration": 2,
+              "velocity": 0.8,
+              "params": {},
+              "rrandParams": {}
+            },
+            {
+              "id": "n_mwhmvanc_96",
+              "step": 107,
+              "note": 43,
+              "duration": 1,
+              "velocity": 0.8,
+              "params": {},
+              "rrandParams": {}
+            },
+            {
+              "id": "n_mwhmvanc_97",
+              "step": 108,
+              "note": 41,
+              "duration": 2,
+              "velocity": 0.8,
+              "params": {},
+              "rrandParams": {}
+            },
+            {
+              "id": "n_mwhmvanc_98",
+              "step": 110,
+              "note": 39,
+              "duration": 2,
+              "velocity": 0.8,
+              "params": {},
+              "rrandParams": {}
+            },
+            {
+              "id": "n_mwhmvanc_99",
+              "step": 112,
+              "note": 36,
+              "duration": 2,
+              "velocity": 0.8,
+              "params": {},
+              "rrandParams": {}
+            },
+            {
+              "id": "n_mwhmvanc_100",
+              "step": 115,
+              "note": 36,
+              "duration": 1,
+              "velocity": 0.8,
+              "params": {},
+              "rrandParams": {}
+            },
+            {
+              "id": "n_mwhmvanc_101",
+              "step": 118,
+              "note": 39,
+              "duration": 2,
+              "velocity": 0.8,
+              "params": {},
+              "rrandParams": {}
+            },
+            {
+              "id": "n_mwhmvanc_102",
+              "step": 120,
+              "note": 36,
+              "duration": 2,
+              "velocity": 0.8,
+              "params": {},
+              "rrandParams": {}
+            },
+            {
+              "id": "n_mwhmvanc_103",
+              "step": 123,
+              "note": 43,
+              "duration": 1,
+              "velocity": 0.8,
+              "params": {},
+              "rrandParams": {}
+            },
+            {
+              "id": "n_mwhmvanc_104",
+              "step": 124,
+              "note": 41,
+              "duration": 2,
+              "velocity": 0.8,
+              "params": {},
+              "rrandParams": {}
+            },
+            {
+              "id": "n_mwhmvanc_105",
+              "step": 126,
+              "note": 39,
+              "duration": 2,
+              "velocity": 0.8,
+              "params": {},
+              "rrandParams": {}
+            }
+          ],
+          "activeSteps": [
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "stepParams": {},
+          "stepRrandParams": {},
+          "repeatGroups": []
+        }
+      },
+      {
+        "id": "rgn_mwhn60y1_432",
+        "trackId": "trk_mwhn60y1_431",
+        "name": "Mod Saw",
+        "startBar": 2,
+        "lengthBars": 4,
+        "pattern": {
+          "steps": 16,
+          "bars": 1,
+          "notes": [
+            {
+              "id": "n_mwhn60y1_428",
+              "step": 0,
+              "note": 60,
+              "duration": 8,
+              "velocity": 0.8,
+              "params": {},
+              "rrandParams": {}
+            }
+          ],
+          "activeSteps": [
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "stepParams": {},
+          "stepRrandParams": {},
+          "repeatGroups": []
+        }
+      }
+    ]
+  }
+}

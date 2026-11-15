@@ -1,0 +1,326 @@
+{
+  "bpm": 120,
+  "beatsPerBar": 4,
+  "lengthBars": 32,
+  "cycle": [
+    0,
+    8
+  ],
+  "tracks": [
+    {
+      "id": "track1",
+      "audible": true,
+      "group": 31101,
+      "bus": 32,
+      "synthdef": "sonic-pi-basic_stereo_player",
+      "bufnum": 0,
+      "params": {},
+      "rrand": {},
+      "regions": [
+        {
+          "startBar": 0,
+          "lengthBars": 8,
+          "patternOffset": 0,
+          "patternBars": 1,
+          "steps": 16,
+          "notes": [],
+          "hits": [
+            {
+              "step": 0,
+              "params": {},
+              "rrand": {}
+            },
+            {
+              "step": 4,
+              "params": {},
+              "rrand": {}
+            },
+            {
+              "step": 8,
+              "params": {},
+              "rrand": {}
+            },
+            {
+              "step": 12,
+              "params": {},
+              "rrand": {}
+            }
+          ],
+          "hitParams": {}
+        }
+      ]
+    },
+    {
+      "id": "track2",
+      "audible": true,
+      "group": 31106,
+      "bus": 48,
+      "synthdef": "sonic-pi-basic_mono_player",
+      "bufnum": 2,
+      "params": {},
+      "rrand": {},
+      "regions": [
+        {
+          "startBar": 2,
+          "lengthBars": 6,
+          "patternOffset": 0,
+          "patternBars": 1,
+          "steps": 16,
+          "notes": [],
+          "hits": [
+            {
+              "step": 2,
+              "params": {},
+              "rrand": {}
+            },
+            {
+              "step": 6,
+              "params": {},
+              "rrand": {}
+            },
+            {
+              "step": 10,
+              "params": {},
+              "rrand": {}
+            },
+            {
+              "step": 14,
+              "params": {},
+              "rrand": {}
+            }
+          ],
+          "hitParams": {}
+        }
+      ]
+    },
+    {
+      "id": "track3",
+      "audible": true,
+      "group": 31111,
+      "bus": 64,
+      "synthdef": "sonic-pi-tb303",
+      "bufnum": null,
+      "params": {
+        "cutoff": 80,
+        "release": 0.2
+      },
+      "rrand": {},
+      "regions": [
+        {
+          "startBar": 0,
+          "lengthBars": 4,
+          "patternOffset": 0,
+          "patternBars": 1,
+          "steps": 16,
+          "notes": [
+            {
+              "step": 0,
+              "note": 36,
+              "duration": 2,
+              "velocity": 0.8,
+              "params": {},
+              "rrand": {}
+            },
+            {
+              "step": 3,
+              "note": 36,
+              "duration": 1,
+              "velocity": 0.8,
+              "params": {},
+              "rrand": {}
+            },
+            {
+              "step": 6,
+              "note": 39,
+              "duration": 2,
+              "velocity": 0.8,
+              "params": {},
+              "rrand": {}
+            },
+            {
+              "step": 8,
+              "note": 36,
+              "duration": 2,
+              "velocity": 0.8,
+              "params": {},
+              "rrand": {}
+            },
+            {
+              "step": 11,
+              "note": 43,
+              "duration": 1,
+              "velocity": 0.8,
+              "params": {},
+              "rrand": {}
+            },
+            {
+              "step": 12,
+              "note": 41,
+              "duration": 2,
+              "velocity": 0.8,
+              "params": {},
+              "rrand": {}
+            },
+            {
+              "step": 14,
+              "note": 39,
+              "duration": 2,
+              "velocity": 0.8,
+              "params": {},
+              "rrand": {}
+            }
+          ],
+          "hits": [],
+          "hitParams": {}
+        },
+        {
+          "startBar": 4,
+          "lengthBars": 4,
+          "patternOffset": 0,
+          "patternBars": 1,
+          "steps": 16,
+          "notes": [
+            {
+              "step": 0,
+              "note": 36,
+              "duration": 2,
+              "velocity": 0.8,
+              "params": {},
+              "rrand": {}
+            },
+            {
+              "step": 3,
+              "note": 36,
+              "duration": 1,
+              "velocity": 0.8,
+              "params": {},
+              "rrand": {}
+            },
+            {
+              "step": 6,
+              "note": 39,
+              "duration": 2,
+              "velocity": 0.8,
+              "params": {},
+              "rrand": {}
+            },
+            {
+              "step": 8,
+              "note": 36,
+              "duration": 2,
+              "velocity": 0.8,
+              "params": {},
+              "rrand": {}
+            },
+            {
+              "step": 11,
+              "note": 43,
+              "duration": 1,
+              "velocity": 0.8,
+              "params": {},
+              "rrand": {}
+            },
+            {
+              "step": 12,
+              "note": 41,
+              "duration": 2,
+              "velocity": 0.8,
+              "params": {},
+              "rrand": {}
+            },
+            {
+              "step": 14,
+              "note": 39,
+              "duration": 2,
+              "velocity": 0.8,
+              "params": {},
+              "rrand": {}
+            }
+          ],
+          "hits": [],
+          "hitParams": {}
+        }
+      ]
+    },
+    {
+      "id": "track4",
+      "audible": true,
+      "group": 31116,
+      "bus": 80,
+      "synthdef": "sonic-pi-prophet",
+      "bufnum": null,
+      "params": {
+        "cutoff": 95,
+        "release": 0.4
+      },
+      "rrand": {},
+      "regions": [
+        {
+          "startBar": 4,
+          "lengthBars": 4,
+          "patternOffset": 0,
+          "patternBars": 2,
+          "steps": 32,
+          "notes": [
+            {
+              "step": 0,
+              "note": 72,
+              "duration": 4,
+              "velocity": 0.7,
+              "params": {},
+              "rrand": {}
+            },
+            {
+              "step": 4,
+              "note": 70,
+              "duration": 2,
+              "velocity": 0.7,
+              "params": {},
+              "rrand": {}
+            },
+            {
+              "step": 6,
+              "note": 67,
+              "duration": 6,
+              "velocity": 0.7,
+              "params": {},
+              "rrand": {}
+            },
+            {
+              "step": 16,
+              "note": 68,
+              "duration": 4,
+              "velocity": 0.7,
+              "params": {},
+              "rrand": {}
+            },
+            {
+              "step": 20,
+              "note": 67,
+              "duration": 2,
+              "velocity": 0.7,
+              "params": {},
+              "rrand": {}
+            },
+            {
+              "step": 22,
+              "note": 63,
+              "duration": 8,
+              "velocity": 0.7,
+              "params": {},
+              "rrand": {}
+            }
+          ],
+          "hits": [],
+          "hitParams": {}
+        }
+      ]
+    }
+  ],
+  "metronome": {
+    "group": 31000,
+    "bus": 18,
+    "synthdef": "sonic-pi-basic_stereo_player",
+    "bufnum": 1
+  }
+}

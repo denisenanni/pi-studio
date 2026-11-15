@@ -41,6 +41,7 @@ pub fn build(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
     let export = SubmenuBuilder::new(app, "Export")
         .item(&item(app, "export-rb", "Song as Sonic Pi Code (.rb)…", Some("Shift+CmdOrCtrl+E"))?)
         .item(&item(app, "export-mid", "Song as MIDI File (.mid)…", None)?)
+        .item(&item(app, "export-wav", "Song as Audio File (.wav)…", Some("CmdOrCtrl+B"))?)
         .build()?;
 
     let file = SubmenuBuilder::new(app, "File")

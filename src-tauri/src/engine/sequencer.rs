@@ -17,6 +17,20 @@ use serde::{Deserialize, Serialize};
 
 use super::osc::{msg, OscSender};
 
+/// Where the sequencer's bundles go: scsynth in the app, a capture in tests.
+pub trait BundleSink: Send {
+    fn send_bundle(&self, msgs: Vec<OscMessage>, at_unix_ms: Option<f64>) -> Result<(), String>;
+}
+
+impl BundleSink for OscSender {
+    fn send_bundle(&self, msgs: Vec<OscMessage>, at_unix_ms: Option<f64>) -> Result<(), String> {
+        OscSender::send_bundle(self, msgs, at_unix_ms)
+    }
+}
+
+/// Wall clock in unix ms (injectable so tests can drive time).
+pub type Clock = Box<dyn Fn() -> f64 + Send>;
+
 const TICK: Duration = Duration::from_millis(10);
 const LOOKAHEAD_MS: f64 = 200.0;
 const START_DELAY_MS: f64 = 40.0;
@@ -134,7 +148,7 @@ pub struct TransportEvent {
 // ── Thread & commands ───────────────────────────────────────────────────────
 
 enum Cmd {
-    Play { from_bar: f64, count_in: f64, snapshot: Snapshot },
+    Play { from_bar: f64, count_in: f64, snapshot: Snapshot, start_at: Option<f64> },
     Update(Snapshot),
     Stop,
     Quit,
@@ -154,10 +168,10 @@ impl Sequencer {
         let handle = thread::Builder::new()
             .name("sonicx-sequencer".into())
             .spawn(move || {
-                let mut st = State::new(out, Box::new(on_event));
+                let mut st = State::new(Box::new(out), Box::new(on_event), Box::new(now_ms), now_ms() as u64);
                 loop {
                     match rx.recv_timeout(TICK) {
-                        Ok(Cmd::Play { from_bar, count_in, snapshot }) => st.play(from_bar, count_in, snapshot),
+                        Ok(Cmd::Play { from_bar, count_in, snapshot, start_at }) => st.play(from_bar, count_in, snapshot, start_at),
                         Ok(Cmd::Update(s)) => st.update(s),
                         Ok(Cmd::Stop) => st.stop(),
                         Ok(Cmd::Quit) | Err(RecvTimeoutError::Disconnected) => {
@@ -174,9 +188,10 @@ impl Sequencer {
     }
 
     /// Start at `from_bar`; with `count_in` > 0, start that many bars earlier with only the
-    /// metronome sounding (regions stay silent until `from_bar`).
-    pub fn play(&self, from_bar: f64, count_in: f64, snapshot: Snapshot) {
-        let _ = self.tx.send(Cmd::Play { from_bar, count_in, snapshot });
+    /// metronome sounding (regions stay silent until `from_bar`). `start_at` (unix ms) pins the
+    /// exact moment `from_bar` sounds (bounce); default: a few ms from now.
+    pub fn play(&self, from_bar: f64, count_in: f64, snapshot: Snapshot, start_at: Option<f64>) {
+        let _ = self.tx.send(Cmd::Play { from_bar, count_in, snapshot, start_at });
     }
     pub fn update(&self, snapshot: Snapshot) {
         let _ = self.tx.send(Cmd::Update(snapshot));
@@ -198,7 +213,8 @@ impl Drop for Sequencer {
 // ── Scheduling state ────────────────────────────────────────────────────────
 
 struct State {
-    out: OscSender,
+    out: Box<dyn BundleSink>,
+    clock: Clock,
     emit: Box<dyn Fn(TransportEvent) + Send>,
     snap: Option<Snapshot>,
     playing: bool,
@@ -217,14 +233,15 @@ struct State {
     rng: u64,
 }
 
-fn now_ms() -> f64 {
+pub fn now_ms() -> f64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs_f64() * 1000.0).unwrap_or(0.0)
 }
 
 impl State {
-    fn new(out: OscSender, emit: Box<dyn Fn(TransportEvent) + Send>) -> Self {
+    fn new(out: Box<dyn BundleSink>, emit: Box<dyn Fn(TransportEvent) + Send>, clock: Clock, seed: u64) -> Self {
         Self {
             out,
+            clock,
             emit,
             snap: None,
             playing: false,
@@ -236,7 +253,7 @@ impl State {
             stale_groups: Vec::new(),
             next_group: RUN_GROUP_BASE,
             next_node: NOTE_NODE_BASE,
-            rng: (now_ms() as u64) | 1,
+            rng: seed | 1,
         }
     }
 
@@ -297,14 +314,14 @@ impl State {
         self.send_now(msgs);
     }
 
-    fn play(&mut self, from_bar: f64, count_in: f64, snapshot: Snapshot) {
+    fn play(&mut self, from_bar: f64, count_in: f64, snapshot: Snapshot, start_at: Option<f64>) {
         self.stop_silently();
         self.snap = Some(snapshot);
         self.run += 1;
         self.playing = true;
         self.silent_until = from_bar.max(0.0);
         self.cursor_bar = self.silent_until - count_in.max(0.0);
-        self.cursor_ms = now_ms() + START_DELAY_MS;
+        self.cursor_ms = start_at.unwrap_or_else(|| (self.clock)() + START_DELAY_MS);
         self.ensure_run_groups();
         self.emit_position(self.cursor_ms, self.cursor_bar);
         self.tick();
@@ -333,7 +350,7 @@ impl State {
         let was = self.playing;
         self.stop_silently();
         if was {
-            (self.emit)(TransportEvent { playing: false, run: self.run, unix_ms: now_ms(), bar: self.cursor_bar, bar_ms: 0.0 });
+            (self.emit)(TransportEvent { playing: false, run: self.run, unix_ms: (self.clock)(), bar: self.cursor_bar, bar_ms: 0.0 });
         }
     }
 
@@ -348,7 +365,7 @@ impl State {
         }
         let Some(snap) = self.snap.clone() else { return };
         let bar_ms = Self::bar_ms(&snap);
-        let horizon = now_ms() + LOOKAHEAD_MS;
+        let horizon = (self.clock)() + LOOKAHEAD_MS;
         let mut bundles: Vec<(f64, OscMessage)> = Vec::new();
 
         let mut guard = 0;
@@ -576,8 +593,115 @@ pub fn note_envelope(params: &HashMap<String, f64>, dur_beats: f64) -> (f64, f64
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
+    use std::sync::{Arc, Mutex};
+
+    /// One message as sent: the bundle's timetag (None = immediately) and the message.
+    pub type Sent = Arc<Mutex<Vec<(Option<f64>, OscMessage)>>>;
+
+    struct Capture(Sent);
+    impl BundleSink for Capture {
+        fn send_bundle(&self, msgs: Vec<OscMessage>, at: Option<f64>) -> Result<(), String> {
+            self.0.lock().unwrap().extend(msgs.into_iter().map(|m| (at, m)));
+            Ok(())
+        }
+    }
+
+    /// The sequencer state driven by a fake clock, capturing everything it sends.
+    pub struct Harness {
+        st: State,
+        now: Arc<Mutex<f64>>,
+        pub sent: Sent,
+        pub events: Arc<Mutex<Vec<TransportEvent>>>,
+    }
+
+    impl Harness {
+        pub fn new(seed: u64) -> Self {
+            let now = Arc::new(Mutex::new(0.0));
+            let sent: Sent = Arc::default();
+            let events: Arc<Mutex<Vec<TransportEvent>>> = Arc::default();
+            let (n, e) = (now.clone(), events.clone());
+            let st = State::new(
+                Box::new(Capture(sent.clone())),
+                Box::new(move |ev| e.lock().unwrap().push(ev)),
+                Box::new(move || *n.lock().unwrap()),
+                seed,
+            );
+            Self { st, now, sent, events }
+        }
+        /// Play `snap` from `from_bar` with the first bar sounding at unix ms `t0`. The clock is set
+        /// 150 ms earlier (like a bounce's lead time), so `t0` only holds if `start_at` is honoured.
+        pub fn play(&mut self, snap: Snapshot, from_bar: f64, count_in: f64, t0: f64) {
+            *self.now.lock().unwrap() = t0 - 150.0;
+            self.st.play(from_bar, count_in, snap, Some(t0));
+        }
+        /// Advance the clock in 10 ms ticks (like the real thread) up to `until` ms.
+        pub fn run_until(&mut self, until: f64) {
+            loop {
+                let t = *self.now.lock().unwrap() + 10.0;
+                if t > until { break; }
+                *self.now.lock().unwrap() = t;
+                self.st.tick();
+            }
+        }
+        pub fn stop(&mut self) { self.st.stop(); }
+        pub fn playing(&self) -> bool { self.st.playing }
+        /// Every /s_new with its timetag, in time order.
+        pub fn notes(&self) -> Vec<Played> {
+            let mut v: Vec<Played> = self.sent.lock().unwrap().iter()
+                .filter(|(_, m)| m.addr == "/s_new")
+                .map(|(at, m)| Played::from(at.unwrap_or(f64::NAN), m)).collect();
+            v.sort_by(|a, b| a.at.total_cmp(&b.at).then(a.synthdef.cmp(&b.synthdef)));
+            v
+        }
+        pub fn sent_with(&self, addr: &str) -> Vec<OscMessage> {
+            self.sent.lock().unwrap().iter().filter(|(_, m)| m.addr == addr).map(|(_, m)| m.clone()).collect()
+        }
+    }
+
+    /// A decoded /s_new: when, which synthdef, into which group, and its named params.
+    #[derive(Debug, Clone)]
+    pub struct Played { pub at: f64, pub synthdef: String, pub group: i32, pub params: HashMap<String, f64> }
+    impl Played {
+        fn from(at: f64, m: &OscMessage) -> Self {
+            let synthdef = match &m.args[0] { OscType::String(s) => s.clone(), _ => String::new() };
+            let group = match m.args[3] { OscType::Int(g) => g, _ => -1 };
+            let mut params = HashMap::new();
+            for kv in m.args[4..].chunks(2) {
+                if let [OscType::String(k), v] = kv {
+                    let v = match v { OscType::Float(f) => *f as f64, OscType::Int(i) => *i as f64, _ => f64::NAN };
+                    params.insert(k.clone(), v);
+                }
+            }
+            Self { at, synthdef, group, params }
+        }
+        pub fn p(&self, k: &str) -> f64 { self.params.get(k).copied().unwrap_or(f64::NAN) }
+        pub fn is_click(&self) -> bool { self.p("buf") == 1.0 && self.p("out_bus") == 18.0 } // elec_tick → sum bus
+    }
+
+    pub fn demo() -> Snapshot { serde_json::from_str(include_str!("../../tests/fixtures/demo.snapshot.json")).unwrap() }
+    fn demo_metronome() -> Snapshot { serde_json::from_str(include_str!("../../tests/fixtures/demo-metronome.snapshot.json")).unwrap() }
+
+    const T0: f64 = 1_000_000.0;
+    /// (time offset from T0 in ms, synthdef, MIDI note or sample buffer)
+    fn summary(notes: &[Played], before: f64) -> Vec<(i64, String, i64)> {
+        notes.iter().filter(|n| n.at < before && !n.is_click())
+            .map(|n| ((n.at - T0).round() as i64, n.synthdef.clone(), if n.params.contains_key("note") { n.p("note") as i64 } else { n.p("buf") as i64 }))
+            .collect()
+    }
+    /// Hand-derived from demo.ts: kick on every beat; the one-bar bassline (steps 0 3 6 8 11 12 14).
+    fn expected_two_bars(ms_per_step: f64) -> Vec<(i64, String, i64)> {
+        let mut v: Vec<(i64, String, i64)> = Vec::new();
+        for bar in 0..2 {
+            for beat in 0..4 { v.push((((bar * 16 + beat * 4) as f64 * ms_per_step).round() as i64, "sonic-pi-basic_stereo_player".into(), 0)); }
+            for (step, note) in [(0, 36), (3, 36), (6, 39), (8, 36), (11, 43), (12, 41), (14, 39)] {
+                v.push((((bar * 16 + step) as f64 * ms_per_step).round() as i64, "sonic-pi-tb303".into(), note));
+            }
+        }
+        v.sort_by(|a, b| a.0.cmp(&b.0).then(a.1.cmp(&b.1)));
+        v
+    }
 
     #[test]
     fn envelope_rules() {
@@ -587,5 +711,139 @@ mod tests {
         assert_eq!(note_envelope(&p, 1.0), (0.0, 1.0, 0.2));
         p.insert("sustain".into(), 0.5);
         assert_eq!(note_envelope(&p, 1.0), (0.0, 0.5, 0.2));
+    }
+
+    #[test]
+    fn demo_first_two_bars_play_the_right_notes_at_the_right_times() {
+        let mut h = Harness::new(1);
+        h.play(demo(), 0.0, 0.0, T0);
+        h.run_until(T0 + 4_000.0);
+        // 120 BPM: a 16th note is 125 ms; hats start at bar 3 and the lead at bar 5, so not yet.
+        assert_eq!(summary(&h.notes(), T0 + 4_000.0), expected_two_bars(125.0));
+    }
+
+    #[test]
+    fn tempo_scales_every_time() {
+        let mut snap = demo();
+        snap.bpm = 90.0;
+        let mut h = Harness::new(1);
+        h.play(snap, 0.0, 0.0, T0);
+        h.run_until(T0 + 5_400.0);
+        assert_eq!(summary(&h.notes(), T0 + 16.0 * 2.0 * 1000.0 / 6.0), expected_two_bars(1000.0 / 6.0)); // 16th @90 = 166.7 ms
+    }
+
+    #[test]
+    fn start_at_pins_the_first_note_exactly() {
+        let mut h = Harness::new(1);
+        h.play(demo(), 0.0, 0.0, T0);
+        h.run_until(T0 + 100.0);
+        assert_eq!(h.notes()[0].at, T0);
+    }
+
+    #[test]
+    fn cycle_wraps_without_double_or_missing_notes() {
+        let mut snap = demo();
+        snap.cycle = Some([0.0, 1.0]);
+        let mut h = Harness::new(1);
+        h.play(snap, 0.0, 0.0, T0);
+        h.run_until(T0 + 6_000.0);
+        let kicks: Vec<i64> = h.notes().iter().filter(|n| n.p("buf") == 0.0).map(|n| (n.at - T0).round() as i64).filter(|t| *t < 6_000).collect();
+        assert_eq!(kicks, (0..12).map(|k| k * 500).collect::<Vec<_>>()); // every beat, 3 passes of 1 bar
+        let wraps: Vec<i64> = h.events.lock().unwrap().iter().filter(|e| e.playing && e.bar == 0.0).map(|e| (e.unix_ms - T0).round() as i64).collect();
+        assert_eq!(&wraps[..3], &[0, 2_000, 4_000]); // start + a position event at each wrap
+    }
+
+    #[test]
+    fn count_in_plays_only_clicks_before_the_start_bar() {
+        let mut h = Harness::new(1);
+        h.play(demo_metronome(), 0.0, 1.0, T0);
+        h.run_until(T0 + 3_000.0);
+        let notes = h.notes();
+        let clicks: Vec<i64> = notes.iter().filter(|n| n.is_click() && n.at < T0 + 2_000.0).map(|n| (n.at - T0).round() as i64).collect();
+        assert_eq!(clicks, vec![0, 500, 1_000, 1_500]);
+        let first_note = notes.iter().find(|n| !n.is_click()).unwrap();
+        assert_eq!(first_note.at, T0 + 2_000.0); // the song starts after one bar of clicks
+        assert_eq!(notes.iter().filter(|n| n.is_click() && (n.p("amp") - 0.9).abs() < 1e-6).count(), 2); // accented downbeats
+    }
+
+    #[test]
+    fn count_in_keeps_the_bar_before_the_start_silent() {
+        // From bar 3 with one bar of count-in: bar 2 (which has kick and bass) only clicks.
+        let mut h = Harness::new(1);
+        h.play(demo_metronome(), 2.0, 1.0, T0);
+        h.run_until(T0 + 3_000.0);
+        let notes = h.notes();
+        assert!(notes.iter().filter(|n| n.at < T0 + 2_000.0).all(Played::is_click));
+        assert!(notes.iter().any(|n| !n.is_click() && n.at == T0 + 2_000.0)); // bar 3 starts on time
+    }
+
+    #[test]
+    fn metronome_only_when_the_snapshot_has_one() {
+        let mut h = Harness::new(1);
+        h.play(demo(), 0.0, 0.0, T0);
+        h.run_until(T0 + 4_000.0);
+        assert!(!h.notes().iter().any(Played::is_click));
+        let mut m = Harness::new(1);
+        m.play(demo_metronome(), 0.0, 0.0, T0);
+        m.run_until(T0 + 4_000.0);
+        assert_eq!(m.notes().iter().filter(|n| n.is_click() && n.at < T0 + 4_000.0).count(), 8); // one per beat, 2 bars
+    }
+
+    #[test]
+    fn a_bounce_never_plays_the_click_and_ends_at_its_range() {
+        let snap = super::super::bounce::bounce_snapshot(demo_metronome(), 2.0);
+        let mut h = Harness::new(1);
+        h.play(snap, 0.0, 0.0, T0);
+        h.run_until(T0 + 8_000.0);
+        let notes = h.notes();
+        assert!(!notes.iter().any(Played::is_click));
+        assert!(notes.iter().all(|n| n.at < T0 + 4_000.0));
+        assert!(!h.playing());
+    }
+
+    #[test]
+    fn end_of_song_stops_and_reports_the_end_time() {
+        let mut snap = demo();
+        snap.cycle = None;
+        snap.length_bars = 2.0;
+        let mut h = Harness::new(1);
+        h.play(snap, 0.0, 0.0, T0);
+        h.run_until(T0 + 6_000.0);
+        assert!(!h.playing());
+        let last = h.events.lock().unwrap().last().cloned().unwrap();
+        assert!(!last.playing);
+        assert_eq!(last.unix_ms, T0 + 4_000.0);
+        assert!(h.notes().iter().all(|n| n.at < T0 + 4_000.0));
+    }
+
+    #[test]
+    fn stop_frees_exactly_the_run_groups_it_made() {
+        let mut h = Harness::new(1);
+        h.play(demo(), 0.0, 0.0, T0);
+        h.run_until(T0 + 500.0);
+        let made: Vec<i32> = h.sent_with("/g_new").iter().map(|m| match m.args[0] { OscType::Int(g) => g, _ => -1 }).collect();
+        assert_eq!(made.len(), 4); // one per track
+        h.stop();
+        let mut freed: Vec<i32> = h.sent_with("/n_free").iter().map(|m| match m.args[0] { OscType::Int(g) => g, _ => -1 }).collect();
+        freed.sort();
+        assert_eq!(freed, made);
+        // and every note went into one of those run groups
+        assert!(h.notes().iter().all(|n| made.contains(&n.group)));
+    }
+
+    #[test]
+    fn rrand_is_reproducible_with_the_same_seed_and_stays_in_range() {
+        let mut snap = demo();
+        snap.tracks[2].rrand.insert("cutoff".into(), [60.0, 100.0]);
+        let cutoffs = |seed| {
+            let mut h = Harness::new(seed);
+            h.play(snap.clone(), 0.0, 0.0, T0);
+            h.run_until(T0 + 2_000.0);
+            h.notes().iter().filter(|n| n.synthdef == "sonic-pi-tb303").map(|n| n.p("cutoff")).collect::<Vec<_>>()
+        };
+        let (a, b, c) = (cutoffs(7), cutoffs(7), cutoffs(8));
+        assert_eq!(a, b);
+        assert_ne!(a, c);
+        assert!(a.iter().all(|v| (60.0..=100.0).contains(v)));
     }
 }

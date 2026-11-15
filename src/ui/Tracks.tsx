@@ -12,8 +12,10 @@ import { REC_QUANTIZE_LABEL, type RecPreview, type RecQuantize } from "../projec
 import { REC_MODE_LABEL, type RecMode } from "../project/takes";
 
 export const TRACK_H = 56;
-const RULER_H = 26;
-const CYCLE_BAND_H = 10;
+const RULER_H = 32;
+const CYCLE_BAND_H = 15;
+/** Grab distance (px) for the cycle range's edges. */
+const CYCLE_EDGE_PX = 6;
 const DRAG_THRESHOLD_PX = 3;
 const RESIZE_HANDLE_PX = 7;
 
@@ -52,7 +54,8 @@ interface TracksProps {
 type Drag =
   | { kind: "move"; ids: string[]; anchor: Region; x0: number; y0: number; started: boolean; copy: boolean; wasSelected: boolean }
   | { kind: "resize"; region: Region; x0: number }
-  | { kind: "cycle"; anchorBar: number; x0: number; started: boolean };
+  // Cycle band: draw a new range, move the range, or drag one of its edges.
+  | { kind: "cycle"; mode: "new" | "move" | "start" | "end"; anchorBar: number; orig: { start: number; end: number }; x0: number; started: boolean };
 
 type DragView = { dxBars: number; dTracks: number; resizeLen?: number; cycle?: { start: number; end: number } };
 
@@ -107,9 +110,21 @@ export function Tracks(props: TracksProps) {
       // cycle
       if (!d.started && Math.abs(e.clientX - d.x0) < DRAG_THRESHOLD_PX) return null;
       d.started = true;
-      const cur = Math.min(lb, Math.max(0, snapTo(barAt(e.clientX), Math.max(g, 1 / 4))));
-      const a = d.anchorBar;
-      const start = Math.min(a, cur), end = Math.max(a, cur);
+      const sg = Math.max(g, 1 / 4);
+      const cur = Math.min(lb, Math.max(0, snapTo(barAt(e.clientX), sg)));
+      const { start: s0, end: e0 } = d.orig;
+      let start: number, end: number;
+      if (d.mode === "move") {
+        const len = e0 - s0;
+        start = Math.min(lb - len, Math.max(0, snapTo(s0 + (e.clientX - d.x0) / bp, sg)));
+        end = start + len;
+      } else if (d.mode === "start") {
+        start = Math.min(cur, e0 - sg); end = e0;
+      } else if (d.mode === "end") {
+        start = s0; end = Math.max(cur, s0 + sg);
+      } else {
+        start = Math.min(d.anchorBar, cur); end = Math.max(d.anchorBar, cur);
+      }
       return end - start > 0 ? { dxBars: 0, dTracks: 0, cycle: { start, end } } : null;
     };
 
@@ -249,7 +264,16 @@ export function Tracks(props: TracksProps) {
     const y = e.clientY - (e.currentTarget as HTMLElement).getBoundingClientRect().top;
     const bar = barAt(e.clientX);
     if (y < CYCLE_BAND_H) {
-      dragRef.current = { kind: "cycle", anchorBar: Math.max(0, snapTo(bar, Math.max(grid, 1 / 4))), x0: e.clientX, started: false };
+      // Edges resize, the middle moves, empty band draws a new range (the range is shown even when off).
+      const x = bar * barPx, sx = cycle.startBar * barPx, ex = cycle.endBar * barPx;
+      const mode = Math.abs(x - sx) <= CYCLE_EDGE_PX ? "start"
+        : Math.abs(x - ex) <= CYCLE_EDGE_PX ? "end"
+        : x > sx && x < ex ? "move"
+        : "new";
+      dragRef.current = {
+        kind: "cycle", mode, anchorBar: Math.max(0, snapTo(bar, Math.max(grid, 1 / 4))),
+        orig: { start: cycle.startBar, end: cycle.endBar }, x0: e.clientX, started: false,
+      };
     } else {
       onSetPlayhead(Math.max(0, Math.min(lengthBars, snapTo(bar, grid))));
     }
@@ -286,7 +310,8 @@ export function Tracks(props: TracksProps) {
     showBeats ? `repeating-linear-gradient(to right, var(--sx-line-soft) 0 1px, transparent 1px ${barPx / beatsPerBar}px)` : null,
   ].filter(Boolean).join(", ");
 
-  const shownCycle = view?.cycle ?? (cycle.on ? { start: cycle.startBar, end: cycle.endBar } : null);
+  // The range stays visible (greyed) when the cycle is off, like Logic.
+  const shownCycle = view?.cycle ? { ...view.cycle, on: true } : { start: cycle.startBar, end: cycle.endBar, on: cycle.on };
   const draggingIds = dragRef.current?.kind === "move" && view ? dragRef.current.ids : [];
   const resizingId = dragRef.current?.kind === "resize" && view ? dragRef.current.region.id : null;
   const copying = dragRef.current?.kind === "move" && dragRef.current.copy;
@@ -367,8 +392,16 @@ export function Tracks(props: TracksProps) {
         >
           <div style={{ width, position: "relative", minHeight: "100%", paddingBottom: 200 }}>
             <div className="sx-ruler" onPointerDown={onRulerDown}>
-              {shownCycle && (
-                <div className="sx-cycle-range" style={{ left: shownCycle.start * barPx, width: (shownCycle.end - shownCycle.start) * barPx }} />
+              <div className="sx-cycle-band" style={{ height: CYCLE_BAND_H }} />
+              {shownCycle.end > shownCycle.start && (
+                <div
+                  className={`sx-cycle-range ${shownCycle.on ? "" : "off"}`}
+                  style={{ left: shownCycle.start * barPx, width: (shownCycle.end - shownCycle.start) * barPx, height: CYCLE_BAND_H - 2 }}
+                  title={shownCycle.on ? "Cycle on: drag to move, drag an edge to resize, click to turn off (C)" : "Cycle off: click to turn on (C)"}
+                >
+                  <div className="sx-cycle-edge left" />
+                  <div className="sx-cycle-edge right" />
+                </div>
               )}
               {Array.from({ length: lengthBars }, (_, i) => (
                 <div key={i} className="sx-ruler-bar" style={{ left: i * barPx, top: CYCLE_BAND_H - 1 }}>{i + 1}</div>

@@ -9,6 +9,7 @@ import { useDocument } from "../project/useDocument";
 import { midiSetTarget } from "../engine/midi";
 import { bounceCancel, onBounce } from "../engine/transport";
 import { BounceOverlay } from "./BounceOverlay";
+import { applyBounceEvent, type BounceOverlayState } from "../project/bounce";
 import { KeyboardPanel } from "./KeyboardPanel";
 import { useMidiNoteEngine } from "./midiNotes";
 import { useRecorder, type RecQuantize } from "../project/useRecorder";
@@ -97,25 +98,13 @@ export function AppShell() {
   }, []);
 
   // Bounce in progress (realtime): overlay + result messages.
-  const [bounce, setBounce] = useState<{ name: string; seconds: number; total: number } | null>(null);
+  const [bounce, setBounce] = useState<BounceOverlayState>(null);
   const bouncingRef = useRef(false);
   bouncingRef.current = bounce !== null;
   useEffect(() => onBounce((e) => {
-    if (e.state === "progress") {
-      setBounce((b) => (b ? { ...b, seconds: e.seconds, total: e.totalSeconds } : b));
-      return;
-    }
-    setBounce(null);
-    if (e.state === "cancelled") { showToast("Bounce cancelled"); return; }
-    if (e.state === "error") { showToast(`Bounce failed: ${e.message}`, true); return; }
-    const name = e.path.split("/").pop() ?? e.path;
-    const m = Math.floor(e.seconds / 60), s = String(Math.floor(e.seconds % 60)).padStart(2, "0");
-    const warnings: string[] = [];
-    if (e.late > 0) warnings.push(`${e.late} timing glitch${e.late === 1 ? "" : "es"} during the bounce: the file may contain clicks; try again with fewer apps running`);
-    if (e.peak >= 1) warnings.push(`the mix clipped (peak ${(20 * Math.log10(e.peak)).toFixed(1)} dB): lower the master fader and bounce again`);
-    const done = `Bounced ${name} (${m}:${s})`;
-    if (warnings.length) showToast(`${done}. Warning: ${warnings.join(". ")}.`, true, 12000);
-    else showToast(done);
+    setBounce((b) => applyBounceEvent(b, e).overlay);
+    const { toast } = applyBounceEvent(null, e); // the message doesn't depend on the overlay
+    if (toast) showToast(toast.text, toast.error, toast.ms);
   }), [showToast]);
   // Edit menu → undo / redo / select all (text fields keep their own behaviour).
   const onEditCommand = useCallback((id: "undo" | "redo" | "select-all") => {

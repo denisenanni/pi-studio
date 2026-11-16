@@ -13,6 +13,7 @@ import { FILE_EXT, makeEmptyProject, parseProject, serializeProject, songNameFro
 import { exportRb } from "./exportRb";
 import { exportMidi, importMidi } from "./midiFile";
 import { bounceStart } from "../engine/transport";
+import { exportAudio as runExportAudio } from "./bounce";
 
 const RECENT_KEY = "sx-recent";
 const LAST_KEY = "sx-last-file";
@@ -180,23 +181,17 @@ export function useDocument(opts: {
     } catch (err) { live.current.onMessage(`Export failed: ${String(err)}`, true); }
   }, []);
 
-  /** Import a .mid as a new, unsaved song named after the file (like opening it in Logic). */
   /** File ▸ Export ▸ Song as Audio File: realtime bounce of the cycle range, else bar 1 → last region. */
-  const exportAudio = useCallback(async () => {
-    const range = bounceRange(live.current.project);
-    if (!range) { live.current.onMessage("Nothing to bounce: the song has no regions"); return; }
-    const target = await save({ title: "Bounce Song", defaultPath: `${baseName()}.wav`, filters: [{ name: "WAV audio", extensions: ["wav"] }] });
-    if (!target) return;
-    const path = target.toLowerCase().endsWith(".wav") ? target : `${target}.wav`;
-    live.current.onBeforeBounce?.();
-    try {
-      await bounceStart(path, range[0], range[1], live.current.project);
-      live.current.onBounceStarted?.(path.split("/").pop() ?? path);
-    } catch (err) {
-      live.current.onMessage(`Bounce failed: ${String(err).replace(/^Error: /, "")}`, true);
-    }
-  }, []);
+  const exportAudio = useCallback(() => runExportAudio({
+    project: live.current.project,
+    pickPath: () => save({ title: "Bounce Song", defaultPath: `${baseName()}.wav`, filters: [{ name: "WAV audio", extensions: ["wav"] }] }),
+    beforeBounce: () => live.current.onBeforeBounce?.(),
+    start: bounceStart,
+    onStarted: (name) => live.current.onBounceStarted?.(name),
+    onMessage: (text, error) => live.current.onMessage(text, error),
+  }), []);
 
+  /** Import a .mid as a new, unsaved song named after the file (like opening it in Logic). */
   const importMid = useCallback(async () => {
     if (!(await confirmDiscard())) return;
     const picked = await open({ title: "Import MIDI File", multiple: false, filters: [{ name: "MIDI file", extensions: ["mid", "midi"] }] });
@@ -328,11 +323,4 @@ export function useDocument(opts: {
   }, []);
 
   return { path, dirty, saveSong, newSong, openDialog, exportCode, exportMid, importMid };
-}
-
-/** What a bounce records: the cycle range when the cycle is on, else bar 1 → end of the last region. */
-export function bounceRange(p: Project): [number, number] | null {
-  if (p.cycle.on && p.cycle.endBar > p.cycle.startBar) return [p.cycle.startBar, p.cycle.endBar];
-  const end = Math.max(0, ...p.regions.map((r) => r.startBar + r.lengthBars));
-  return end > 0 ? [0, end] : null;
 }

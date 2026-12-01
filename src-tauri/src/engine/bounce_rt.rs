@@ -2,6 +2,9 @@
 //! `Sequencer` plays a fixture song and `bounce::start` + `watch` record it — the same code path as
 //! the app's Bounce, minus the UI. They open the audio device and take ~5 s each, so they are
 //! `#[ignore]`d: run them with `npm run test:bounce` (outside the sandbox).
+//!
+//! The `harness_*` tests at the end check the harness itself against a fake scsynth (late, stale,
+//! duplicate, failing or missing replies; a failing connect). They are fast and run in `test:all`.
 
 use std::path::PathBuf;
 use std::process::Child;
@@ -42,13 +45,8 @@ impl Server {
             eprintln!("[scsynth] {line}");
         })
         .expect("spawn scsynth");
-        // Until `Server` exists its Drop can't clean up: don't leave an orphan holding the audio device.
         let mut child = child;
-        let link = OscLink::connect(PORT, |_| {}).unwrap_or_else(|e| {
-            let _ = child.kill();
-            let _ = child.wait();
-            panic!("osc link: {e}");
-        });
+        let link = connect_or_kill(&mut child, || OscLink::connect(PORT, |_| {})).unwrap_or_else(|e| panic!("osc link: {e}"));
         let s = Self { child, link, late, seq: Mutex::new(None) };
         // A second scsynth hangs in CoreAudio start-up while another one (e.g. an open SonicX) holds
         // the device: say so instead of a bare timeout.
@@ -56,12 +54,12 @@ impl Server {
             panic!("{e} — test scsynth not answering; quit SonicX (and any other scsynth) and retry");
         }
         // Register like the app does: the level monitor's replies only go to notified clients.
-        s.send_once(msg("/notify", vec![OscType::Int(1)]), Duration::from_secs(5));
+        send_once(&s.link, msg("/notify", vec![OscType::Int(1)]), Duration::from_secs(5));
         let dir = paths.synthdefs.display().to_string();
-        s.send_once(msg("/d_loadDir", vec![OscType::String(dir)]), Duration::from_secs(30));
+        send_once(&s.link, msg("/d_loadDir", vec![OscType::String(dir)]), Duration::from_secs(30));
         for smp in &f.samples {
             let file = paths.samples.join(format!("{}.flac", smp.name)).display().to_string();
-            s.send_once(msg("/b_allocRead", vec![OscType::Int(smp.bufnum), OscType::String(file)]), Duration::from_secs(10));
+            send_once(&s.link, msg("/b_allocRead", vec![OscType::Int(smp.bufnum), OscType::String(file)]), Duration::from_secs(10));
         }
         let setup = f.setup.iter().cloned().map(|m| json_to_osc(m).expect("setup message")).collect();
         // The setup starts with `/n_free` of the mixer groups (harmless /fail on a fresh server),
@@ -69,33 +67,58 @@ impl Server {
         let rx = s.link.subscribe();
         s.link.send_bundle(setup, None).expect("send setup");
         s.link.send(msg("/sync", vec![OscType::Int(1)])).expect("send /sync");
-        loop {
-            let m = rx.recv_timeout(Duration::from_secs(5)).expect("no /synced after the setup");
-            if m.addr == "/synced" { break; }
-            if m.addr == "/fail" && !matches!(m.args.first(), Some(OscType::String(c)) if c == "/n_free") {
-                panic!("setup failed: {:?}", m.args);
-            }
-        }
+        wait_synced(&rx, Duration::from_secs(5));
         *s.seq.lock().unwrap() = Some(Sequencer::start(s.link.sender().expect("sender"), |_| {}));
         s
     }
+}
 
-    /// Send `m` once (these commands aren't safe to repeat: a second `/notify` fails, a second
-    /// `/d_loadDir` reloads everything) and wait for the `/done` or `/fail` that names it.
-    fn send_once(&self, m: rosc::OscMessage, timeout: Duration) {
-        let rx = self.link.subscribe();
-        let cmd = m.addr.clone();
-        self.link.send(m).expect("send");
-        let deadline = std::time::Instant::now() + timeout;
-        loop {
-            let left = deadline.checked_duration_since(std::time::Instant::now()).unwrap_or_else(|| panic!("{cmd}: no reply"));
-            let r = rx.recv_timeout(left).unwrap_or_else(|_| panic!("{cmd}: no reply"));
-            if matches!(r.args.first(), Some(OscType::String(c)) if *c == cmd) {
-                match r.addr.as_str() {
-                    "/done" => return,
-                    "/fail" => panic!("{cmd} failed: {:?}", r.args),
-                    _ => {}
-                }
+/// Connect to the child's server; if that fails, kill (and reap) the child first — until `Server`
+/// exists its Drop can't clean up, and an orphan scsynth would hold the audio device.
+fn connect_or_kill(child: &mut Child, connect: impl FnOnce() -> Result<OscLink, String>) -> Result<OscLink, String> {
+    match connect() {
+        Ok(link) => Ok(link),
+        Err(e) => {
+            let _ = child.kill();
+            let _ = child.wait();
+            Err(e)
+        }
+    }
+}
+
+/// Wait for `/synced` after the setup; `/fail /n_free` is expected on a fresh server.
+fn wait_synced(rx: &std::sync::mpsc::Receiver<rosc::OscMessage>, timeout: Duration) {
+    // One deadline for the whole wait: level replies keep arriving and must not restart it.
+    let deadline = std::time::Instant::now() + timeout;
+    loop {
+        let left = deadline.checked_duration_since(std::time::Instant::now()).expect("no /synced after the setup");
+        let m = rx.recv_timeout(left).expect("no /synced after the setup");
+        if m.addr == "/synced" { break; }
+        if m.addr == "/fail" && !matches!(m.args.first(), Some(OscType::String(c)) if c == "/n_free") {
+            panic!("setup failed: {:?}", m.args);
+        }
+    }
+}
+
+/// Send `m` once (these commands aren't safe to repeat: a second `/notify` fails, a second
+/// `/d_loadDir` reloads everything) and wait for the `/done` or `/fail` that names it.
+fn send_once(link: &OscLink, m: rosc::OscMessage, timeout: Duration) {
+    let rx = link.subscribe();
+    let cmd = m.addr.clone();
+    // `/b_allocRead`'s reply names the buffer: a late reply for another buffer isn't ours.
+    let bufnum = match (cmd.as_str(), m.args.first()) { ("/b_allocRead", Some(OscType::Int(b))) => Some(*b), _ => None };
+    link.send(m).expect("send");
+    let deadline = std::time::Instant::now() + timeout;
+    loop {
+        let left = deadline.checked_duration_since(std::time::Instant::now()).unwrap_or_else(|| panic!("{cmd}: no reply"));
+        let r = rx.recv_timeout(left).unwrap_or_else(|_| panic!("{cmd}: no reply"));
+        let ours = matches!(r.args.first(), Some(OscType::String(c)) if *c == cmd)
+            && bufnum.is_none_or(|b| matches!(r.args.get(1), Some(OscType::Int(x)) if *x == b));
+        if ours {
+            match r.addr.as_str() {
+                "/done" => return,
+                "/fail" => panic!("{cmd} failed: {:?}", r.args),
+                _ => {}
             }
         }
     }
@@ -249,4 +272,122 @@ fn bounce_rt_cpu_load_produces_the_glitch_warning() {
     let off = compare(&envelope_with(&b.frames, b.rate as usize / 50)[..windows], &envelope_with(nrt, (nrt_rate / 50) as usize)[..windows]);
     eprintln!("under load: late {}, {} of {windows} windows differ from the offline render", b.late, off.len());
     assert!(b.late > 0, "every core busy, but no glitch warning (late = 0) — {}", b.wav.display());
+}
+
+// ── The harness itself, against a fake scsynth (fast, no audio device: these run in `test:all`) ──
+
+/// A fake scsynth on a free port. Every message it receives is recorded; `reply` returns the
+/// (delay ms, message) pairs to answer with, sent from a separate thread so receiving never stalls.
+fn fake_server(reply: impl Fn(&rosc::OscMessage) -> Vec<(u64, rosc::OscMessage)> + Send + 'static) -> (u16, Arc<Mutex<Vec<String>>>) {
+    let sock = std::net::UdpSocket::bind("127.0.0.1:0").unwrap();
+    sock.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+    let port = sock.local_addr().unwrap().port();
+    let got = Arc::new(Mutex::new(Vec::new()));
+    let seen = got.clone();
+    std::thread::spawn(move || {
+        let mut buf = [0u8; 4096];
+        while let Ok((n, from)) = sock.recv_from(&mut buf) {
+            let Ok((_, rosc::OscPacket::Message(m))) = rosc::decoder::decode_udp(&buf[..n]) else { continue };
+            seen.lock().unwrap().push(m.addr.clone());
+            let (out, replies) = (sock.try_clone().unwrap(), reply(&m));
+            std::thread::spawn(move || {
+                for (delay, r) in replies {
+                    std::thread::sleep(Duration::from_millis(delay));
+                    let _ = out.send_to(&rosc::encoder::encode(&rosc::OscPacket::Message(r)).unwrap(), from);
+                }
+            });
+        }
+    });
+    (port, got)
+}
+
+fn done(cmd: &str) -> rosc::OscMessage { msg("/done", vec![OscType::String(cmd.into())]) }
+
+#[test]
+fn harness_ignores_a_stale_done_for_another_command() {
+    // A late /done of an earlier /d_loadDir arrives first; the sample is only loaded 300 ms later.
+    let (port, _) = fake_server(|m| if m.addr == "/b_allocRead" { vec![(0, done("/d_loadDir")), (300, done_for("/b_allocRead", 0))] } else { vec![] });
+    let link = OscLink::connect(port, |_| {}).unwrap();
+    let t = std::time::Instant::now();
+    send_once(&link, msg("/b_allocRead", vec![OscType::Int(0), OscType::String("x.flac".into())]), Duration::from_secs(3));
+    assert!(t.elapsed() >= Duration::from_millis(250), "took the stale /done /d_loadDir as the sample's reply after {:?}", t.elapsed());
+}
+
+#[test]
+fn harness_does_not_resend_while_waiting_for_a_slow_reply() {
+    // scsynth answers /notify after 1.2 s (CoreAudio still starting): a resend would get /fail "already registered".
+    let (port, got) = fake_server(|m| if m.addr == "/notify" { vec![(1_200, done("/notify"))] } else { vec![] });
+    let link = OscLink::connect(port, |_| {}).unwrap();
+    send_once(&link, msg("/notify", vec![OscType::Int(1)]), Duration::from_secs(5));
+    std::thread::sleep(Duration::from_millis(100));
+    let sent = got.lock().unwrap().iter().filter(|a| *a == "/notify").count();
+    assert_eq!(sent, 1, "/notify sent {sent} times");
+}
+
+#[cfg(unix)]
+#[test]
+fn harness_leaves_no_process_behind_when_the_connect_fails() {
+    // Checked on the child handle, not by PID: a reaped PID can be reused by another process.
+    let mut child = std::process::Command::new("sleep").arg("30").spawn().unwrap();
+    assert!(connect_or_kill(&mut child, || Err("no socket".into())).is_err());
+    let exited = child.try_wait().unwrap().is_some();
+    if !exited { let _ = child.kill(); let _ = child.wait(); }
+    assert!(exited, "child still running after a failed connect — an orphan scsynth would hold the audio device");
+}
+
+fn done_for(cmd: &str, arg: i32) -> rosc::OscMessage { msg("/done", vec![OscType::String(cmd.into()), OscType::Int(arg)]) }
+
+#[test]
+fn harness_a_duplicate_done_for_another_buffer_is_not_the_reply() {
+    // Loading buffer 1: a late duplicate `/done /b_allocRead 0` arrives first, buffer 1 is done 300 ms later.
+    let (port, _) = fake_server(|m| match m.args.first() {
+        Some(OscType::Int(1)) if m.addr == "/b_allocRead" => vec![(0, done_for("/b_allocRead", 0)), (300, done_for("/b_allocRead", 1))],
+        _ => vec![],
+    });
+    let link = OscLink::connect(port, |_| {}).unwrap();
+    let t = std::time::Instant::now();
+    send_once(&link, msg("/b_allocRead", vec![OscType::Int(1), OscType::String("y.flac".into())]), Duration::from_secs(3));
+    assert!(t.elapsed() >= Duration::from_millis(250), "took buffer 0's /done as buffer 1's after {:?}", t.elapsed());
+}
+
+#[test]
+fn harness_sync_wait_gives_up_although_other_messages_keep_coming() {
+    // Level-monitor replies every 50 ms for 3 s, but /synced never comes: give up after the timeout.
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        for _ in 0..60 {
+            if tx.send(msg("/sonic-pi/amp", vec![])).is_err() { return; }
+            std::thread::sleep(Duration::from_millis(50));
+        }
+    });
+    let t = std::time::Instant::now();
+    let r = std::panic::catch_unwind(|| wait_synced(&rx, Duration::from_millis(300)));
+    assert!(r.is_err(), "returned without /synced");
+    assert!(t.elapsed() < Duration::from_millis(1_000), "waited {:?} — the timeout restarts on every message", t.elapsed());
+}
+
+/// Run `f`, expecting a panic; returns its message and how long it took.
+fn panics(f: impl FnOnce() + std::panic::UnwindSafe) -> (String, Duration) {
+    let t = std::time::Instant::now();
+    let p = std::panic::catch_unwind(f).expect_err("expected a panic");
+    let text = p.downcast_ref::<String>().cloned().or_else(|| p.downcast_ref::<&str>().map(|s| s.to_string())).unwrap_or_default();
+    (text, t.elapsed())
+}
+
+#[test]
+fn harness_gives_up_when_the_server_never_answers() {
+    let (port, _) = fake_server(|_| vec![]);
+    let link = OscLink::connect(port, |_| {}).unwrap();
+    let (text, took) = panics(|| send_once(&link, msg("/d_loadDir", vec![OscType::String("x".into())]), Duration::from_millis(300)));
+    assert!(text.contains("no reply"), "unexpected panic: {text}");
+    assert!(took < Duration::from_millis(1_000), "gave up only after {took:?}");
+}
+
+#[test]
+fn harness_reports_a_fail_for_its_command() {
+    let (port, _) = fake_server(|m| vec![(0, msg("/fail", vec![OscType::String(m.addr.clone()), OscType::String("already registered".into())]))]);
+    let link = OscLink::connect(port, |_| {}).unwrap();
+    let (text, took) = panics(|| send_once(&link, msg("/notify", vec![OscType::Int(1)]), Duration::from_secs(3)));
+    assert!(text.contains("/notify failed"), "unexpected panic: {text}");
+    assert!(took < Duration::from_millis(1_000), "the /fail was ignored until the timeout ({took:?})");
 }

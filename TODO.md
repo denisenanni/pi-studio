@@ -178,6 +178,19 @@ sonic-browser is read-only — we copy from it, never modify it.
     - Noted, not fixed (pre-existing, unlikely): a failed bounce stops playback before the file opens; if `start_recorder`'s UDP send fails the WAV stays open.
     - [x] User listens to one bounce (reverb ending included) and confirms it sounds like playback — verify: user confirms
       - Verified 2026-12-01: user played `~/Desktop/rt-reverb.wav` and `rt-golden.wav` (realtime test bounces): "both sound fine".
+- [ ] Tests for the realtime-bounce harness under slow/failing scsynth (gaps the code review found) — fast fake-server tests in `test:all`
+  - [x] A stale `/done` for another command doesn't satisfy `send_once` — verify: test fails with the old "any /done" matching, passes now
+    - Verified 2026-12-01: `harness_ignores_a_stale_done_for_another_command`; with the old matching: "took the stale /done /d_loadDir as the sample's reply after 657 µs"; restored, passes.
+  - [x] A slow reply doesn't make `send_once` resend (one `/notify` only) — verify: test fails with the old 500 ms retrying `request`, passes now
+    - Verified 2026-12-01: `harness_does_not_resend_while_waiting_for_a_slow_reply` (reply after 1.2 s); with the old `request`: "/notify sent 3 times"; restored, passes.
+  - [x] A failed OSC connect leaves no scsynth running — verify: test (real child process, failing connect) fails without the kill, passes now
+    - Verified 2026-12-01: `harness_leaves_no_process_behind_when_the_connect_fails` (`sleep 30` child); without the kill: "process … still running after a failed connect"; restored, passes. `npm run test:all` exit 0 (91 TS, 25 Rust, clippy); `npm run test:bounce` 5/5.
+  - Review of these tests (/code-review, 2026-12-01):
+  - [ ] (in progress) `send_once` for `/b_allocRead` also matches the bufnum (a duplicate `/done` for buffer 0 must not answer buffer 1) — verify: test fails before / passes after
+  - [ ] `/synced` wait has one overall deadline (steady incoming messages must not keep it waiting forever) — verify: test fails before / passes after
+  - [ ] Tests: server never answers → "no reply"; answers `/fail` → "failed" — verify: both pass; mutations (ignore /fail, no deadline) fail them
+  - [ ] Process test: check the child handle, not a raw PID (PID reuse); `#[cfg(unix)]`; module doc mentions the fast harness tests — verify: test fails without the kill, passes with it; `test:all` green
+  - [ ] CLAUDE.md: `/code-review` before every commit; slow/failing-condition test for changes touching threads, locks or OSC waits — verify: user reads the rule
 - [ ] Instrument picker + full synth params in the Inspector; imported MIDI tracks can change instrument — verify: user switches a track's synth and hears it; params change the sound live
 - [ ] Instrument presets, multi-sampled instruments (piano, strings), drum kits (several samples on one track) — verify: user loads a preset/kit and plays it from the keyboard
 - [ ] Automation lanes per track (volume, pan, synth/FX params), drawn curves, record knob moves while playing — verify: drawn volume/cutoff curve is heard on playback; recorded moves play back

@@ -12,7 +12,7 @@ import type { Project } from "./types";
 import { FILE_EXT, makeEmptyProject, parseProject, serializeProject, songNameFromPath } from "./projectFile";
 import { exportRb } from "./exportRb";
 import { exportMidi, importMidi } from "./midiFile";
-import { bounceStart } from "../engine/transport";
+import { bounceBusy, bounceStart } from "../engine/transport";
 import { exportAudio as runExportAudio } from "./bounce";
 
 const RECENT_KEY = "sx-recent";
@@ -188,7 +188,11 @@ export function useDocument(opts: {
   /** File ▸ Export ▸ Song as Audio File: realtime bounce of the cycle range, else bar 1 → last region. */
   const exportAudio = useCallback(() => runExportAudio({
     project: live.current.project,
-    isBouncing: () => live.current.isBouncing?.() ?? false,
+    busyReason: async () => {
+      if (live.current.isBouncing?.()) return "A bounce is already running: wait for it to finish or cancel it first";
+      const why = await bounceBusy(); // e.g. a cancelled bounce still closing its file
+      return why && why[0].toUpperCase() + why.slice(1);
+    },
     pickPath: () => save({ title: "Bounce Song", defaultPath: `${baseName()}.wav`, filters: [{ name: "WAV audio", extensions: ["wav"] }] }),
     beforeBounce: () => live.current.onBeforeBounce?.(),
     start: bounceStart,

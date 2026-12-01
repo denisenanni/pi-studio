@@ -65,6 +65,11 @@ async fn bounce_start(app: AppHandle, engine: State<'_, Engine>, path: String, f
 }
 
 #[tauri::command]
+fn bounce_busy(engine: State<'_, Engine>) -> Option<String> {
+    engine.bounce_busy()
+}
+
+#[tauri::command]
 fn bounce_cancel(engine: State<'_, Engine>) -> Result<(), String> {
     engine.bounce_cancel()
 }
@@ -188,7 +193,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             engine_boot, engine_status, engine_send, engine_quit,
-            transport_play, transport_update, transport_stop, bounce_start, bounce_cancel, save_text_file,
+            transport_play, transport_update, transport_stop, bounce_start, bounce_busy, bounce_cancel, save_text_file,
             midi_devices, midi_select, midi_set_target, midi_play,
             read_text_file, save_binary_file, read_binary_file,
             autosave_write, autosave_read, autosave_clear, set_recent_menu, close_ack, app_exit

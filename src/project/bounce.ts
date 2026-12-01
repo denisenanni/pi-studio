@@ -20,8 +20,8 @@ const fileName = (path: string) => path.split("/").pop() ?? path;
 
 export type ExportAudioDeps = {
   project: Project;
-  /** A bounce is running (its overlay is up). */
-  isBouncing: () => boolean;
+  /** Why no bounce can start now (one running, or a cancelled one still closing), or null. */
+  busyReason: () => Promise<string | null>;
   /** Save dialog; null when cancelled. */
   pickPath: () => Promise<string | null>;
   /** Stop playback / recording before the bounce takes over the engine. */
@@ -37,9 +37,24 @@ export type ExportAudioDeps = {
  *  returns at once and reports everything (even a failed file open) as events, so the overlay must
  *  exist before them; only a rejected start call (nothing running) closes it here. */
 export async function exportAudio(d: ExportAudioDeps): Promise<void> {
+  // One export flow at a time, dialog included: a menu item and its shortcut firing together must
+  // not open two dialogs (the second start would then close the first bounce's overlay).
+  if (exporting) return;
+  exporting = true;
+  try {
+    await exportAudioOnce(d);
+  } finally {
+    exporting = false;
+  }
+}
+
+let exporting = false;
+
+async function exportAudioOnce(d: ExportAudioDeps): Promise<void> {
   // The menu stays usable under the overlay; a second start would replace and then close the
   // running bounce's overlay (its Cancel with it).
-  if (d.isBouncing()) { d.onMessage("A bounce is already running: wait for it to finish or cancel it first"); return; }
+  const busy = await d.busyReason();
+  if (busy) { d.onMessage(busy); return; }
   const range = bounceRange(d.project);
   if (!range) { d.onMessage("Nothing to bounce: the song has no regions"); return; }
   const target = await d.pickPath();

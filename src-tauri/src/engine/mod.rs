@@ -290,13 +290,21 @@ impl Engine {
                 return Err("engine not running".into());
             }
             let (out, rx) = self.with_link(|l| Ok((l.sender()?, l.subscribe())))?;
+            // Ids still waiting for scsynth's /b_free stay reserved; all 16 waiting = scsynth is stuck.
+            let ids = bounce::IDS.take().ok_or("scsynth isn't responding — restart the audio engine")?;
             let (app, done_app) = (app.clone(), app.clone());
-            bounce::spawn(out, rx, self.sequencer.clone(), self.late.clone(), path, from_bar, to_bar, snapshot, cancel,
+            bounce::spawn(out, rx, ids, self.sequencer.clone(), self.late.clone(), path, from_bar, to_bar, snapshot, cancel,
                 move |e| { let _ = app.emit(EVENT_BOUNCE, e); },
                 // Not on the final event: after a Cancel, scsynth may still be closing the file.
                 move || done_app.state::<Engine>().bounce.free(),
             )
+            .inspect_err(|_| ids.release()) // no thread, so nothing was sent for these ids
         })
+    }
+
+    /// Why a bounce can't start right now (running, or a cancelled one still closing), if so.
+    pub fn bounce_busy(&self) -> Option<String> {
+        self.bounce.busy()
     }
 
     /// Stop a running bounce; the partial file is deleted.

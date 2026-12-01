@@ -32,7 +32,7 @@ function deps(over: Partial<ExportAudioDeps> = {}) {
   const calls: string[] = [];
   const d: ExportAudioDeps = {
     project: song({ cycle: { on: true, startBar: 2, endBar: 4 } }),
-    isBouncing: vi.fn(() => false),
+    busyReason: vi.fn(async () => null),
     pickPath: vi.fn(async () => { calls.push("dialog"); return "/Users/me/Desktop/take"; }),
     beforeBounce: vi.fn(() => { calls.push("before"); }),
     start: vi.fn(async () => { calls.push("start"); }),
@@ -63,12 +63,37 @@ describe("exportAudio", () => {
     expect(d.start).not.toHaveBeenCalled();
   });
   it("leaves a running bounce alone: no dialog, its overlay stays (File ▸ Export isn't blocked by the overlay)", async () => {
-    const { d, calls } = deps({ isBouncing: vi.fn(() => true) });
+    const { d, calls } = deps({ busyReason: vi.fn(async () => "A bounce is already running: wait for it to finish or cancel it first") });
     await exportAudio(d);
     expect(calls).toEqual([]);
     expect(d.onStarted).not.toHaveBeenCalled();
     expect(d.onStartFailed).not.toHaveBeenCalled();
     expect(d.onMessage).toHaveBeenCalledWith("A bounce is already running: wait for it to finish or cancel it first");
+  });
+  it("says a cancelled bounce is still closing before opening the save dialog", async () => {
+    const { d, calls } = deps({ busyReason: vi.fn(async () => "The cancelled bounce is still closing its file — try again in a moment") });
+    await exportAudio(d);
+    expect(calls).toEqual([]);
+    expect(d.onMessage).toHaveBeenCalledWith("The cancelled bounce is still closing its file — try again in a moment");
+  });
+  it("two Export triggers at the same instant open one dialog and start one bounce", async () => {
+    let pick!: (p: string | null) => void;
+    const { d, calls } = deps({ pickPath: vi.fn(() => { calls.push("dialog"); return new Promise<string | null>((r) => { pick = r; }); }) });
+    const first = exportAudio(d);
+    const second = exportAudio(d); // menu + shortcut firing together
+    await second;
+    pick("/Users/me/Desktop/take");
+    await first;
+    expect(calls).toEqual(["dialog", "before", "started", "start"]);
+  });
+  it("a cancelled dialog or a failed start doesn't block the next export", async () => {
+    const cancelled = deps({ pickPath: vi.fn(async () => null) });
+    await exportAudio(cancelled.d);
+    const failing = deps({ start: vi.fn(async () => { throw new Error("engine not running"); }) });
+    await exportAudio(failing.d);
+    const { d, calls } = deps();
+    await exportAudio(d);
+    expect(calls).toEqual(["dialog", "before", "started", "start"]);
   });
   it("says so and opens no dialog when there is nothing to bounce", async () => {
     const { d } = deps({ project: project([synthTrack("t1")], []) });

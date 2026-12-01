@@ -141,6 +141,11 @@ export function bounceStart(path: string, fromBar: number, toBar: number, projec
   return invoke("bounce_start", { path, fromBar, toBar, snapshot: buildSnapshot(project, { metronome: false }) });
 }
 
+/** Why a bounce can't start right now (one running, or a cancelled one still closing its file), or null. */
+export function bounceBusy(): Promise<string | null> {
+  return invoke<string | null>("bounce_busy");
+}
+
 export function bounceCancel() {
   invoke("bounce_cancel").catch(report);
 }

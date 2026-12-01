@@ -269,15 +269,34 @@ sonic-browser is read-only — we copy from it, never modify it.
           - Live check verified 2026-12-01 (dev app): cancel while preparing / ringing out, cancel onto an existing file, normal bounce — user: "all works".
           - /code-review round 4 (2026-12-01): user said "review and commit" → committed with these as next tasks (reason: separate follow-up; none of them is the data loss fixed here):
     - Review round 4 follow-ups (2026-12-01):
-      - [ ] (R4.1) `wait_done` matches only the command name, not the buffer number → a late `/done /b_free 4000` of an abandoned bounce can confirm bounce B's close (buffer 4001) → B trimmed while still open — fix: match the buf id in `/done` / `/fail`; test first
-      - [ ] (R4.2) failed start after `start_recorder`: cleanup `/n_free` runs before the `/s_new` timed at t0 → recorder + monitor created afterwards on a freed buffer, never stopped — fix: timetag the cleanup at ≥ t0; test first
-      - [ ] (R4.3) Cancel within 150 ms of recording (before t0): same orphan synths (close bundle untimed, `/s_new` at t0) — fix: cancelled close timed at max(now, t0); test first
-      - [ ] (R4.4) close timeout: slot freed while the timed close may still be queued (skips `abandon`) — mostly defused by R4.1 + per-bounce ids; decide: bounded extra wait or keep the slot
-      - [ ] (R4.5) ids repeat after 8 bounces → after 8 stalled/timed-out bounces a stale close can hit a new one — fix: track ids not yet confirmed free, or a larger range
-      - [ ] (R4.6) cleanup after Cancel can hold the slot up to ~60 s on a stalled scsynth (with TODO (5): "still closing" only after the save dialog) — shorter cleanup timeout and/or slot state for the UI
-      - (R4.7) = TODO (6) above: `bouncingRef` is set only on render → set it synchronously in `onBounceStarted` / `onBounceStartFailed`
-        - [ ] (5) Export: tell the user "still closing" before the save dialog (expose slot state) — waits: UI polish, no data/audio risk
-        - [ ] (6) Guard Export synchronously against two triggers in the same instant — waits: UI polish, no data/audio risk
+      - [x] (R4.1) `wait_done` matches only the command name, not the buffer number → a late `/done /b_free 4000` of an abandoned bounce can confirm bounce B's close (buffer 4001) → B trimmed while still open — fix: match the buf id in `/done` / `/fail`; test first
+        - Verified 2026-12-01: `wait_done(…, buf, …)` — /done only with this buffer, /fail with this or no buffer; fakes now echo the bufnum like scsynth; `a_late_reply_for_another_buffer_does_not_confirm_this_close` failed (0.37 ms), passes; mutation (buffer ignored) fails it.
+      - [x] (R4.2) failed start after `start_recorder`: cleanup `/n_free` runs before the `/s_new` timed at t0 → recorder + monitor created afterwards on a freed buffer, never stopped — fix: timetag the cleanup at ≥ t0; test first
+        - Verified 2026-12-01 (with R4.3): `not_before_start(t0)` times the failed-start cleanup and a cancelled close at t0 + 5 ms while that is ahead; `a_failed_start_cleans_up_only_after_the_recorder_would_start` and `cancel_right_after_the_start_stops_the_recorder_after_it_starts` failed (untimed), pass; mutation (untimed) fails both. (First R4.2 test draft asserted only inside an `if let` — rewritten deterministic.)
+      - [x] (R4.3) Cancel within 150 ms of recording (before t0): same orphan synths (close bundle untimed, `/s_new` at t0) — fix: cancelled close timed at max(now, t0); test first
+        - Verified 2026-12-01: see R4.2.
+      - [x] (R4.4) close timeout: slot freed while the timed close may still be queued (skips `abandon`) — mostly defused by R4.1 + per-bounce ids; decide: bounded extra wait or keep the slot
+        - Settled 2026-12-01 by R4.1 + R4.5 (no code of its own): after a close timeout the slot is freed, but the stale timed close can only hit its own, still-reserved ids, and its late reply is ignored by others (buffer match).
+      - [x] (R4.5) ids repeat after 8 bounces → after 8 stalled/timed-out bounces a stale close can hit a new one — fix: track ids not yet confirmed free, or a larger range
+        - Verified 2026-12-01: `IdPool` (16 sets; app pool `IDS`, tests own pools); ids return only on a /b_free reply (done or fail), stay reserved on timeout; Engine refuses with "scsynth isn't responding — restart the audio engine" when all 16 wait; tests `ids_stay_reserved_until_scsynth_confirmed_the_buffer_is_free`, `a_confirmed_close_returns_the_ids_and_a_timeout_keeps_them`; mutations (take doesn't reserve, close doesn't release, release on timeout) all fail them.
+      - [x] (R4.6) cleanup after Cancel can hold the slot up to ~60 s on a stalled scsynth (with TODO (5): "still closing" only after the save dialog) — shorter cleanup timeout and/or slot state for the UI
+        - Verified 2026-12-01: cleanup waits capped at `CLEANUP_TIMEOUT` (5 s; 1 s under test); `cleanup_after_cancel_gives_up_on_a_dead_server_soon` failed (> 3 s), passes; mutation (reply timeout) fails it.
+      - (R4.7) = TODO (6) above (done, see there): `bouncingRef` is set only on render → set it synchronously in `onBounceStarted` / `onBounceStartFailed`
+      - Plan approved 2026-12-01 ("fix all"), order: R4.1 → R4.2/3 → R4.5(+4) → R4.6+(5) → (6); then live check, /code-review, commit.
+      - [x] Live check + /code-review + commit of the round-4 fixes — verify: user confirms; review handled; committed
+        - Verified 2026-12-01: dev app — Esc right at the start, Export right after a cancel, normal bounce — user: "all works". /code-review round 5 findings recorded below (user: "review and commit").
+    - Review round 5 follow-ups (2026-12-01) — several are side effects of round 4; they share one cause: replies that arrive after we stopped waiting are lost:
+      - [ ] (R5.1) the id pool never resets: "restart the audio engine" doesn't help, only quitting the app — fix: reset `IDS` when a new scsynth boots
+      - [ ] (R5.2) a cleanup/close that times out (5 s) leaks its id set although scsynth confirms later → 16 such cancels under load = no more bouncing — fix idea: one long-lived listener that releases ids on any matching `/done /b_free <buf>`
+      - [ ] (R5.3) cancel while preparing with scsynth > 5 s late: `/b_write` runs after the cleanup gave up → empty WAV left, or the user's old file truncated — fix idea: same listener deletes the file on a late `/done /b_write` of an abandoned bounce
+      - [ ] (R5.4) a `/fail` without a buffer number counts as ours → can release the wrong ids — fix: release ids only on replies naming the buffer
+      - [ ] (R5.5) `busyReason()` IPC failure makes Export silently do nothing — fix: try/catch → message; test first
+      - [ ] (R5.6) right after Done, Export briefly says "a bounce is already running" (slot freed when the thread ends) — fix: a "finishing" wording / state
+      - [ ] (R5.7) untested: synchronous `bouncingRef`, the pool-exhausted refusal and `inspect_err(release)` in `Engine::bounce_start` — add tests (needs a testable seam)
+        - [x] (5) Export: tell the user "still closing" before the save dialog (expose slot state) — waits: UI polish, no data/audio risk
+        - Verified 2026-12-01: `Slot::busy()` + Tauri `bounce_busy` + `bounceBusy()`; `exportAudio` asks `busyReason()` (overlay, then engine) before the dialog; tests `the_slot_says_why_a_new_bounce_must_wait` and the TS "still closing before opening the save dialog"; mutations (no "still closing"; check after the dialog) fail them.
+        - [x] (6) Guard Export synchronously against two triggers in the same instant — waits: UI polish, no data/audio risk
+        - Verified 2026-12-01: `exportAudio` in-flight flag over the whole flow + `bouncingRef` set in `onBounceStarted`/`onBounceStartFailed`; TS tests (two triggers → one dialog/one start; released after a cancelled dialog / failed start) — no flag → test fails, flag not released → 6 fail. `npm run test:all` exit 0 (99 TS, 62 Rust, clippy); `npm run test:bounce` 5/5.
       - [x] (2) File ▸ Export during a running bounce: `onStarted` replaces the overlay, the rejected start closes it → running bounce has no overlay/Cancel (new today: overlay before start) — fix: block export while bouncing (or restore the previous overlay); test first
         - Verified 2026-12-01: `exportAudio` checks `isBouncing()` first (wired from AppShell's `bouncingRef`): message, no dialog, overlay untouched; new test failed first, passes (21/21); `tsc` exit 0; mutation (check off) fails it.
       - [x] (4) `wav::info` accepts channels = 0 / bits < 8 / rate = 0 → `trim` wipes the audio — fix: reject; test first

@@ -133,8 +133,9 @@ export function AppShell() {
     recorderCancelRef.current();
     if (playback.isPlaying()) stop();
   }, [playback, stop]);
-  const onBounceStarted = useCallback((fileName: string) => setBounce({ name: fileName, seconds: 0, total: 0 }), []);
-  const onBounceStartFailed = useCallback(() => setBounce(null), []);
+  // bouncingRef is also set here, not only on render: an Export fired before the re-render must see it.
+  const onBounceStarted = useCallback((fileName: string) => { bouncingRef.current = true; setBounce({ name: fileName, seconds: 0, total: 0 }); }, []);
+  const onBounceStartFailed = useCallback(() => { bouncingRef.current = false; setBounce(null); }, []);
   const isBouncing = useCallback(() => bouncingRef.current, []);
   const doc = useDocument({ project, dispatch, onMessage: showToast, onEditCommand, onBeforeLoad, onBeforeBounce, onBounceStarted, onBounceStartFailed, isBouncing });
   const exportSong = doc.exportCode;

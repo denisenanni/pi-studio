@@ -53,4 +53,16 @@ describe("fixtures for the Rust sequencer tests", () => {
       samples: FAKE_SAMPLES.filter((s) => used.has(s.bufnum)).map((s) => ({ bufnum: s.bufnum, name: s.name })),
     });
   });
+  it("bounce reverb song: a lead through a big reverb that rings on after the last bar", async () => {
+    // 2 bars @120; the last note lasts to the very end, so the file must hold the reverb tail.
+    const song = project(
+      [synthTrack("lead", { synth: "saw", volumeDb: -6, params: { release: 0.3 },
+        fxChain: [{ id: "rev", fxKey: "reverb", params: { room: 0.9, mix: 0.6 } }] })],
+      [region("l", "lead", 0, 2, notePattern(2, [note(0, 60, 4), note(8, 64, 4), note(16, 67, 4), note(24, 72, 8)]))],
+      { cycle: { on: false, startBar: 0, endBar: 2 }, lengthBars: 2 },
+    );
+    const { transport } = await freshEngine();
+    const snapshot = transport.buildSnapshot(song); // sends the mixer + FX setup
+    checkFixture("bounce-reverb.song.json", { setup: sentMessages(), snapshot, samples: [] });
+  });
 });

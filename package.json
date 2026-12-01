@@ -12,6 +12,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:all": "npm test && cd src-tauri && cargo test && cargo clippy --all-targets -- -D warnings",
+    "test:bounce": "cd src-tauri && cargo test bounce_rt -- --ignored --test-threads=1 --nocapture",
     "test:audio:update": "cd src-tauri && SONICX_UPDATE_GOLDEN=1 cargo test golden_two_bars -- --nocapture"
   },
   "dependencies": {

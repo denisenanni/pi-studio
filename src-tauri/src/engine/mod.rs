@@ -2,7 +2,11 @@
 
 pub mod bounce;
 #[cfg(test)]
+mod bounce_rt;
+#[cfg(test)]
 mod golden;
+#[cfg(test)]
+mod testaudio;
 pub mod osc;
 pub mod midi;
 pub mod process;
@@ -98,7 +102,7 @@ impl Engine {
 
         let log = app.clone();
         let late = self.late.clone();
-        let child = process::spawn_scsynth(&paths, move |line| {
+        let child = process::spawn_scsynth(&paths, process::SCSYNTH_PORT, move |line| {
             if line.starts_with("late ") {
                 late.fetch_add(1, Ordering::SeqCst);
             }
@@ -283,26 +287,9 @@ impl Engine {
         if active.is_some() {
             return Err("a bounce is already running".into());
         }
-        let snapshot = bounce::bounce_snapshot(snapshot, to_bar);
-        let bar_ms = snapshot.beats_per_bar * 60_000.0 / snapshot.bpm.max(1.0);
-
         let (out, rx) = self.with_link(|l| Ok((l.sender()?, l.subscribe())))?;
-        self.with_sequencer(|s| s.stop())?;
-        bounce::open_file(&out, &rx, &path)?;
-        let late_before = self.late.load(Ordering::SeqCst);
-        let t0 = sequencer::now_ms() + bounce::LEAD_MS;
-        bounce::start_recorder(&out, t0)?;
-        self.with_sequencer(|s| s.play(from_bar, 0.0, snapshot, Some(t0)))?;
-
-        let cancel = Arc::new(AtomicBool::new(false));
-        *active = Some(cancel.clone());
-        let w = bounce::Watch {
-            out, rx, path, t0,
-            end_ms: t0 + (to_bar - from_bar).max(0.0) * bar_ms,
-            cancel,
-            late: self.late.clone(),
-            late_before,
-        };
+        let w = bounce::start(out, rx, &self.sequencer, self.late.clone(), path, from_bar, to_bar, snapshot)?;
+        *active = Some(w.cancel.clone());
         let app = app.clone();
         std::thread::Builder::new()
             .name("sonicx-bounce".into())

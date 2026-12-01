@@ -31,6 +31,11 @@ impl EnginePaths {
             Ok(dir) => PathBuf::from(dir),
             Err(_) => app.path().resource_dir().map_err(|e| format!("no resource dir: {e}"))?.join("engine"),
         };
+        Self::from_root(&root)
+    }
+
+    /// Paths inside an engine folder (`resources/engine` layout); errors if anything is missing.
+    pub fn from_root(root: &Path) -> Result<Self, String> {
         let sc = root.join("supercollider/Resources");
         let paths = Self {
             scsynth: sc.join("scsynth"),
@@ -55,12 +60,12 @@ impl EnginePaths {
 /// Spawn scsynth. Readiness is confirmed separately via OSC `/status`
 /// (stdout can be block-buffered when not attached to a terminal).
 /// Every stdout/stderr line is passed to `on_log`.
-pub fn spawn_scsynth<F>(paths: &EnginePaths, on_log: F) -> Result<Child, String>
+pub fn spawn_scsynth<F>(paths: &EnginePaths, port: u16, on_log: F) -> Result<Child, String>
 where
     F: Fn(String) + Send + Sync + Clone + 'static,
 {
     let mut child = Command::new(&paths.scsynth)
-        .args(scsynth_args(&paths.plugins))
+        .args(scsynth_args(&paths.plugins, port))
         .env("SC_PLUGIN_PATH", &paths.plugins)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
@@ -87,9 +92,9 @@ where
     Ok(child)
 }
 
-fn scsynth_args(plugins: &Path) -> Vec<String> {
+fn scsynth_args(plugins: &Path, port: u16) -> Vec<String> {
     vec![
-        "-u".into(), SCSYNTH_PORT.to_string(),
+        "-u".into(), port.to_string(),
         "-B".into(), "127.0.0.1".into(),
         "-a".into(), "1024".into(),   // audio bus channels
         "-b".into(), "4096".into(),   // buffers

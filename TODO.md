@@ -186,11 +186,16 @@ sonic-browser is read-only — we copy from it, never modify it.
   - [x] A failed OSC connect leaves no scsynth running — verify: test (real child process, failing connect) fails without the kill, passes now
     - Verified 2026-12-01: `harness_leaves_no_process_behind_when_the_connect_fails` (`sleep 30` child); without the kill: "process … still running after a failed connect"; restored, passes. `npm run test:all` exit 0 (91 TS, 25 Rust, clippy); `npm run test:bounce` 5/5.
   - Review of these tests (/code-review, 2026-12-01):
-  - [ ] (in progress) `send_once` for `/b_allocRead` also matches the bufnum (a duplicate `/done` for buffer 0 must not answer buffer 1) — verify: test fails before / passes after
-  - [ ] `/synced` wait has one overall deadline (steady incoming messages must not keep it waiting forever) — verify: test fails before / passes after
-  - [ ] Tests: server never answers → "no reply"; answers `/fail` → "failed" — verify: both pass; mutations (ignore /fail, no deadline) fail them
-  - [ ] Process test: check the child handle, not a raw PID (PID reuse); `#[cfg(unix)]`; module doc mentions the fast harness tests — verify: test fails without the kill, passes with it; `test:all` green
-  - [ ] CLAUDE.md: `/code-review` before every commit; slow/failing-condition test for changes touching threads, locks or OSC waits — verify: user reads the rule
+  - [x] `send_once` for `/b_allocRead` also matches the bufnum (a duplicate `/done` for buffer 0 must not answer buffer 1) — verify: test fails before / passes after
+    - Verified 2026-12-01: `harness_a_duplicate_done_for_another_buffer_is_not_the_reply` failed before ("took buffer 0's /done as buffer 1's after 407 µs"), passes after; mutation (bufnum not matched) fails it.
+  - [x] `/synced` wait has one overall deadline (steady incoming messages must not keep it waiting forever) — verify: test fails before / passes after
+    - Verified 2026-12-01: `harness_sync_wait_gives_up_although_other_messages_keep_coming` failed before ("waited 3.22 s"), passes after (0.31 s); the old code as mutation fails it again.
+  - [x] Tests: server never answers → "no reply"; answers `/fail` → "failed" — verify: both pass; mutations (ignore /fail, no deadline) fail them
+    - Verified 2026-12-01: both pass; /fail ignored → "unexpected panic: /notify: no reply" after 3 s; deadline ×10 → "gave up only after 3.0 s".
+  - [x] Process test: check the child handle, not a raw PID (PID reuse); `#[cfg(unix)]`; module doc mentions the fast harness tests — verify: test fails without the kill, passes with it; `test:all` green
+    - Verified 2026-12-01: `connect_or_kill(&mut Child, …)`, test checks `child.try_wait()`; without the kill: "child still running after a failed connect"; `npm run test:all` exit 0 (91 TS, 29 Rust, clippy).
+  - [ ] BLOCKED: `bounce_rt_cpu_load_produces_the_glitch_warning` is flaky — in 2 of 4 runs the load caused no dropout (late 0 **and** 0/200 windows off the offline render); when the file was damaged (70/200 off) late was 6. The warning matches the file every time; the load just doesn't always glitch. Needs a decision on the test design.
+  - [ ] (in progress) CLAUDE.md: `/code-review` before every commit; slow/failing-condition test for changes touching threads, locks or OSC waits — verify: user reads the rule
 - [ ] Instrument picker + full synth params in the Inspector; imported MIDI tracks can change instrument — verify: user switches a track's synth and hears it; params change the sound live
 - [ ] Instrument presets, multi-sampled instruments (piano, strings), drum kits (several samples on one track) — verify: user loads a preset/kit and plays it from the keyboard
 - [ ] Automation lanes per track (volume, pan, synth/FX params), drawn curves, record knob moves while playing — verify: drawn volume/cutoff curve is heard on playback; recorded moves play back

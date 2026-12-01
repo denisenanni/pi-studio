@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { applyBounceEvent, bounceRange, exportAudio, wavPath, type ExportAudioDeps } from "./bounce";
+import { applyBounceEvent, bounceRange, bounceStatusText, exportAudio, wavPath, type ExportAudioDeps } from "./bounce";
 import { notePattern, project, region, synthTrack } from "../test/builders";
 
 const song = (over = {}) =>
@@ -36,6 +36,7 @@ function deps(over: Partial<ExportAudioDeps> = {}) {
     beforeBounce: vi.fn(() => { calls.push("before"); }),
     start: vi.fn(async () => { calls.push("start"); }),
     onStarted: vi.fn(() => { calls.push("started"); }),
+    onStartFailed: vi.fn(() => { calls.push("failed"); }),
     onMessage: vi.fn(),
     ...over,
   };
@@ -43,10 +44,12 @@ function deps(over: Partial<ExportAudioDeps> = {}) {
 }
 
 describe("exportAudio", () => {
-  it("dialog → stop transport → start → overlay, with the range and a .wav path", async () => {
+  it("dialog → stop transport → overlay → start, with the range and a .wav path", async () => {
+    // The overlay opens first: the engine answers at once and reports everything (even a failed
+    // open) as events, which could otherwise arrive before the overlay exists.
     const { d, calls } = deps();
     await exportAudio(d);
-    expect(calls).toEqual(["dialog", "before", "start", "started"]);
+    expect(calls).toEqual(["dialog", "before", "started", "start"]);
     expect(d.start).toHaveBeenCalledWith("/Users/me/Desktop/take.wav", 2, 4, d.project);
     expect(d.onStarted).toHaveBeenCalledWith("take.wav");
     expect(d.onMessage).not.toHaveBeenCalled();
@@ -64,17 +67,27 @@ describe("exportAudio", () => {
     expect(d.pickPath).not.toHaveBeenCalled();
     expect(d.onMessage).toHaveBeenCalledWith("Nothing to bounce: the song has no regions");
   });
-  it("reports a failed start as an error and shows no overlay", async () => {
-    const { d } = deps({ start: vi.fn(async () => { throw new Error("engine not running"); }) });
+  it("a rejected start closes the overlay again and reports the error", async () => {
+    const { d, calls } = deps({ start: vi.fn(async () => { calls.push("start"); throw new Error("engine not running"); }) });
     await exportAudio(d);
-    expect(d.onStarted).not.toHaveBeenCalled();
+    expect(calls).toEqual(["dialog", "before", "started", "start", "failed"]);
     expect(d.onMessage).toHaveBeenCalledWith("Bounce failed: engine not running", true);
+  });
+});
+
+describe("bounceStatusText", () => {
+  it("says Preparing… until the engine reports the length (file opening, possibly slow)", () => {
+    expect(bounceStatusText(0, 0)).toBe("Preparing…");
+  });
+  it("shows the time while the song plays, then the ring-out", () => {
+    expect(bounceStatusText(65, 120)).toBe("1:05 / 2:00");
+    expect(bounceStatusText(120, 120)).toBe("Letting effects ring out…");
   });
 });
 
 describe("applyBounceEvent", () => {
   const open = { name: "take.wav", seconds: 0, total: 0 };
-  const done = { state: "done" as const, path: "/x/take.wav", seconds: 75.9, late: 0, peak: 0.5 };
+  const done = { state: "done" as const, path: "/x/take.wav", seconds: 75.9, late: 0, peak: 0.5, lostSeconds: 0 };
 
   it("progress updates the overlay", () => {
     expect(applyBounceEvent(open, { state: "progress", seconds: 3, totalSeconds: 16 })).toEqual({ overlay: { name: "take.wav", seconds: 3, total: 16 } });
@@ -95,6 +108,17 @@ describe("applyBounceEvent", () => {
     expect(one.ms).toBe(12000);
     expect(one.text).toContain("1 timing glitch during");
     expect(applyBounceEvent(open, { ...done, late: 3 }).toast!.text).toContain("3 timing glitches during");
+  });
+  it("warns when audio went missing (skipped audio callbacks)", () => {
+    const lost = applyBounceEvent(open, { ...done, lostSeconds: 0.24 }).toast!;
+    expect(lost.error).toBe(true);
+    expect(lost.ms).toBe(12000);
+    expect(lost.text).toBe("Bounced take.wav (1:15). Warning: 0.24 s of audio went missing (the computer was too busy): bounce again with fewer apps running.");
+  });
+  it("lists lost audio next to timing glitches", () => {
+    const both = applyBounceEvent(open, { ...done, late: 2, lostSeconds: 1.5 }).toast!.text;
+    expect(both).toContain("2 timing glitches during");
+    expect(both).toContain("1.50 s of audio went missing");
   });
   it("warns about clipping at peak ≥ 0 dBFS, not below", () => {
     const clip = applyBounceEvent(open, { ...done, peak: 1 }).toast!;

@@ -40,6 +40,8 @@ export function useDocument(opts: {
   /** Called right before a bounce starts (stop playback / recording); then once it's running. */
   onBeforeBounce?: () => void;
   onBounceStarted?: (fileName: string) => void;
+  /** The bounce could not be started after all: close the overlay again. */
+  onBounceStartFailed?: () => void;
 }) {
   const { project } = opts;
   const live = useRef(opts);
@@ -188,6 +190,7 @@ export function useDocument(opts: {
     beforeBounce: () => live.current.onBeforeBounce?.(),
     start: bounceStart,
     onStarted: (name) => live.current.onBounceStarted?.(name),
+    onStartFailed: () => live.current.onBounceStartFailed?.(),
     onMessage: (text, error) => live.current.onMessage(text, error),
   }), []);
 

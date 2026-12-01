@@ -132,7 +132,7 @@ export function onTransport(cb: (e: TransportEvent) => void): () => void {
 
 export type BounceEvent =
   | { state: "progress"; seconds: number; totalSeconds: number }
-  | { state: "done"; path: string; seconds: number; late: number; peak: number }
+  | { state: "done"; path: string; seconds: number; late: number; peak: number; lostSeconds: number }
   | { state: "cancelled" }
   | { state: "error"; message: string };
 

@@ -26,10 +26,14 @@ export type ExportAudioDeps = {
   beforeBounce: () => void;
   start: (path: string, fromBar: number, toBar: number, project: Project) => Promise<void>;
   onStarted: (fileName: string) => void;
+  /** The start call was rejected (nothing runs): close the overlay `onStarted` opened. */
+  onStartFailed: () => void;
   onMessage: (text: string, error?: boolean) => void;
 };
 
-/** Range check → save dialog → stop transport → start the bounce → show the overlay. */
+/** Range check → save dialog → stop transport → show the overlay → start the bounce. The engine
+ *  returns at once and reports everything (even a failed file open) as events, so the overlay must
+ *  exist before them; only a rejected start call (nothing running) closes it here. */
 export async function exportAudio(d: ExportAudioDeps): Promise<void> {
   const range = bounceRange(d.project);
   if (!range) { d.onMessage("Nothing to bounce: the song has no regions"); return; }
@@ -37,10 +41,11 @@ export async function exportAudio(d: ExportAudioDeps): Promise<void> {
   if (!target) return;
   const path = wavPath(target);
   d.beforeBounce();
+  d.onStarted(fileName(path));
   try {
     await d.start(path, range[0], range[1], d.project);
-    d.onStarted(fileName(path));
   } catch (err) {
+    d.onStartFailed();
     d.onMessage(`Bounce failed: ${String(err).replace(/^Error: /, "")}`, true);
   }
 }
@@ -56,8 +61,18 @@ export function applyBounceEvent(overlay: BounceOverlayState, e: BounceEvent): {
   const m = Math.floor(e.seconds / 60), s = String(Math.floor(e.seconds % 60)).padStart(2, "0");
   const warnings: string[] = [];
   if (e.late > 0) warnings.push(`${e.late} timing glitch${e.late === 1 ? "" : "es"} during the bounce: the file may contain clicks; try again with fewer apps running`);
+  if (e.lostSeconds > 0) warnings.push(`${e.lostSeconds.toFixed(2)} s of audio went missing (the computer was too busy): bounce again with fewer apps running`);
   if (e.peak >= 1) warnings.push(`the mix clipped (peak ${(20 * Math.log10(e.peak)).toFixed(1)} dB): lower the master fader and bounce again`);
   const done = `Bounced ${fileName(e.path)} (${m}:${s})`;
   if (warnings.length) return { overlay: null, toast: { text: `${done}. Warning: ${warnings.join(". ")}.`, error: true, ms: 12000 } };
   return { overlay: null, toast: { text: done, error: false } };
+}
+
+const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
+
+/** The overlay's status line. */
+export function bounceStatusText(seconds: number, total: number): string {
+  if (total <= 0) return "Preparing…";
+  if (seconds >= total) return "Letting effects ring out…";
+  return `${clock(seconds)} / ${clock(total)}`;
 }

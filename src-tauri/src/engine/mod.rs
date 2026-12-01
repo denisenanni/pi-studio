@@ -11,6 +11,7 @@ pub mod osc;
 pub mod midi;
 pub mod process;
 pub mod sequencer;
+pub mod wav;
 
 use std::process::Child;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
@@ -68,7 +69,7 @@ pub struct Engine {
     child: Mutex<Option<Child>>,
     link: Mutex<Option<OscLink>>,
     samples: Mutex<Vec<SampleInfo>>,
-    sequencer: Mutex<Option<Sequencer>>,
+    sequencer: Arc<Mutex<Option<Sequencer>>>,
     midi: Mutex<Option<MidiHub>>,
     boot_lock: Mutex<()>,
     /// scsynth `late` warnings seen so far (audio scheduled too late → possible glitch).
@@ -281,28 +282,34 @@ impl Engine {
     }
 
     /// Realtime bounce of bars `from_bar..to_bar` to a WAV at `path` (see `bounce.rs`).
-    /// Returns once recording has started; progress/result arrive as `engine://bounce` events.
+    /// Returns at once (scsynth may take seconds to open the file); everything after — progress,
+    /// result, a failed start — arrives as `engine://bounce` events.
     pub fn bounce_start(&self, app: &AppHandle, path: String, from_bar: f64, to_bar: f64, snapshot: Snapshot) -> Result<(), String> {
-        let mut active = self.bounce.lock().unwrap();
-        if active.is_some() {
-            return Err("a bounce is already running".into());
-        }
-        let (out, rx) = self.with_link(|l| Ok((l.sender()?, l.subscribe())))?;
-        let w = bounce::start(out, rx, &self.sequencer, self.late.clone(), path, from_bar, to_bar, snapshot)?;
-        *active = Some(w.cancel.clone());
-        let app = app.clone();
-        std::thread::Builder::new()
-            .name("sonicx-bounce".into())
-            .spawn(move || {
-                bounce::watch(w, |e| {
-                    if !matches!(e, bounce::BounceEvent::Progress { .. }) {
-                        app.state::<Engine>().bounce.lock().unwrap().take(); // free for the next bounce
-                    }
-                    let _ = app.emit(EVENT_BOUNCE, e);
-                });
+        let cancel = {
+            let mut active = self.bounce.lock().unwrap();
+            if active.is_some() {
+                return Err("a bounce is already running".into());
+            }
+            if self.sequencer.lock().unwrap().is_none() {
+                return Err("engine not running".into());
+            }
+            let cancel = Arc::new(AtomicBool::new(false));
+            *active = Some(cancel.clone()); // slot reserved; the lock is released before any waiting
+            cancel
+        };
+        let started = self.with_link(|l| Ok((l.sender()?, l.subscribe()))).and_then(|(out, rx)| {
+            let app = app.clone();
+            bounce::spawn(out, rx, self.sequencer.clone(), self.late.clone(), path, from_bar, to_bar, snapshot, cancel, move |e| {
+                if !matches!(e, bounce::BounceEvent::Progress { .. }) {
+                    app.state::<Engine>().bounce.lock().unwrap().take(); // free for the next bounce
+                }
+                let _ = app.emit(EVENT_BOUNCE, e);
             })
-            .map_err(|e| e.to_string())?;
-        Ok(())
+        });
+        if started.is_err() {
+            self.bounce.lock().unwrap().take();
+        }
+        started
     }
 
     /// Stop a running bounce; the partial file is deleted.

@@ -39,13 +39,22 @@ pub fn info(path: &Path) -> Result<WavInfo, String> {
             if len < 16 {
                 return Err(format!("{}: fmt chunk too short ({len} bytes)", path.display()));
             }
+            if len > 64 {
+                // PCM's is 16 bytes, WAVE_FORMAT_EXTENSIBLE's 40: more is a corrupt length.
+                return Err(format!("{}: fmt chunk too long ({len} bytes)", path.display()));
+            }
             let mut b = vec![0u8; len as usize];
             f.read_exact(&mut b).map_err(|e| e.to_string())?;
             let format = u16::from_le_bytes([b[0], b[1]]);
             if format != 1 && format != 0xFFFE {
                 return Err(format!("{}: not PCM (format {format})", path.display()));
             }
-            fmt = Some((u32::from_le_bytes(b[4..8].try_into().unwrap()), u16::from_le_bytes([b[2], b[3]]), u16::from_le_bytes([b[14], b[15]])));
+            let (rate, channels, bits) = (u32::from_le_bytes(b[4..8].try_into().unwrap()), u16::from_le_bytes([b[2], b[3]]), u16::from_le_bytes([b[14], b[15]]));
+            // A zero frame size would make `trim` cut all audio; such a file is not one we wrote.
+            if rate == 0 || channels == 0 || bits < 8 {
+                return Err(format!("{}: unusable format ({channels} ch, {bits} bit, {rate} Hz)", path.display()));
+            }
+            fmt = Some((rate, channels, bits));
             f.seek(SeekFrom::Current((len & 1) as i64)).map_err(|e| e.to_string())?;
         } else if &ch[0..4] == b"data" {
             let (sample_rate, channels, bits) = fmt.ok_or_else(|| format!("{}: data before fmt", path.display()))?;
@@ -178,5 +187,30 @@ pub mod tests {
         let p = unique_dir().join("shortfmt.wav");
         std::fs::write(&p, b).unwrap();
         assert!(info(&p).is_err());
+    }
+
+    #[test]
+    fn refuses_a_format_without_channels_bits_or_rate() {
+        // fmt fields of write_wav's file: channels at byte 22, sample rate at 24, bits at 34.
+        for (at, bytes, what) in [(22, vec![0u8, 0], "channels 0"), (34, vec![0, 0], "bits 0"), (24, vec![0, 0, 0, 0], "rate 0")] {
+            let p = write_wav("zero.wav", 1_000, false);
+            let mut b = std::fs::read(&p).unwrap();
+            b[at..at + bytes.len()].copy_from_slice(&bytes);
+            std::fs::write(&p, &b).unwrap();
+            assert!(info(&p).is_err(), "{what} accepted");
+            let _ = trim(&p, 10);
+            assert_eq!(std::fs::read(&p).unwrap(), b, "{what}: trim changed the file");
+        }
+    }
+
+    #[test]
+    fn a_corrupt_fmt_length_is_an_error_not_a_huge_allocation() {
+        // fmt claims ~4 GB: refuse from the length alone, before reading or allocating anything.
+        let p = write_wav("hugefmt.wav", 100, false);
+        let mut b = std::fs::read(&p).unwrap();
+        b[16..20].copy_from_slice(&0xFFFF_FFF0u32.to_le_bytes());
+        std::fs::write(&p, &b).unwrap();
+        let e = info(&p).unwrap_err();
+        assert!(e.contains("fmt chunk"), "unexpected error: {e}");
     }
 }

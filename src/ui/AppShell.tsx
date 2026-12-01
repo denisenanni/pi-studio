@@ -135,7 +135,8 @@ export function AppShell() {
   }, [playback, stop]);
   const onBounceStarted = useCallback((fileName: string) => setBounce({ name: fileName, seconds: 0, total: 0 }), []);
   const onBounceStartFailed = useCallback(() => setBounce(null), []);
-  const doc = useDocument({ project, dispatch, onMessage: showToast, onEditCommand, onBeforeLoad, onBeforeBounce, onBounceStarted, onBounceStartFailed });
+  const isBouncing = useCallback(() => bouncingRef.current, []);
+  const doc = useDocument({ project, dispatch, onMessage: showToast, onEditCommand, onBeforeLoad, onBeforeBounce, onBounceStarted, onBounceStartFailed, isBouncing });
   const exportSong = doc.exportCode;
 
   // After picking a value in any dropdown, give focus back so key commands (C, K, Space…) work again.

@@ -20,6 +20,8 @@ const fileName = (path: string) => path.split("/").pop() ?? path;
 
 export type ExportAudioDeps = {
   project: Project;
+  /** A bounce is running (its overlay is up). */
+  isBouncing: () => boolean;
   /** Save dialog; null when cancelled. */
   pickPath: () => Promise<string | null>;
   /** Stop playback / recording before the bounce takes over the engine. */
@@ -35,6 +37,9 @@ export type ExportAudioDeps = {
  *  returns at once and reports everything (even a failed file open) as events, so the overlay must
  *  exist before them; only a rejected start call (nothing running) closes it here. */
 export async function exportAudio(d: ExportAudioDeps): Promise<void> {
+  // The menu stays usable under the overlay; a second start would replace and then close the
+  // running bounce's overlay (its Cancel with it).
+  if (d.isBouncing()) { d.onMessage("A bounce is already running: wait for it to finish or cancel it first"); return; }
   const range = bounceRange(d.project);
   if (!range) { d.onMessage("Nothing to bounce: the song has no regions"); return; }
   const target = await d.pickPath();

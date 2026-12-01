@@ -209,7 +209,7 @@ fn bounce_once(name: &str, tag: &str, load: bool) -> Bounced {
     let load = Load::new(if load { std::thread::available_parallelism().map_or(4, |n| n.get()) } else { 0 });
     let w = bounce::start(
         server.link.sender().unwrap(), server.link.subscribe(), &server.seq, server.late.clone(),
-        wav.display().to_string(), 0.0, bars, snapshot, Arc::default(),
+        wav.display().to_string(), 0.0, bars, snapshot, Arc::default(), std::time::Duration::from_secs(30), &|_| {},
     )
     .expect("bounce start");
     // Load only while the song plays: a glitch there must be flagged. Kept on while the file is

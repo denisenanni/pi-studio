@@ -14,7 +14,7 @@ pub mod sequencer;
 pub mod wav;
 
 use std::process::Child;
-use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -75,7 +75,7 @@ pub struct Engine {
     /// scsynth `late` warnings seen so far (audio scheduled too late → possible glitch).
     late: Arc<AtomicU32>,
     /// Cancel flag of the bounce in progress, if any.
-    bounce: Mutex<Option<Arc<AtomicBool>>>,
+    bounce: bounce::Slot,
 }
 
 impl Engine {
@@ -285,38 +285,23 @@ impl Engine {
     /// Returns at once (scsynth may take seconds to open the file); everything after — progress,
     /// result, a failed start — arrives as `engine://bounce` events.
     pub fn bounce_start(&self, app: &AppHandle, path: String, from_bar: f64, to_bar: f64, snapshot: Snapshot) -> Result<(), String> {
-        let cancel = {
-            let mut active = self.bounce.lock().unwrap();
-            if active.is_some() {
-                return Err("a bounce is already running".into());
-            }
+        self.bounce.launch(|cancel| {
             if self.sequencer.lock().unwrap().is_none() {
                 return Err("engine not running".into());
             }
-            let cancel = Arc::new(AtomicBool::new(false));
-            *active = Some(cancel.clone()); // slot reserved; the lock is released before any waiting
-            cancel
-        };
-        let started = self.with_link(|l| Ok((l.sender()?, l.subscribe()))).and_then(|(out, rx)| {
-            let app = app.clone();
-            bounce::spawn(out, rx, self.sequencer.clone(), self.late.clone(), path, from_bar, to_bar, snapshot, cancel, move |e| {
-                if !matches!(e, bounce::BounceEvent::Progress { .. }) {
-                    app.state::<Engine>().bounce.lock().unwrap().take(); // free for the next bounce
-                }
-                let _ = app.emit(EVENT_BOUNCE, e);
-            })
-        });
-        if started.is_err() {
-            self.bounce.lock().unwrap().take();
-        }
-        started
+            let (out, rx) = self.with_link(|l| Ok((l.sender()?, l.subscribe())))?;
+            let (app, done_app) = (app.clone(), app.clone());
+            bounce::spawn(out, rx, self.sequencer.clone(), self.late.clone(), path, from_bar, to_bar, snapshot, cancel,
+                move |e| { let _ = app.emit(EVENT_BOUNCE, e); },
+                // Not on the final event: after a Cancel, scsynth may still be closing the file.
+                move || done_app.state::<Engine>().bounce.free(),
+            )
+        })
     }
 
     /// Stop a running bounce; the partial file is deleted.
     pub fn bounce_cancel(&self) -> Result<(), String> {
-        if let Some(flag) = self.bounce.lock().unwrap().as_ref() {
-            flag.store(true, Ordering::SeqCst);
-        }
+        self.bounce.cancel();
         self.with_sequencer(|s| s.stop())
     }
 

@@ -249,10 +249,43 @@ sonic-browser is read-only — we copy from it, never modify it.
     - Re-review findings, to fix next (2026-12-01):
       - [ ] (1) Cancel during the close wait sends `/b_free` at once while the timetagged close (≤ 100 ms ahead) hasn't run → buffer freed under the running recorder; a quick new bounce could get its file closed by the stale close — plan with (3)
       - [ ] (3) Cancel while "Preparing…" with a slow scsynth: the file is deleted before the queued `/b_write` creates it → empty WAV left — plan with (1): show Cancelled at once, keep the slot reserved until scsynth confirms the close, then free + delete
-      - [ ] (2) File ▸ Export during a running bounce: `onStarted` replaces the overlay, the rejected start closes it → running bounce has no overlay/Cancel (new today: overlay before start) — fix: block export while bouncing (or restore the previous overlay); test first
-      - [ ] (4) `wav::info` accepts channels = 0 / bits < 8 / rate = 0 → `trim` wipes the audio — fix: reject; test first
-      - [ ] (5) `wav::info` allocates the `fmt` length unchecked (up to 4 GB) — fix: cap / check against file size; test first
-      - [ ] (6) `Engine::bounce_start`'s slot release on a failed start has no test — fix: testable helper + test + mutation
+        - Plan approved 2026-12-01: Cancelled emitted at once; the bounce thread then waits (bounded) for scsynth's pending /done, frees the buffer, deletes the file; the slot is freed only when the thread ends (`finished`); a launch meanwhile says "still closing".
+        - [x] `Stop`/`Pending` + `cleanup` — verify: tests for (1) and (3) fail before / pass; mutations fail them
+          - Verified 2026-12-01: `cancel_while_ringing_out_frees_the_buffer_only_after_the_close` (since renamed `cancel_while_ringing_out_waits_for_the_timed_close_before_deleting` when /b_free moved into the timed close bundle; failed: buffer never freed with the stub) and `cancel_while_preparing_leaves_no_file_behind` (failed: no /b_free; file check made robust by waiting past the fake /b_write) pass; mutations: free right away → "/b_free at 55 ms, but the close was confirmed only at ~355 ms"; delete before waiting → "an empty WAV was left behind".
+        - [x] `spawn(…, finished)` frees the slot; `Slot` says "still closing" — verify: slot test fails before / passes; mutation fails it
+          - Verified 2026-12-01: `the_slot_stays_taken_until_the_cancelled_bounce_has_cleaned_up` failed with `finished` first, passes; mutation (finished before cleanup) → "new bounce during the cleanup: Ok(())" (test reworked so it fails for that reason). Note: my test rewrite had dropped 4 other tests (spawn-returns-at-once, 3 Slot tests) — restored, mutations re-run (still caught). `npm run test:all` exit 0 (96 TS, 51 Rust, clippy); `npm run test:bounce` 5/5.
+        - [ ] Gates + live check + /code-review + commit
+          - /code-review round 3 (2026-12-01) found: (1, 7) DATA LOSS from today — cleanup deletes the target even when scsynth never opened it (cancel while /b_alloc pending, or /b_write /fail) → a file the user chose to overwrite is lost; (2, 3) timeouts free the buffer at once / release the slot while (timetagged) commands are still queued → can hit the next bounce (same ids); (4, pre-existing) a failed start after the file opened never closes/frees it; (5) after a slow cancel, Export says "still closing" only after the save dialog; (6) two Export triggers in the same instant can still collide. User chose: one central rule, then commit.
+        - Central rule (plan approved 2026-12-01):
+        - [x] Tests first for 1, 2, 3, 4, 7 + ids + close bundle — verify: each fails on the current code (shown)
+          - Verified 2026-12-01: 4 tests written against the old code failed (existing file deleted ×2 = the data loss; failed start left file open / buffer not freed; close bundle without /b_free); timeout + ids tests added with the new interface and proven by mutation.
+        - [x] A: per-bounce ids (rotating buf/rec/mon) — verify: ids test passes; mutation (fixed ids) fails
+          - Verified 2026-12-01: `Ids::next()` (buf 4000–4007, nodes 199 970–199 985); `each_bounce_uses_its_own_buffer_and_nodes`; mutation (fixed ids) fails it.
+        - [x] B: `/b_free` in the timetagged close bundle — verify: close-bundle test passes; mutation fails
+          - Verified 2026-12-01: close bundle = /n_free rec, /n_free mon, /b_close, /b_free at stop_at; waits for /done /b_free; close-bundle test fails with an untimed /b_free.
+        - [x] C: `abandon` for every early exit; delete only a file scsynth confirmed opening, only when nothing usable came out — verify: tests 1–4 pass; mutations fail; `test:all` + `test:bounce` green
+          - Verified 2026-12-01: one `abandon` (open failure/timeout/cancel, failed start after open, cancelled close); file deleted only if scsynth confirmed /b_write (or we recorded) and nothing usable came out; close timeout keeps the file. Mutations: delete regardless → 3 tests fail; no cleanup after failed start → fails; no wait for the pending command → 2 tests fail. `npm run test:all` exit 0 (96 TS, 56 Rust, clippy); `npm run test:bounce` 5/5.
+        - [x] Live check (cancel while preparing/ringing out; cancel onto an existing file keeps it) + /code-review + commit — verify: user confirms; review handled; committed
+          - Live check verified 2026-12-01 (dev app): cancel while preparing / ringing out, cancel onto an existing file, normal bounce — user: "all works".
+          - /code-review round 4 (2026-12-01): user said "review and commit" → committed with these as next tasks (reason: separate follow-up; none of them is the data loss fixed here):
+    - Review round 4 follow-ups (2026-12-01):
+      - [ ] (R4.1) `wait_done` matches only the command name, not the buffer number → a late `/done /b_free 4000` of an abandoned bounce can confirm bounce B's close (buffer 4001) → B trimmed while still open — fix: match the buf id in `/done` / `/fail`; test first
+      - [ ] (R4.2) failed start after `start_recorder`: cleanup `/n_free` runs before the `/s_new` timed at t0 → recorder + monitor created afterwards on a freed buffer, never stopped — fix: timetag the cleanup at ≥ t0; test first
+      - [ ] (R4.3) Cancel within 150 ms of recording (before t0): same orphan synths (close bundle untimed, `/s_new` at t0) — fix: cancelled close timed at max(now, t0); test first
+      - [ ] (R4.4) close timeout: slot freed while the timed close may still be queued (skips `abandon`) — mostly defused by R4.1 + per-bounce ids; decide: bounded extra wait or keep the slot
+      - [ ] (R4.5) ids repeat after 8 bounces → after 8 stalled/timed-out bounces a stale close can hit a new one — fix: track ids not yet confirmed free, or a larger range
+      - [ ] (R4.6) cleanup after Cancel can hold the slot up to ~60 s on a stalled scsynth (with TODO (5): "still closing" only after the save dialog) — shorter cleanup timeout and/or slot state for the UI
+      - (R4.7) = TODO (6) above: `bouncingRef` is set only on render → set it synchronously in `onBounceStarted` / `onBounceStartFailed`
+        - [ ] (5) Export: tell the user "still closing" before the save dialog (expose slot state) — waits: UI polish, no data/audio risk
+        - [ ] (6) Guard Export synchronously against two triggers in the same instant — waits: UI polish, no data/audio risk
+      - [x] (2) File ▸ Export during a running bounce: `onStarted` replaces the overlay, the rejected start closes it → running bounce has no overlay/Cancel (new today: overlay before start) — fix: block export while bouncing (or restore the previous overlay); test first
+        - Verified 2026-12-01: `exportAudio` checks `isBouncing()` first (wired from AppShell's `bouncingRef`): message, no dialog, overlay untouched; new test failed first, passes (21/21); `tsc` exit 0; mutation (check off) fails it.
+      - [x] (4) `wav::info` accepts channels = 0 / bits < 8 / rate = 0 → `trim` wipes the audio — fix: reject; test first
+        - Verified 2026-12-01: `refuses_a_format_without_channels_bits_or_rate` failed ("channels 0 accepted"), passes; trim leaves such a file untouched; mutation (check off) fails it.
+      - [x] (5) `wav::info` allocates the `fmt` length unchecked (up to 4 GB) — fix: cap / check against file size; test first
+        - Verified 2026-12-01: `a_corrupt_fmt_length_is_an_error_not_a_huge_allocation` failed (allocated, then "failed to fill whole buffer"), passes ("fmt chunk too long", cap 64 bytes); mutation (cap off) fails it.
+      - [x] (6) `Engine::bounce_start`'s slot release on a failed start has no test — fix: testable helper + test + mutation
+        - Verified 2026-12-01: reserve/release moved into `bounce::Slot` (`launch`, `free`, `cancel`), Engine uses it; 3 tests (failed start frees, one at a time, cancel never waits); mutations: no release → "slot still taken after a failed start"; lock held during launch → caught (simulated via try_lock — a real one would deadlock/hang the test). `npm run test:all` exit 0 (96 TS, 50 Rust, clippy); `npm run test:bounce` 5/5.
     - [x] CPU-load retry test green — verify: `npm run test:bounce` green 3× in a row
       - Verified 2026-12-01: same runs as above — `npm run test:bounce` 5/5 three times in a row.
   - [ ] CLAUDE.md: `/code-review` before every commit; slow/failing-condition test for changes touching threads, locks or OSC waits — verify: user reads the rule

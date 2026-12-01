@@ -42,6 +42,8 @@ export function useDocument(opts: {
   onBounceStarted?: (fileName: string) => void;
   /** The bounce could not be started after all: close the overlay again. */
   onBounceStartFailed?: () => void;
+  /** A bounce is running (overlay up). */
+  isBouncing?: () => boolean;
 }) {
   const { project } = opts;
   const live = useRef(opts);
@@ -186,6 +188,7 @@ export function useDocument(opts: {
   /** File ▸ Export ▸ Song as Audio File: realtime bounce of the cycle range, else bar 1 → last region. */
   const exportAudio = useCallback(() => runExportAudio({
     project: live.current.project,
+    isBouncing: () => live.current.isBouncing?.() ?? false,
     pickPath: () => save({ title: "Bounce Song", defaultPath: `${baseName()}.wav`, filters: [{ name: "WAV audio", extensions: ["wav"] }] }),
     beforeBounce: () => live.current.onBeforeBounce?.(),
     start: bounceStart,

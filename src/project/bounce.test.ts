@@ -32,6 +32,7 @@ function deps(over: Partial<ExportAudioDeps> = {}) {
   const calls: string[] = [];
   const d: ExportAudioDeps = {
     project: song({ cycle: { on: true, startBar: 2, endBar: 4 } }),
+    isBouncing: vi.fn(() => false),
     pickPath: vi.fn(async () => { calls.push("dialog"); return "/Users/me/Desktop/take"; }),
     beforeBounce: vi.fn(() => { calls.push("before"); }),
     start: vi.fn(async () => { calls.push("start"); }),
@@ -60,6 +61,14 @@ describe("exportAudio", () => {
     expect(calls).toEqual([]);
     expect(d.beforeBounce).not.toHaveBeenCalled();
     expect(d.start).not.toHaveBeenCalled();
+  });
+  it("leaves a running bounce alone: no dialog, its overlay stays (File ▸ Export isn't blocked by the overlay)", async () => {
+    const { d, calls } = deps({ isBouncing: vi.fn(() => true) });
+    await exportAudio(d);
+    expect(calls).toEqual([]);
+    expect(d.onStarted).not.toHaveBeenCalled();
+    expect(d.onStartFailed).not.toHaveBeenCalled();
+    expect(d.onMessage).toHaveBeenCalledWith("A bounce is already running: wait for it to finish or cancel it first");
   });
   it("says so and opens no dialog when there is nothing to bounce", async () => {
     const { d } = deps({ project: project([synthTrack("t1")], []) });

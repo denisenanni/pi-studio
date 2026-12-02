@@ -320,6 +320,7 @@ sonic-browser is read-only — we copy from it, never modify it.
       - [ ] Stalled scsynth confirming the close after the reply timeout: the complete recording in the temp file is deleted (keep it / finish the rename on the late confirmation) — stalled-scsynth case, TODO only
       - [ ] A local OSC send error during open/cleanup leaves the buffer slot reserved until the next boot (send result ignored) — rare; needs fault injection to test
       - [ ] Relative target paths: scsynth resolves the temp path against its own working directory (the save dialog always gives absolute paths today)
+        - Checked 2026-12-02: not reachable in normal use — `bounce_start` is only called via `bounceStart()` ← `exportAudio` ← the native save dialog (`@tauri-apps/plugin-dialog` `save()`, absolute path); `wavPath` only appends `.wav`. Revisit if a CLI / file-association / scripted bounce path is added.
       - [ ] Leftover `.name.sonicx-bounce-*.wav` temp files after a crash mid-bounce — clean up at the next start (not this round)
         - [x] (5) Export: tell the user "still closing" before the save dialog (expose slot state) — waits: UI polish, no data/audio risk
         - Verified 2026-12-01: `Slot::busy()` + Tauri `bounce_busy` + `bounceBusy()`; `exportAudio` asks `busyReason()` (overlay, then engine) before the dialog; tests `the_slot_says_why_a_new_bounce_must_wait` and the TS "still closing before opening the save dialog"; mutations (no "still closing"; check after the dialog) fail them.

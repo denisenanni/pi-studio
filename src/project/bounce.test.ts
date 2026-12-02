@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { applyBounceEvent, bounceRange, bounceStatusText, exportAudio, wavPath, type ExportAudioDeps } from "./bounce";
+import { applyBounceEvent, bounceRange, bounceStatusText, exportAudio, overlayGuard, wavPath, type ExportAudioDeps } from "./bounce";
 import { notePattern, project, region, synthTrack } from "../test/builders";
 
 const song = (over = {}) =>
@@ -95,6 +95,12 @@ describe("exportAudio", () => {
     await exportAudio(d);
     expect(calls).toEqual(["dialog", "before", "started", "start"]);
   });
+  it("reports a failed busy check instead of silently doing nothing", async () => {
+    const { d, calls } = deps({ busyReason: vi.fn(async () => { throw new Error("command bounce_busy not found"); }) });
+    await exportAudio(d);
+    expect(calls).toEqual([]);
+    expect(d.onMessage).toHaveBeenCalledWith("Bounce failed: command bounce_busy not found", true);
+  });
   it("says so and opens no dialog when there is nothing to bounce", async () => {
     const { d } = deps({ project: project([synthTrack("t1")], []) });
     await exportAudio(d);
@@ -159,5 +165,25 @@ describe("applyBounceEvent", () => {
     expect(clip.error).toBe(true);
     expect(clip.text).toContain("the mix clipped (peak 0.0 dB)");
     expect(applyBounceEvent(open, { ...done, peak: 0.999 }).toast!.error).toBe(false);
+  });
+});
+
+describe("overlayGuard", () => {
+  it("is active from the moment the overlay opens, before React re-renders", () => {
+    const g = overlayGuard();
+    expect(g.active()).toBe(false);
+    g.started();
+    expect(g.active()).toBe(true); // an Export fired now must see the running bounce
+    g.sync(true);
+    expect(g.active()).toBe(true);
+  });
+  it("is free again after a failed start or when the overlay closes", () => {
+    const g = overlayGuard();
+    g.started();
+    g.failed();
+    expect(g.active()).toBe(false);
+    g.started();
+    g.sync(false); // the bounce ended (overlay closed by its final event)
+    expect(g.active()).toBe(false);
   });
 });

@@ -4,69 +4,27 @@
 //! After the last bar, recording continues until the output has been silent for a moment, so
 //! reverb and echo tails ring out. scsynth `late` warnings during the run are counted, because in
 //! realtime a dropout ends up in the file.
+//!
+//! scsynth is the only source of truth for the buffer (see `buffers.rs`): a bounce reserves ids,
+//! sends commands and waits for the registry; it never frees ids or deletes files on a guess. It
+//! records into a temp file next to the target and renames it over the target only when the
+//! bounce finished — the user's file is never touched otherwise.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::mpsc::Receiver;
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use rosc::{OscMessage, OscType};
 use serde::Serialize;
 
+use super::buffers::{BufState, Ids, Registry, Wait, DEAD_MESSAGE};
 use super::osc::{msg, OscSender};
 use super::sequencer::{now_ms, Sequencer, Snapshot};
 
 const DISK_FRAMES: i32 = 65_536;
 
-/// Buffer and node ids of one bounce, from an `IdPool`. A set goes back to the pool only when
-/// scsynth confirmed `/b_free` for its buffer: until then commands still queued for it (a stalled
-/// scsynth may run them much later) can't touch another bounce.
-#[derive(Debug, Clone, Copy)]
-pub struct Ids { pub buf: i32, pub rec: i32, pub mon: i32, slot: usize, pool: Option<&'static IdPool> }
-
-const POOL_SIZE: usize = 16;
-
-/// 16 id sets, outside every range the app otherwise uses (UI nodes ≤ 30 000, mixer 31 000+,
-/// sequencer 200 000+; sample buffers from 0): buffers 4000–4015, nodes 199 950–199 981.
-#[derive(Debug)]
-pub struct IdPool { taken: Mutex<[bool; POOL_SIZE]> }
-
-/// The app's pool.
-pub static IDS: IdPool = IdPool::new();
-
-impl IdPool {
-    pub const fn new() -> Self {
-        Self { taken: Mutex::new([false; POOL_SIZE]) }
-    }
-    /// A set no unfinished bounce holds, or `None` when all of them still wait for scsynth.
-    pub fn take(&'static self) -> Option<Ids> {
-        let mut taken = self.taken.lock().unwrap();
-        let slot = taken.iter().position(|t| !t)?;
-        taken[slot] = true;
-        Some(Ids::of(slot, Some(self)))
-    }
-}
-
-impl Ids {
-    fn of(slot: usize, pool: Option<&'static IdPool>) -> Self {
-        let n = slot as i32;
-        Ids { buf: 4000 + n, rec: 199_950 + 2 * n, mon: 199_951 + 2 * n, slot, pool }
-    }
-    /// scsynth answered `/b_free` for this buffer (done or fail): everything queued for these ids
-    /// has run (scsynth handles buffer commands in order), so another bounce may use them.
-    pub fn release(self) {
-        if let Some(pool) = self.pool {
-            pool.taken.lock().unwrap()[self.slot] = false;
-        }
-    }
-    /// Test ids outside any pool.
-    #[cfg(test)]
-    pub fn next() -> Self {
-        static NEXT: AtomicU32 = AtomicU32::new(0);
-        Ids::of(NEXT.fetch_add(1, Ordering::SeqCst) as usize % POOL_SIZE, None)
-    }
-}
 /// Time to prepare before the first bar sounds.
 pub const LEAD_MS: f64 = 150.0;
 /// Tail: stop once the monitored level stays below −72 dB this long (min/max tail length).
@@ -91,11 +49,10 @@ fn not_before_start(t0: f64) -> Option<f64> {
 }
 /// How long to wait for scsynth to confirm opening / closing the file. That takes milliseconds,
 /// but under CPU load its command thread lagged by seconds (3 s and 5 s timeouts both failed while
-/// the file was fine); only a dead server takes 30 s.
-const REPLY_TIMEOUT: Duration = Duration::from_secs(30);
-/// After a Cancel or failure, how long each cleanup step waits for scsynth. Short: the user wants
-/// to bounce again, and the id pool keeps a later bounce safe even if scsynth answers after that.
-const CLEANUP_TIMEOUT: Duration = if cfg!(test) { Duration::from_secs(1) } else { Duration::from_secs(5) };
+/// the file was fine); only a dead server takes this long.
+/// It is longer than `buffers::DEAD_AFTER` (60 s): a silent scsynth must be found dead (and
+/// bounces refused) before a wait gives up with a plain "no reply".
+pub const REPLY_TIMEOUT: Duration = Duration::from_secs(90);
 /// A file shorter than the bounce by more than this lost audio. Clean bounces measured within
 /// ±5 ms and one CoreAudio block is ~12 ms (→ 30 ms); on top, the audio device's clock drifts from
 /// the system clock by up to ~100 ppm (→ 200 ppm of the length: 0.12 s on a 10-minute bounce).
@@ -159,17 +116,65 @@ impl TailDetector {
     }
 }
 
-/// Open the WAV file for writing (blocking until scsynth confirms). On failure or Cancel it
-/// reports which command scsynth may still have queued; the caller hands that to `abandon`.
-fn open_file(out: &OscSender, rx: &Receiver<OscMessage>, ids: Ids, path: &str, cancel: &AtomicBool, timeout: Duration) -> Result<(), (Wait, Pending)> {
-    let send = |m: Vec<OscMessage>| out.send_bundle(m, None).map_err(|e| (Wait::Fail(e), Pending::Alloc));
-    send(vec![msg("/b_alloc", vec![OscType::Int(ids.buf), OscType::Int(DISK_FRAMES), OscType::Int(2)])])?;
-    wait_done(rx, "/b_alloc", ids.buf, timeout, cancel).map_err(|w| (w, Pending::Alloc))?;
-    send(vec![msg("/b_write", vec![
-        OscType::Int(ids.buf), OscType::String(path.into()), OscType::String("wav".into()),
-        OscType::String("int24".into()), OscType::Int(0), OscType::Int(0), OscType::Int(1),
-    ])]).map_err(|(w, _)| (w, Pending::Write))?;
-    wait_done(rx, "/b_write", ids.buf, timeout, cancel).map_err(|w| (w, Pending::Write))
+/// The temp file a bounce records into: hidden, next to `target` (same file system, so the final
+/// rename is atomic), unique per bounce (an abandoned one's file may only go much later).
+pub fn temp_path(target: &str) -> PathBuf {
+    static N: AtomicU32 = AtomicU32::new(0);
+    let t = Path::new(target);
+    let dir = t.parent().filter(|d| !d.as_os_str().is_empty()).unwrap_or(Path::new("."));
+    let name = t.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| "bounce.wav".into());
+    dir.join(format!(".{name}.sonicx-bounce-{}-{}.wav", std::process::id(), N.fetch_add(1, Ordering::SeqCst)))
+}
+
+/// Everything one bounce talks to scsynth with.
+pub struct Job {
+    pub out: OscSender,
+    /// Every OSC message (the level monitor's replies).
+    pub rx: Receiver<OscMessage>,
+    pub reg: Arc<Registry>,
+    pub ids: Ids,
+    /// The user's file; replaced only when the bounce finished.
+    pub target: String,
+    /// Where scsynth records.
+    pub temp: PathBuf,
+    pub cancel: Arc<AtomicBool>,
+    pub late: Arc<AtomicU32>,
+    /// How long to wait for scsynth before the bounce reports an error (ids stay reserved).
+    pub timeout: Duration,
+}
+
+impl Job {
+    fn wait(&self, target: BufState) -> Result<(), Wait> {
+        let probe = || { let _ = self.out.send_bundle(vec![msg("/status", vec![])], None); };
+        self.reg.wait(self.ids, target, self.timeout, &self.cancel, &probe)
+    }
+
+    /// Give up: if scsynth holds the buffer, queue (FIFO behind whatever is pending) stopping the
+    /// synths, closing the file and freeing the buffer — at `at`, never before the recorder's start.
+    /// The registry frees the ids and deletes the temp file when scsynth confirms the free.
+    fn abandon(&self, at: Option<f64>, stop_synths: bool) {
+        if self.reg.state(self.ids) != BufState::Free {
+            let mut msgs = Vec::new();
+            if stop_synths {
+                msgs.push(msg("/n_free", vec![OscType::Int(self.ids.rec)]));
+                msgs.push(msg("/n_free", vec![OscType::Int(self.ids.mon)]));
+            }
+            msgs.push(msg("/b_close", vec![OscType::Int(self.ids.buf)]));
+            msgs.push(msg("/b_free", vec![OscType::Int(self.ids.buf)]));
+            let _ = self.out.send_bundle(msgs, at);
+            self.reg.sent_free(self.ids);
+        }
+        self.reg.abandon(self.ids);
+    }
+}
+
+/// What a failed wait tells the user.
+fn wait_message(w: Wait, what: &str) -> BounceEvent {
+    match w {
+        Wait::Cancelled => BounceEvent::Cancelled,
+        Wait::Dead => BounceEvent::Error { message: DEAD_MESSAGE.into() },
+        Wait::Fail(e) | Wait::Timeout(e) => BounceEvent::Error { message: format!("{what}: {e}") },
+    }
 }
 
 /// Start the recorder and the level monitor at `t0` (unix ms), tail of the root group.
@@ -189,51 +194,44 @@ fn start_recorder(out: &OscSender, ids: Ids, t0: f64) -> Result<(), String> {
     )
 }
 
-/// Start a bounce of bars `from_bar..to_bar`: stop playback, open the file, start the recorder at
-/// `t0` (= now + `LEAD_MS`) and play the song once from there. Run `watch` on the result.
-/// Every early exit goes through `abandon`; a Cancel is emitted at once, before that cleanup.
-#[allow(clippy::too_many_arguments)]
-pub fn start(
-    out: OscSender, rx: Receiver<OscMessage>, ids: Ids, seq: &Mutex<Option<Sequencer>>, late: Arc<AtomicU32>,
-    path: String, from_bar: f64, to_bar: f64, snapshot: Snapshot, cancel: Arc<AtomicBool>,
-    timeout: Duration, emit: &dyn Fn(BounceEvent),
-) -> Result<Watch, Stop> {
+/// Start a bounce of bars `from_bar..to_bar`: stop playback, open the temp file, start the
+/// recorder at `t0` (= now + `LEAD_MS`) and play the song once from there. Run `watch` on the
+/// result. An early exit gives up the buffer (`Job::abandon`) and returns the final event.
+pub fn start(j: Job, seq: &Mutex<Option<Sequencer>>, from_bar: f64, to_bar: f64, snapshot: Snapshot) -> Result<Watch, BounceEvent> {
     let snapshot = bounce_snapshot(snapshot, to_bar);
     let bar_ms = snapshot.beats_per_bar * 60_000.0 / snapshot.bpm.max(1.0);
+    let not_running = || BounceEvent::Error { message: "engine not running".into() };
     // Lock the sequencer only for stop / play: opening the file waits for scsynth (seconds when it
     // is slow), and Stop, MIDI and quit need the sequencer meanwhile.
     // (each guard is a temporary, released at the end of its statement).
-    seq.lock().unwrap().as_ref().ok_or("engine not running")?.stop();
-    if let Err((why, pending)) = open_file(&out, &rx, ids, &path, &cancel, timeout) {
-        if why == Wait::Cancelled {
-            emit(BounceEvent::Cancelled); // the UI hears it at once; the cleanup may take a while
-        }
-        abandon(&out, &rx, ids, pending, &why, &path, true, timeout, None);
-        return Err(match why {
-            Wait::Cancelled => Stop::Cancelled(pending),
-            Wait::Fail(e) | Wait::Timeout(e) if pending == Pending::Write => Stop::Failed(format!("cannot write {path}: {e}")),
-            Wait::Fail(e) | Wait::Timeout(e) => Stop::Failed(e),
-        });
+    if seq.lock().unwrap().as_ref().map(|s| s.stop()).is_none() {
+        j.reg.unreserve(j.ids); // nothing was sent: no free will ever be confirmed
+        return Err(not_running());
     }
-    // The file is open: from here on a failure must close it again.
-    let late_before = late.load(Ordering::SeqCst);
+    let send = |m: OscMessage| j.out.send_bundle(vec![m], None).map_err(Wait::Fail);
+    let opened = send(msg("/b_alloc", vec![OscType::Int(j.ids.buf), OscType::Int(DISK_FRAMES), OscType::Int(2)]))
+        .and_then(|()| j.wait(BufState::Allocated))
+        .and_then(|()| send(msg("/b_write", vec![
+            OscType::Int(j.ids.buf), OscType::String(j.temp.display().to_string()), OscType::String("wav".into()),
+            OscType::String("int24".into()), OscType::Int(0), OscType::Int(0), OscType::Int(1),
+        ])))
+        .and_then(|()| j.wait(BufState::Open));
+    if let Err(w) = opened {
+        j.abandon(None, false);
+        return Err(wait_message(w, &format!("cannot write {}", j.target)));
+    }
+    let late_before = j.late.load(Ordering::SeqCst);
     let t0 = now_ms() + LEAD_MS;
-    let played = start_recorder(&out, ids, t0).and_then(|()| {
+    let played = start_recorder(&j.out, j.ids, t0).and_then(|()| {
         seq.lock().unwrap().as_ref().ok_or_else(|| "engine not running".to_string())?.play(from_bar, 0.0, snapshot, Some(t0));
         Ok(())
     });
     if let Err(e) = played {
         // The recorder's /s_new is timed at t0: clean up only after it, or it starts afterwards.
-        abandon(&out, &rx, ids, Pending::Open, &Wait::Fail(e.clone()), &path, true, timeout, not_before_start(t0));
-        return Err(Stop::Failed(e));
+        j.abandon(not_before_start(t0), true);
+        return Err(BounceEvent::Error { message: e });
     }
-    Ok(Watch {
-        out, rx, path, t0, ids, timeout,
-        end_ms: t0 + (to_bar - from_bar).max(0.0) * bar_ms,
-        cancel,
-        late,
-        late_before,
-    })
+    Ok(Watch { end_ms: t0 + (to_bar - from_bar).max(0.0) * bar_ms, t0, late_before, job: j })
 }
 
 /// The one bounce that may run at a time, and its cancel flag.
@@ -243,12 +241,12 @@ pub struct Slot(Mutex<Option<Arc<AtomicBool>>>);
 impl Slot {
     /// Reserve the slot (error if a bounce runs), then call `launch` with the new cancel flag —
     /// without holding the lock, so Cancel never waits. If `launch` fails, nothing runs: free the
-    /// slot again. On success it stays taken until `free` (the bounce thread has ended, cleanup included).
+    /// slot again. On success it stays taken until `free` (the bounce thread has ended).
     pub fn launch(&self, launch: impl FnOnce(Arc<AtomicBool>) -> Result<(), String>) -> Result<(), String> {
         let cancel = {
             let mut active = self.0.lock().unwrap();
-            if let Some(why) = Self::busy_reason(active.as_ref()) {
-                return Err(why);
+            if active.is_some() {
+                return Err("a bounce is already running".into());
             }
             let cancel = Arc::new(AtomicBool::new(false));
             *active = Some(cancel.clone());
@@ -265,15 +263,7 @@ impl Slot {
     }
     /// Why a new bounce can't start now (asked before the save dialog), or `None`.
     pub fn busy(&self) -> Option<String> {
-        Self::busy_reason(self.0.lock().unwrap().as_ref())
-    }
-    fn busy_reason(active: Option<&Arc<AtomicBool>>) -> Option<String> {
-        let flag = active?;
-        Some(if flag.load(Ordering::SeqCst) {
-            "the cancelled bounce is still closing its file — try again in a moment".into()
-        } else {
-            "a bounce is already running".into()
-        })
+        self.0.lock().unwrap().as_ref().map(|_| "a bounce is already running".into())
     }
     pub fn cancel(&self) {
         if let Some(flag) = self.0.lock().unwrap().as_ref() {
@@ -282,59 +272,67 @@ impl Slot {
     }
 }
 
-/// Run a whole bounce on its own thread: open the file, play, watch the tail, close. Returns at
-/// once — scsynth can take seconds to answer, and the caller (the UI) must not wait for it.
-/// Every outcome arrives through `emit`; `finished` runs last — after any cleanup a Cancel needed
-/// (scsynth may still be closing the file after `Cancelled` was emitted).
-#[allow(clippy::too_many_arguments)]
+/// Reserve the slot and a buffer, then `run` the bounce with them. If `run` fails, nothing was
+/// sent to scsynth: give both back.
+pub fn launch(
+    slot: &Slot, reg: &Registry, target: &str,
+    run: impl FnOnce(Arc<AtomicBool>, Ids, PathBuf) -> Result<(), String>,
+) -> Result<(), String> {
+    slot.launch(|cancel| {
+        let temp = temp_path(target);
+        let ids = reg.reserve(temp.clone())?;
+        run(cancel, ids, temp).inspect_err(|_| reg.unreserve(ids))
+    })
+}
+
+/// Run a whole bounce on its own thread: open the file, play, watch the tail, close, rename.
+/// Returns at once — scsynth can take seconds to answer, and the caller (the UI) must not wait
+/// for it. Progress arrives through `emit`; at the end `finished` runs first (the slot is free
+/// again) and then the final event — so the UI never hears "done" while the slot is still taken.
 pub fn spawn(
-    out: OscSender, rx: Receiver<OscMessage>, ids: Ids, seq: Arc<Mutex<Option<Sequencer>>>, late: Arc<AtomicU32>,
-    path: String, from_bar: f64, to_bar: f64, snapshot: Snapshot, cancel: Arc<AtomicBool>,
+    j: Job, seq: Arc<Mutex<Option<Sequencer>>>, from_bar: f64, to_bar: f64, snapshot: Snapshot,
     emit: impl Fn(BounceEvent) + Send + 'static, finished: impl FnOnce() + Send + 'static,
 ) -> Result<(), String> {
     std::thread::Builder::new()
         .name("sonicx-bounce".into())
         .spawn(move || {
-            match start(out, rx, ids, &seq, late, path, from_bar, to_bar, snapshot, cancel, REPLY_TIMEOUT, &emit) {
+            let last = match start(j, &seq, from_bar, to_bar, snapshot) {
                 Ok(w) => watch(w, &emit),
-                Err(Stop::Cancelled(_)) => {} // emitted and cleaned up in `start`
-                Err(Stop::Failed(e)) => emit(BounceEvent::Error { message: e }),
-            }
+                Err(e) => e,
+            };
             finished();
+            emit(last);
         })
         .map(|_| ())
         .map_err(|e| e.to_string())
 }
 
 pub struct Watch {
-    pub out: OscSender,
-    pub rx: Receiver<OscMessage>,
-    pub path: String,
-    pub ids: Ids,
-    pub timeout: Duration,
+    pub job: Job,
     pub t0: f64,
     pub end_ms: f64,
-    pub cancel: Arc<AtomicBool>,
-    pub late: Arc<AtomicU32>,
     pub late_before: u32,
 }
 
-/// Runs on its own thread: tracks levels, ends after the tail (or on cancel), closes the file.
-pub fn watch(w: Watch, emit: impl Fn(BounceEvent)) {
+/// Tracks levels until the tail has rung out (or Cancel), stops the recorder on an exact sample,
+/// waits for scsynth to confirm the close, then trims the temp file and renames it over the
+/// target. Returns the final event.
+pub fn watch(w: Watch, emit: impl Fn(BounceEvent)) -> BounceEvent {
+    let j = &w.job;
     let total = (w.end_ms - w.t0) / 1000.0;
     let mut peak: f32 = 0.0;
     let mut tail = TailDetector::new(w.end_ms);
     let mut last_progress = 0.0;
     let mut cancelled = false;
     loop {
-        if w.cancel.load(Ordering::SeqCst) {
+        if j.cancel.load(Ordering::SeqCst) {
             cancelled = true;
             break;
         }
-        if let Ok(m) = w.rx.recv_timeout(Duration::from_millis(50))
+        if let Ok(m) = j.rx.recv_timeout(Duration::from_millis(50))
             && m.addr == "/sonic-pi/amp"
             && let [OscType::Int(node), _, OscType::Float(l), OscType::Float(r), ..] = m.args.as_slice()
-            && *node == w.ids.mon
+            && *node == j.ids.mon
         {
             let level = l.abs().max(r.abs());
             peak = peak.max(level);
@@ -349,179 +347,71 @@ pub fn watch(w: Watch, emit: impl Fn(BounceEvent)) {
             break;
         }
     }
-    // Stop on an exact sample a moment from now (cancel: at once). Timetagged, the stop lands
-    // there in audio time even when scsynth processes commands late, so the file can't be padded
-    // by a lag and a short file means lost audio.
-    let stop_at = if cancelled { not_before_start(w.t0) } else { Some(now_ms() + STOP_LEAD_MS) };
-    let seconds = (stop_at.unwrap_or_else(now_ms) - w.t0) / 1000.0;
-    let closed = close_file(&w.out, &w.rx, w.ids, stop_at, w.timeout, &w.cancel);
-    // Cancelled while recording or while waiting for the close: the UI hears it at once, then the
-    // file goes — after scsynth has finished closing it (`abandon`).
-    if closed == Err(Wait::Cancelled) {
-        emit(BounceEvent::Cancelled);
-        abandon(&w.out, &w.rx, w.ids, Pending::Close, &Wait::Cancelled, &w.path, true, w.timeout, None);
-        return;
+    if cancelled {
+        // Stop at once — but not before the recorder's own start (timed at t0).
+        j.abandon(not_before_start(w.t0), true);
+        return BounceEvent::Cancelled;
     }
-    // A close that timed out or failed: report it, keep the file (the recording may be complete).
-    if let Err(Wait::Timeout(e) | Wait::Fail(e)) = &closed {
-        emit(BounceEvent::Error { message: e.clone() });
-        return;
+    // Stop on an exact sample a moment from now. Timetagged, the stop lands there in audio time
+    // even when scsynth processes commands late, so the file can't be padded by a lag and a short
+    // file means lost audio. The buffer is freed in the same bundle (an untimed /b_free could
+    // overtake the close).
+    let stop_at = now_ms() + STOP_LEAD_MS;
+    let seconds = (stop_at - w.t0) / 1000.0;
+    let _ = j.out.send_bundle(vec![
+        msg("/n_free", vec![OscType::Int(j.ids.rec)]),
+        msg("/n_free", vec![OscType::Int(j.ids.mon)]),
+        msg("/b_close", vec![OscType::Int(j.ids.buf)]),
+        msg("/b_free", vec![OscType::Int(j.ids.buf)]),
+    ], Some(stop_at));
+    j.reg.sent_free(j.ids);
+    if let Err(e) = j.wait(BufState::Free) {
+        // Cancelled, dead or no answer: the registry deletes the temp file once scsynth confirms.
+        j.reg.abandon(j.ids);
+        return wait_message(e, "scsynth didn't confirm closing the file");
     }
-    if cancelled || w.cancel.load(Ordering::SeqCst) {
-        // Cancel came after scsynth confirmed the close: nothing pending, just drop the file.
-        emit(BounceEvent::Cancelled);
-        let _ = std::fs::remove_file(PathBuf::from(&w.path));
-        return;
+    // scsynth closed and freed it: the temp file is complete and ours.
+    if j.cancel.load(Ordering::SeqCst) {
+        let _ = std::fs::remove_file(&j.temp);
+        return BounceEvent::Cancelled;
     }
-    // A lagging server keeps recording until it gets to /n_free: cut the file back to the length
-    // decided here (song + tail).
-    // A file shorter than the bounce lost audio (CoreAudio skipped callbacks): `late` can't see
-    // that, so report it.
-    // Only a failed close is a failed bounce: if the closed file can't be trimmed or measured,
-    // it still exists and plays — report Done (logged, without lost-audio info).
-    let finish = |path: &str| -> Result<f64, String> {
-        let path = PathBuf::from(path);
-        let rate = super::wav::info(&path)?.sample_rate;
-        super::wav::trim(&path, (seconds * rate as f64).round() as u64)?;
-        let file_s = super::wav::info(&path)?.frames() as f64 / rate as f64;
-        Ok(reported_lost(seconds, file_s))
-    };
-    let trimmed = closed.map(|()| finish(&w.path).unwrap_or_else(|e| {
-        println!("[bounce] {}: not trimmed / measured: {e}", w.path);
+    // Cut the file to the length decided here (song + tail); a file shorter than the bounce lost
+    // audio (CoreAudio skipped callbacks — `late` can't see that), so report it. If it can't be
+    // trimmed or measured it still plays: Done, without lost-audio info.
+    let lost_seconds = finish(&j.temp, seconds).unwrap_or_else(|e| {
+        println!("[bounce] {}: not trimmed / measured: {e}", j.temp.display());
         0.0
-    }));
-    match trimmed {
-        Ok(lost_seconds) => emit(BounceEvent::Done {
-            path: w.path,
-            seconds,
-            late: w.late.load(Ordering::SeqCst).saturating_sub(w.late_before),
-            peak,
-            lost_seconds,
-        }),
-        Err(e) => emit(BounceEvent::Error { message: format!("{e:?}") }), // handled above
+    });
+    if let Err(e) = std::fs::rename(&j.temp, &j.target) {
+        // The target can't be replaced (locked, a folder, …): never throw the recording away —
+        // keep it under a visible name next to it and say where.
+        let t = Path::new(&j.target);
+        let stem = t.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_else(|| "bounce".into());
+        let kept = t.with_file_name(format!("{stem} (bounce).wav"));
+        let at = if std::fs::rename(&j.temp, &kept).is_ok() { kept } else { j.temp.clone() };
+        return BounceEvent::Error { message: format!("cannot save {}: {e} — the recording is in {}", j.target, at.display()) };
+    }
+    BounceEvent::Done {
+        path: j.target.clone(),
+        seconds,
+        late: j.late.load(Ordering::SeqCst).saturating_sub(w.late_before),
+        peak,
+        lost_seconds,
     }
 }
 
-/// Stop the recorder and monitor, close the file and free the buffer — all in one audio block at
-/// `at` (unix ms), or as soon as possible with `None` — and wait until scsynth confirms.
-/// The buffer is freed in the same bundle: a separate, untimed /b_free could overtake the close.
-fn close_file(out: &OscSender, rx: &Receiver<OscMessage>, ids: Ids, at: Option<f64>, timeout: Duration, cancel: &AtomicBool) -> Result<(), Wait> {
-    out.send_bundle(vec![
-        msg("/n_free", vec![OscType::Int(ids.rec)]),
-        msg("/n_free", vec![OscType::Int(ids.mon)]),
-        msg("/b_close", vec![OscType::Int(ids.buf)]),
-        msg("/b_free", vec![OscType::Int(ids.buf)]),
-    ], at).map_err(Wait::Fail)?;
-    let r = wait_done(rx, "/b_free", ids.buf, timeout, cancel);
-    if matches!(r, Ok(()) | Err(Wait::Fail(_))) {
-        ids.release();
-    }
-    r
-}
-
-/// The last scsynth command of a bounce that may still be queued when it is abandoned.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub enum Pending {
-    /// `/b_alloc` sent, file not touched yet.
-    Alloc,
-    /// `/b_write` sent: scsynth may (still) create the file.
-    Write,
-    /// The file is confirmed open; nothing pending (the recorder may run).
-    Open,
-    /// The close bundle (…, `/b_close`, `/b_free`) is sent, possibly timetagged ahead.
-    Close,
-}
-
-/// Why a bounce step stopped early.
-#[derive(Debug, PartialEq)]
-pub enum Stop { Cancelled(Pending), Failed(String) }
-
-impl From<String> for Stop { fn from(e: String) -> Self { Stop::Failed(e) } }
-impl From<&str> for Stop { fn from(e: &str) -> Self { Stop::Failed(e.into()) } }
-
-/// How waiting for a reply ended, if not with `/done`.
-#[derive(Debug, Clone, PartialEq)]
-pub enum Wait { Cancelled, Fail(String), Timeout(String) }
-
-/// The one way out of a bounce that didn't finish normally (cancel, timeout, failure).
-/// 1. Find out how the `pending` command ended: after a Cancel wait for its reply (bounded); a
-///    timeout or `/fail` already says it.
-/// 2. Queue what is still needed — FIFO behind the pending command, so safe even if it is late:
-///    close the file if it may be open, free the buffer — and wait for `/done /b_free` (bounded).
-/// 3. Delete the file only if it is ours (scsynth confirmed `/b_write`, or we recorded into it)
-///    and `delete_if_ours` (nothing usable came out). Never a file scsynth didn't open: it may be
-///    the user's old take they chose to overwrite.
-#[allow(clippy::too_many_arguments)]
-fn abandon(out: &OscSender, rx: &Receiver<OscMessage>, ids: Ids, pending: Pending, why: &Wait, path: &str, delete_if_ours: bool, timeout: Duration, at: Option<f64>) {
-    let never = AtomicBool::new(false);
-    let timeout = timeout.min(CLEANUP_TIMEOUT);
-    let last = match pending { Pending::Alloc => "/b_alloc", Pending::Write => "/b_write", Pending::Open => "", Pending::Close => "/b_free" };
-    let outcome = match why {
-        Wait::Cancelled if !last.is_empty() => wait_done(rx, last, ids.buf, timeout, &never),
-        other if last.is_empty() => { let _ = other; Ok(()) }
-        other => Err(other.clone()),
-    };
-    if let Err(e) = &outcome {
-        println!("[bounce] abandoned while waiting for {last}: {e:?}");
-    }
-    if pending == Pending::Close && matches!(outcome, Ok(()) | Err(Wait::Fail(_))) {
-        ids.release(); // the close bundle's /b_free was answered
-    }
-    let ours = match pending {
-        Pending::Alloc => false,
-        Pending::Write => outcome.is_ok(),
-        Pending::Open | Pending::Close => true,
-    };
-    if pending != Pending::Close {
-        let mut msgs = Vec::new();
-        if pending == Pending::Open {
-            msgs.push(msg("/n_free", vec![OscType::Int(ids.rec)]));
-            msgs.push(msg("/n_free", vec![OscType::Int(ids.mon)]));
-        }
-        if pending != Pending::Alloc {
-            msgs.push(msg("/b_close", vec![OscType::Int(ids.buf)]));
-        }
-        msgs.push(msg("/b_free", vec![OscType::Int(ids.buf)]));
-        let _ = out.send_bundle(msgs, at);
-        match wait_done(rx, "/b_free", ids.buf, timeout, &never) {
-            Ok(()) | Err(Wait::Fail(_)) => ids.release(),
-            Err(e) => println!("[bounce] abandoned: buffer {} not confirmed free, ids stay reserved: {e:?}", ids.buf),
-        }
-    }
-    if ours && delete_if_ours {
-        let _ = std::fs::remove_file(path);
-    }
-}
-
-/// Wait for scsynth's reply to buffer command `cmd` on buffer `buf`. Only a reply naming this
-/// buffer counts: a late reply of an abandoned bounce (other buffer) must not confirm ours.
-fn wait_done(rx: &Receiver<OscMessage>, cmd: &str, buf: i32, timeout: Duration, cancel: &AtomicBool) -> Result<(), Wait> {
-    let deadline = Instant::now() + timeout;
-    loop {
-        // Check Cancel at least every 50 ms: a slow scsynth must not keep the user waiting.
-        if cancel.load(Ordering::SeqCst) {
-            return Err(Wait::Cancelled);
-        }
-        let left = deadline.checked_duration_since(Instant::now()).ok_or_else(|| Wait::Timeout(format!("{cmd}: no reply")))?;
-        let m = match rx.recv_timeout(left.min(Duration::from_millis(50))) {
-            Ok(m) => m,
-            Err(std::sync::mpsc::RecvTimeoutError::Timeout) => continue,
-            Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => return Err(Wait::Timeout(format!("{cmd}: no reply"))),
-        };
-        let first = match m.args.first() { Some(OscType::String(s)) => s.as_str(), _ => "" };
-        if first != cmd {
-            continue;
-        }
-        let bufs: Vec<i32> = m.args.iter().filter_map(|a| match a { OscType::Int(b) => Some(*b), _ => None }).collect();
-        // /done carries the buffer number; a /fail may not — then it can only be ours if it names none.
-        if m.addr == "/done" && matches!(m.args.get(1), Some(OscType::Int(b)) if *b == buf) { return Ok(()); }
-        if m.addr == "/fail" && (bufs.is_empty() || bufs.contains(&buf)) { return Err(Wait::Fail(format!("{:?}", m.args))); }
-    }
+/// Trim the closed temp file to `seconds` and measure what's missing.
+fn finish(path: &Path, seconds: f64) -> Result<f64, String> {
+    let rate = super::wav::info(path)?.sample_rate;
+    super::wav::trim(path, (seconds * rate as f64).round() as u64)?;
+    let file_s = super::wav::info(path)?.frames() as f64 / rate as f64;
+    Ok(reported_lost(seconds, file_s))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::time::Instant;
 
     const END: f64 = 10_000.0;
     /// Feed a level every 50 ms (like the monitor) from `from` to `to`; return when it said done.
@@ -578,326 +468,390 @@ mod tests {
         assert!(!t.done(END + 100.0));
     }
 
-    #[test]
-    fn starting_a_bounce_does_not_hold_the_sequencer_while_the_file_opens() {
-        // A slow "scsynth": open_file waits 1 s for /b_alloc, which then fails.
-        let server = std::net::UdpSocket::bind("127.0.0.1:0").unwrap();
-        let port = server.local_addr().unwrap().port();
-        std::thread::spawn(move || {
-            let mut buf = [0u8; 2048];
-            let Ok((_, from)) = server.recv_from(&mut buf) else { return };
-            std::thread::sleep(Duration::from_millis(1_000));
-            let fail = msg("/fail", vec![OscType::String("/b_alloc".into()), OscType::String("slow".into())]);
-            let _ = server.send_to(&rosc::encoder::encode(&rosc::OscPacket::Message(fail)).unwrap(), from);
-        });
-        let link = super::super::osc::OscLink::connect(port, |_| {}).unwrap();
-        let seq = Arc::new(Mutex::new(Some(Sequencer::start(link.sender().unwrap(), |_| {}))));
-        let snap: Snapshot = serde_json::from_str(include_str!("../../tests/fixtures/demo.snapshot.json")).unwrap();
-        let (out, rx, s2) = (link.sender().unwrap(), link.subscribe(), seq.clone());
-        let bouncing = std::thread::spawn(move || {
-            start(out, rx, Ids::next(), &s2, Arc::default(), "/nonexistent/x.wav".into(), 0.0, 2.0, snap, Arc::default(), Duration::from_millis(500), &|_| {}).map(|_| ())
-        });
-        std::thread::sleep(Duration::from_millis(300)); // start() is now waiting for /b_alloc
-        let free = seq.try_lock().is_ok();
-        let result = bouncing.join().unwrap();
-        assert!(result.is_err(), "the server failed /b_alloc, so the bounce must fail");
-        assert!(free, "the sequencer was locked while waiting for scsynth — Stop / MIDI / quit would hang");
-    }
+    // ── Against a fake scsynth ──────────────────────────────────────────────────────────────────
 
-    /// The buffer number of the first `cmd` message in an OSC packet (like scsynth echoes it).
-    fn bufnum_in(packet: &[u8], cmd: &str) -> i32 {
-        let Ok((_, p)) = rosc::decoder::decode_udp(packet) else { return -1 };
-        let msgs = match p { rosc::OscPacket::Bundle(b) => b.content, m => vec![m] };
-        msgs.into_iter().find_map(|p| match p {
-            rosc::OscPacket::Message(m) if m.addr == cmd => match m.args.first() { Some(OscType::Int(b)) => Some(*b), _ => None },
-            _ => None,
-        }).unwrap_or(-1)
-    }
+    type Log = Arc<Mutex<Vec<(Vec<String>, Option<f64>, u128)>>>;
 
-    /// A fake scsynth that answers the first packet it gets (the close bundle) with
-    /// `/done /b_free` (its last command) after `delay_ms`, or never with `None`.
-    fn slow_server(delay_ms: Option<u64>) -> super::super::osc::OscLink {
-        let server = std::net::UdpSocket::bind("127.0.0.1:0").unwrap();
-        let port = server.local_addr().unwrap().port();
-        std::thread::spawn(move || {
-            let mut buf = [0u8; 2048];
-            let Ok((n, from)) = server.recv_from(&mut buf) else { return };
-            let Some(delay) = delay_ms else { return };
-            std::thread::sleep(Duration::from_millis(delay));
-            let done = msg("/done", vec![OscType::String("/b_free".into()), OscType::Int(bufnum_in(&buf[..n], "/b_free"))]);
-            let _ = server.send_to(&rosc::encoder::encode(&rosc::OscPacket::Message(done)).unwrap(), from);
-        });
-        super::super::osc::OscLink::connect(port, |_| {}).unwrap()
-    }
+    /// A fake scsynth. Like the real one it answers `/status` at once and handles buffer commands
+    /// **in order** on one worker (scsynth's non-realtime thread): each `/done <cmd> <buf>` after
+    /// its delay, `/fail` for `fails`, and `never` stalls that command and everything queued behind
+    /// it. It creates the file when it confirms `/b_write`. Logs every packet: addresses, timetag
+    /// (unix ms; None = immediately), arrival (ms since start).
+    struct Fake { delays: Vec<(&'static str, u64)>, fails: Vec<&'static str>, never: Vec<&'static str>, silent: bool }
 
-    /// A fake scsynth that answers each listed command with `/done <cmd>` after its delay (ms).
-    fn answering(delays: &'static [(&'static str, u64)]) -> super::super::osc::OscLink {
-        recording(delays).0
-    }
+    impl Fake {
+        fn new() -> Self { Fake { delays: vec![], fails: vec![], never: vec![], silent: false } }
+        fn delay(mut self, cmd: &'static str, ms: u64) -> Self { self.delays.push((cmd, ms)); self }
+        fn fail(mut self, cmd: &'static str) -> Self { self.fails.push(cmd); self }
+        fn never(mut self, cmd: &'static str) -> Self { self.never.push(cmd); self }
+        /// Answers nothing at all, not even /status (a dead server).
+        fn silent(mut self) -> Self { self.silent = true; self }
 
-    /// Like `answering`, and logs (address, ms since start) of every message it receives. Like
-    /// scsynth it creates the file when it confirms `/b_write`.
-    #[allow(clippy::type_complexity)]
-    fn recording(delays: &'static [(&'static str, u64)]) -> (super::super::osc::OscLink, Arc<Mutex<Vec<(String, u128)>>>) {
-        recording_with(delays, &[])
-    }
-
-    /// `recording`, and answers the commands in `fails` with `/fail <cmd>` at once (no file).
-    #[allow(clippy::type_complexity)]
-    fn recording_with(delays: &'static [(&'static str, u64)], fails: &'static [&'static str]) -> (super::super::osc::OscLink, Arc<Mutex<Vec<(String, u128)>>>) {
-        let server = std::net::UdpSocket::bind("127.0.0.1:0").unwrap();
-        let port = server.local_addr().unwrap().port();
-        let log = Arc::new(Mutex::new(Vec::new()));
-        let (seen, t0) = (log.clone(), Instant::now());
-        std::thread::spawn(move || {
-            let mut buf = [0u8; 2048];
-            while let Ok((n, from)) = server.recv_from(&mut buf) {
-                let Ok((_, packet)) = rosc::decoder::decode_udp(&buf[..n]) else { continue };
-                let msgs = match packet { rosc::OscPacket::Bundle(b) => b.content, m => vec![m] };
-                for p in msgs {
-                    let rosc::OscPacket::Message(m) = p else { continue };
-                    seen.lock().unwrap().push((m.addr.clone(), t0.elapsed().as_millis()));
-                    let bufnum = match m.args.first() { Some(OscType::Int(b)) => *b, _ => -1 };
-                    if fails.contains(&m.addr.as_str()) {
-                        let fail = msg("/fail", vec![OscType::String(m.addr.clone()), OscType::String("refused".into()), OscType::Int(bufnum)]);
-                        let _ = server.send_to(&rosc::encoder::encode(&rosc::OscPacket::Message(fail)).unwrap(), from);
-                    } else if let Some((cmd, delay)) = delays.iter().find(|(c, _)| *c == m.addr) {
-                        let (out, done) = (server.try_clone().unwrap(), msg("/done", vec![OscType::String(cmd.to_string()), OscType::Int(bufnum)]));
-                        let (delay, file) = (*delay, match (m.addr.as_str(), m.args.get(1)) { ("/b_write", Some(OscType::String(f))) => Some(f.clone()), _ => None });
-                        std::thread::spawn(move || {
-                            std::thread::sleep(Duration::from_millis(delay));
-                            if let Some(f) = file { let _ = std::fs::write(f, b"RIFF"); }
-                            let _ = out.send_to(&rosc::encoder::encode(&rosc::OscPacket::Message(done)).unwrap(), from);
-                        });
+        fn start(self) -> (crate::engine::osc::OscLink, Arc<Registry>, Log) {
+            let server = std::net::UdpSocket::bind("127.0.0.1:0").unwrap();
+            let port = server.local_addr().unwrap().port();
+            let log: Log = Arc::default();
+            let (seen, t_start) = (log.clone(), Instant::now());
+            // The in-order worker: (reply, delay, file to create; None reply = stall from here on).
+            let (work, queue) = std::sync::mpsc::channel::<(Option<OscMessage>, u64, Option<String>, std::net::SocketAddr)>();
+            let worker = server.try_clone().unwrap();
+            std::thread::spawn(move || {
+                for (reply, delay, file, to) in queue {
+                    let Some(r) = reply else { return }; // stalled: nothing behind it ever runs
+                    std::thread::sleep(Duration::from_millis(delay));
+                    if let Some(f) = file { let _ = std::fs::write(f, b"RIFF"); }
+                    let _ = worker.send_to(&rosc::encoder::encode(&rosc::OscPacket::Message(r)).unwrap(), to);
+                }
+            });
+            std::thread::spawn(move || {
+                let mut buf = [0u8; 4096];
+                while let Ok((n, from)) = server.recv_from(&mut buf) {
+                    let Ok((_, packet)) = rosc::decoder::decode_udp(&buf[..n]) else { continue };
+                    let (content, at) = match packet {
+                        rosc::OscPacket::Bundle(b) => {
+                            let t = b.timetag;
+                            let at = (t.seconds != 0 || t.fractional != 1)
+                                .then(|| (t.seconds as f64 - 2_208_988_800.0) * 1000.0 + t.fractional as f64 / 4_294_967_296.0 * 1000.0);
+                            (b.content, at)
+                        }
+                        m => (vec![m], None),
+                    };
+                    let msgs: Vec<OscMessage> = content.into_iter().filter_map(|p| match p { rosc::OscPacket::Message(m) => Some(m), _ => None }).collect();
+                    seen.lock().unwrap().push((msgs.iter().map(|m| m.addr.clone()).collect(), at, t_start.elapsed().as_millis()));
+                    if self.silent { continue; }
+                    for m in msgs {
+                        if m.addr == "/status" {
+                            let _ = server.send_to(&rosc::encoder::encode(&rosc::OscPacket::Message(msg("/status.reply", vec![]))).unwrap(), from);
+                            continue;
+                        }
+                        // The level monitor reports (silence) every 50 ms once it runs, as in scsynth.
+                        if m.addr == "/s_new"
+                            && let [OscType::String(def), OscType::Int(node), ..] = m.args.as_slice()
+                            && def == "sonic-pi-amp_stereo_monitor"
+                        {
+                            let (out, node) = (server.try_clone().unwrap(), *node);
+                            std::thread::spawn(move || for _ in 0..400 {
+                                let amp = msg("/sonic-pi/amp", vec![OscType::Int(node), OscType::Int(0), OscType::Float(0.0), OscType::Float(0.0)]);
+                                let _ = out.send_to(&rosc::encoder::encode(&rosc::OscPacket::Message(amp)).unwrap(), from);
+                                std::thread::sleep(Duration::from_millis(50));
+                            });
+                        }
+                        if !m.addr.starts_with("/b_") { continue; }
+                        if self.never.contains(&m.addr.as_str()) { let _ = work.send((None, 0, None, from)); continue; }
+                        let bufnum = m.args.first().cloned().unwrap_or(OscType::Int(-1));
+                        if self.fails.contains(&m.addr.as_str()) {
+                            let _ = work.send((Some(msg("/fail", vec![OscType::String(m.addr.clone()), OscType::String("refused".into()), bufnum])), 0, None, from));
+                            continue;
+                        }
+                        let delay = self.delays.iter().find(|(c, _)| *c == m.addr).map_or(0, |(_, d)| *d);
+                        let file = match (m.addr.as_str(), m.args.get(1)) { ("/b_write", Some(OscType::String(f))) => Some(f.clone()), _ => None };
+                        let _ = work.send((Some(msg("/done", vec![OscType::String(m.addr.clone()), bufnum])), delay, file, from));
                     }
                 }
-            }
-        });
-        (super::super::osc::OscLink::connect(port, |_| {}).unwrap(), log)
+            });
+            let link = crate::engine::osc::OscLink::connect(port, |_| {}).unwrap();
+            // The long-lived listener, as in the app: the only thing that changes buffer state.
+            let reg = Arc::new(Registry::quick());
+            let (rx, r2) = (link.subscribe(), reg.clone());
+            std::thread::spawn(move || for m in rx { r2.on_reply(&m) });
+            (link, reg, log)
+        }
     }
 
-    /// When `addr` first reached the fake server (ms), if at all.
-    fn arrived(log: &Mutex<Vec<(String, u128)>>, addr: &str) -> Option<u128> {
-        log.lock().unwrap().iter().find(|(a, _)| a == addr).map(|(_, t)| *t)
+    /// When `addr` first reached the fake (ms since start), and its timetag. Waits up to 1 s for
+    /// it: a packet sent just before may still be on its way.
+    fn arrived(log: &Log, addr: &str) -> Option<(u128, Option<f64>)> {
+        let deadline = Instant::now() + Duration::from_secs(1);
+        loop {
+            let found = log.lock().unwrap().iter().find(|(a, _, _)| a.iter().any(|x| x == addr)).map(|(_, at, t)| (*t, *at));
+            if found.is_some() || Instant::now() >= deadline { return found; }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+    }
+
+    fn demo() -> Snapshot { serde_json::from_str(include_str!("../../tests/fixtures/demo.snapshot.json")).unwrap() }
+
+    /// A target path; with `existing`, a file the user chose to overwrite (its bytes returned).
+    fn target(name: &str, existing: bool) -> (String, Option<Vec<u8>>) {
+        let dir = std::env::temp_dir().join(format!("sonicx-bounce-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("take.wav");
+        let old = existing.then(|| { let b = format!("the user's old take ({name})").into_bytes(); std::fs::write(&path, &b).unwrap(); b });
+        (path.display().to_string(), old)
+    }
+
+    /// Files in the target's folder other than the target (temp files left behind).
+    fn leftovers(target: &str) -> Vec<String> {
+        let t = Path::new(target);
+        std::fs::read_dir(t.parent().unwrap()).unwrap().filter_map(|e| e.ok())
+            .map(|e| e.file_name().to_string_lossy().into_owned())
+            .filter(|n| *n != t.file_name().unwrap().to_string_lossy())
+            .collect()
+    }
+
+    fn job(link: &crate::engine::osc::OscLink, reg: &Arc<Registry>, target: &str, timeout: Duration) -> Job {
+        let temp = temp_path(target);
+        Job {
+            out: link.sender().unwrap(), rx: link.subscribe(), reg: reg.clone(), ids: reg.reserve(temp.clone()).unwrap(),
+            target: target.into(), temp, cancel: Arc::default(), late: Arc::default(), timeout,
+        }
+    }
+
+    fn seq_for(link: &crate::engine::osc::OscLink) -> Arc<Mutex<Option<Sequencer>>> {
+        Arc::new(Mutex::new(Some(Sequencer::start(link.sender().unwrap(), |_| {}))))
+    }
+
+    fn cancel_after(flag: &Arc<AtomicBool>, ms: u64) {
+        let f = flag.clone();
+        std::thread::spawn(move || { std::thread::sleep(Duration::from_millis(ms)); f.store(true, Ordering::SeqCst); });
+    }
+
+    /// A Watch whose song ended long ago (the 15 s tail cap ends it at once), over a temp file of
+    /// `file_s` seconds that scsynth "recorded".
+    fn finished_watch(j: Job, file_s: u32) -> Watch {
+        let temp = super::super::wav::tests::write_wav("rec.wav", file_s * 44_100, false);
+        std::fs::rename(&temp, &j.temp).unwrap();
+        let now = now_ms();
+        Watch { job: j, t0: now - 16_000.0, end_ms: now - 15_500.0, late_before: 0 }
     }
 
     #[test]
-    fn a_slow_server_opening_the_file_is_not_a_failure() {
-        // Under CPU load /b_alloc was confirmed after more than 3 s.
-        let link = answering(&[("/b_alloc", 4_000), ("/b_write", 0)]);
-        let r = open_file(&link.sender().unwrap(), &link.subscribe(), Ids::next(), "/tmp/x.wav", &AtomicBool::new(false), REPLY_TIMEOUT);
-        assert!(r.is_ok(), "opened after 4 s, but: {r:?}");
+    fn a_finished_bounce_replaces_the_target_and_leaves_no_temp_file() {
+        let (link, reg, _) = Fake::new().start();
+        let (target, _old) = target("finish", true);
+        let j = job(&link, &reg, &target, REPLY_TIMEOUT);
+        let ids = j.ids;
+        let w = finished_watch(j, 20);
+        let e = watch(w, |_| {});
+        let BounceEvent::Done { seconds, lost_seconds, .. } = e else { panic!("not done: {e:?}") };
+        let file_s = super::super::wav::info(Path::new(&target)).unwrap().frames() as f64 / 44_100.0;
+        assert!((file_s - seconds).abs() < 0.01, "file {file_s:.3} s, bounce {seconds:.3} s (lagging server not trimmed)");
+        assert_eq!(lost_seconds, 0.0);
+        assert!(leftovers(&target).is_empty(), "left behind: {:?}", leftovers(&target));
+        assert_eq!(reg.state(ids), BufState::Free);
+    }
+
+    #[test]
+    fn watch_reports_audio_lost_to_skipped_callbacks() {
+        // CoreAudio skipped callbacks: only 14 s of audio for a 16 s bounce.
+        let (link, reg, _) = Fake::new().start();
+        let (target, _) = target("lost", false);
+        let e = watch(finished_watch(job(&link, &reg, &target, REPLY_TIMEOUT), 14), |_| {});
+        let BounceEvent::Done { seconds, lost_seconds, .. } = e else { panic!("not done: {e:?}") };
+        assert!((lost_seconds - (seconds - 14.0)).abs() < 0.01, "lost {lost_seconds:.3} s, expected {:.3} s", seconds - 14.0);
+    }
+
+    #[test]
+    fn a_temp_file_that_cannot_be_measured_still_becomes_the_bounce() {
+        let (link, reg, _) = Fake::new().start();
+        let (target, _) = target("odd", false);
+        let j = job(&link, &reg, &target, REPLY_TIMEOUT);
+        std::fs::write(&j.temp, b"not a wav header").unwrap();
+        let now = now_ms();
+        let e = watch(Watch { job: j, t0: now - 16_000.0, end_ms: now - 15_500.0, late_before: 0 }, |_| {});
+        assert!(matches!(e, BounceEvent::Done { lost_seconds, .. } if lost_seconds == 0.0), "got {e:?}");
+        assert_eq!(std::fs::read(&target).unwrap(), b"not a wav header");
     }
 
     #[test]
     fn the_recorder_stops_at_the_chosen_moment_in_one_block() {
         // Timetagged, scsynth stops recording on that exact sample however late it processes the
-        // bundle — so a short file always means lost audio (a lag can't pad it).
-        let server = std::net::UdpSocket::bind("127.0.0.1:0").unwrap();
-        let port = server.local_addr().unwrap().port();
-        let link = super::super::osc::OscLink::connect(port, |_| {}).unwrap();
-        let stop_at = now_ms() + 100.0;
-        let out = link.sender().unwrap();
-        std::thread::spawn(move || { let _ = close_file(&out, &link.subscribe(), Ids::next(), Some(stop_at), Duration::from_millis(300), &AtomicBool::new(false)); });
-        let mut buf = [0u8; 2048];
-        let (n, _) = server.recv_from(&mut buf).unwrap();
-        let Ok((_, rosc::OscPacket::Bundle(b))) = rosc::decoder::decode_udp(&buf[..n]) else { panic!("not a bundle") };
-        let at_ms = (b.timetag.seconds as f64 - 2_208_988_800.0) * 1000.0 + b.timetag.fractional as f64 / 4_294_967_296.0 * 1000.0;
-        assert!((at_ms - stop_at).abs() < 1.0, "bundle timed {:.1} ms from the stop time", at_ms - stop_at);
-        let addrs: Vec<String> = b.content.iter().filter_map(|p| match p { rosc::OscPacket::Message(m) => Some(m.addr.clone()), _ => None }).collect();
-        // The buffer is freed in the same timed bundle: an untimed /b_free could overtake the close.
-        assert_eq!(addrs, ["/n_free", "/n_free", "/b_close", "/b_free"]);
+        // bundle; the buffer is freed in the same bundle (an untimed /b_free could overtake it).
+        let (link, reg, log) = Fake::new().start();
+        let (target, _) = target("stop", false);
+        let before = now_ms();
+        let _ = watch(finished_watch(job(&link, &reg, &target, REPLY_TIMEOUT), 20), |_| {});
+        let (_, at) = arrived(&log, "/b_close").unwrap();
+        let at = at.expect("close not timed");
+        assert!(at >= before + STOP_LEAD_MS - 1.0 && at <= now_ms() + STOP_LEAD_MS, "close timed {:.0} ms after the decision", at - before);
+        let bundle = log.lock().unwrap().iter().find(|(a, _, _)| a.contains(&"/b_close".to_string())).unwrap().0.clone();
+        assert_eq!(bundle, ["/n_free", "/n_free", "/b_close", "/b_free"]);
     }
 
     #[test]
-    fn cancel_while_ringing_out_waits_for_the_timed_close_before_deleting() {
-        // The close bundle (…, /b_close, /b_free) is out; scsynth confirms it 300 ms later. Cancel at 50 ms.
-        let path = super::super::wav::tests::write_wav("cancel-close.wav", 44_100, false);
-        let (link, log) = recording(&[("/b_close", 300), ("/b_free", 300)]);
-        let cancel = Arc::new(AtomicBool::new(false));
-        let now = now_ms();
-        let w = Watch {
-            out: link.sender().unwrap(), rx: link.subscribe(), path: path.display().to_string(), ids: Ids::next(), timeout: REPLY_TIMEOUT,
-            t0: now - 16_000.0, end_ms: now - 15_500.0, cancel: cancel.clone(), late: Arc::default(), late_before: 0,
-        };
-        let c = cancel.clone();
-        std::thread::spawn(move || { std::thread::sleep(Duration::from_millis(50)); c.store(true, Ordering::SeqCst); });
+    fn cancel_while_preparing_keeps_the_users_file_and_leaves_no_temp_file() {
+        // A slow scsynth creates the temp file 400 ms after /b_write; Cancel at 100 ms.
+        let (link, reg, _) = Fake::new().delay("/b_write", 400).start();
+        let (target, old) = target("cancel-open", true);
+        let j = job(&link, &reg, &target, REPLY_TIMEOUT);
+        let (ids, cancel) = (j.ids, j.cancel.clone());
+        cancel_after(&cancel, 100);
         let t = Instant::now();
-        let cancelled_at = Mutex::new(None);
-        let file_at_cancel = Mutex::new(None);
-        watch(w, |e| if matches!(e, BounceEvent::Cancelled) {
-            *cancelled_at.lock().unwrap() = Some(t.elapsed());
-            *file_at_cancel.lock().unwrap() = Some(path.exists());
-        });
-        let took = t.elapsed();
-        let at = cancelled_at.into_inner().unwrap().expect("no Cancelled");
-        assert!(at < Duration::from_millis(150), "Cancelled only after {at:?}");
-        assert!(took >= Duration::from_millis(290), "cleanup didn't wait for the close to be confirmed ({took:?})");
-        let frees = log.lock().unwrap().iter().filter(|(a, _)| a == "/b_free").count();
-        assert_eq!(frees, 1, "an extra, untimed /b_free could overtake the timed close");
-        assert!(!path.exists(), "the cancelled file is still there");
+        let r = start(j, &seq_for(&link), 0.0, 2.0, demo());
+        assert!(matches!(r, Err(BounceEvent::Cancelled)), "got {:?}", r.err());
+        assert!(t.elapsed() < Duration::from_millis(250), "Cancel took {:?}", t.elapsed());
+        std::thread::sleep(Duration::from_millis(600)); // past the late write and the confirmed free
+        assert_eq!(std::fs::read(&target).ok(), old, "the user's file was touched");
+        assert!(leftovers(&target).is_empty(), "left behind: {:?}", leftovers(&target));
+        assert_eq!(reg.state(ids), BufState::Free);
     }
 
     #[test]
-    fn cancel_while_preparing_leaves_no_file_behind() {
-        // A slow scsynth creates the file 400 ms after /b_write; Cancel at 100 ms.
-        let path = std::env::temp_dir().join(format!("sonicx-cancel-open-{}.wav", std::process::id()));
-        let _ = std::fs::remove_file(&path);
-        let (link, log) = recording(&[("/b_alloc", 0), ("/b_write", 400), ("/b_close", 0), ("/b_free", 0)]);
-        let seq = Mutex::new(Some(Sequencer::start(link.sender().unwrap(), |_| {})));
-        let snap: Snapshot = serde_json::from_str(include_str!("../../tests/fixtures/demo.snapshot.json")).unwrap();
-        let cancel = Arc::new(AtomicBool::new(false));
-        let c = cancel.clone();
-        std::thread::spawn(move || { std::thread::sleep(Duration::from_millis(100)); c.store(true, Ordering::SeqCst); });
+    fn cancel_before_the_write_keeps_the_users_file() {
+        let (link, reg, _) = Fake::new().delay("/b_alloc", 300).start();
+        let (target, old) = target("cancel-alloc", true);
+        let j = job(&link, &reg, &target, REPLY_TIMEOUT);
+        cancel_after(&j.cancel, 50);
+        let r = start(j, &seq_for(&link), 0.0, 2.0, demo());
+        assert!(matches!(r, Err(BounceEvent::Cancelled)));
+        std::thread::sleep(Duration::from_millis(500));
+        assert_eq!(std::fs::read(&target).ok(), old);
+        assert!(leftovers(&target).is_empty());
+    }
+
+    #[test]
+    fn a_failed_open_keeps_the_users_file() {
+        let (link, reg, _) = Fake::new().fail("/b_write").start();
+        let (target, old) = target("fail-open", true);
+        let j = job(&link, &reg, &target, REPLY_TIMEOUT);
+        let ids = j.ids;
+        let r = start(j, &seq_for(&link), 0.0, 2.0, demo());
+        assert!(matches!(&r, Err(BounceEvent::Error { message }) if message.contains("cannot write")), "got {:?}", r.err());
+        std::thread::sleep(Duration::from_millis(200));
+        assert_eq!(std::fs::read(&target).ok(), old);
+        assert!(leftovers(&target).is_empty());
+        assert_eq!(reg.state(ids), BufState::Free, "the buffer was not freed after the failed write");
+    }
+
+    #[test]
+    fn a_timeout_ends_the_wait_but_keeps_the_ids_until_scsynth_frees_them() {
+        // scsynth (alive: answers /status) never confirms /b_write: Error after the timeout, the
+        // buffer stays reserved — no other bounce may use it while commands are queued for it.
+        let (link, reg, _) = Fake::new().never("/b_write").start();
+        let (target, old) = target("timeout", true);
+        let j = job(&link, &reg, &target, Duration::from_millis(200));
+        let ids = j.ids;
+        let r = start(j, &seq_for(&link), 0.0, 2.0, demo());
+        assert!(matches!(&r, Err(BounceEvent::Error { message }) if message.contains("no reply")), "got {:?}", r.err());
+        std::thread::sleep(Duration::from_millis(100));
+        assert_ne!(reg.state(ids), BufState::Free, "ids released on a timeout");
+        assert_eq!(std::fs::read(&target).ok(), old);
+    }
+
+    #[test]
+    fn a_silent_scsynth_is_reported_dead_and_refuses_new_bounces() {
+        let (link, reg, _) = Fake::new().silent().start();
+        let (target, _) = target("dead", false);
+        let r = start(job(&link, &reg, &target, REPLY_TIMEOUT), &seq_for(&link), 0.0, 2.0, demo());
+        assert!(matches!(&r, Err(BounceEvent::Error { message }) if message == DEAD_MESSAGE), "got {:?}", r.err());
+        assert_eq!(reg.reserve(temp_path(&target)), Err(DEAD_MESSAGE.into()));
+    }
+
+    #[test]
+    fn cancel_while_ringing_out_leaves_no_file_and_frees_the_buffer_when_scsynth_confirms() {
+        let (link, reg, _) = Fake::new().delay("/b_free", 300).start();
+        let (target, old) = target("cancel-close", true);
+        let j = job(&link, &reg, &target, REPLY_TIMEOUT);
+        let (ids, cancel) = (j.ids, j.cancel.clone());
+        cancel_after(&cancel, 50);
         let t = Instant::now();
-        let cancelled_at = Mutex::new(None);
-        let r = start(link.sender().unwrap(), link.subscribe(), Ids::next(), &seq, Arc::default(), path.display().to_string(), 0.0, 2.0, snap, cancel, REPLY_TIMEOUT,
-            &|e| if matches!(e, BounceEvent::Cancelled) { *cancelled_at.lock().unwrap() = Some(t.elapsed()); });
-        assert_eq!(r.err(), Some(Stop::Cancelled(Pending::Write)));
-        let at = cancelled_at.into_inner().unwrap().expect("no Cancelled");
-        assert!(at < Duration::from_millis(200), "Cancelled only after {at:?}");
-        std::thread::sleep(Duration::from_millis(600)); // past the fake's /b_write: the file would exist now
-        assert!(!path.exists(), "an empty WAV was left behind");
-        assert!(arrived(&log, "/b_free").is_some_and(|f| f >= 400), "buffer freed before the write was done: {:?}", log.lock().unwrap());
-    }
-
-    /// An existing file the user chose to overwrite (distinct content, fresh path per test).
-    fn existing_file(name: &str) -> (std::path::PathBuf, Vec<u8>) {
-        let path = std::env::temp_dir().join(format!("sonicx-{name}-{}.wav", std::process::id()));
-        let content = format!("the user's old take: {name}").into_bytes();
-        std::fs::write(&path, &content).unwrap();
-        (path, content)
-    }
-
-    fn demo() -> Snapshot { serde_json::from_str(include_str!("../../tests/fixtures/demo.snapshot.json")).unwrap() }
-
-    #[test]
-    fn cancel_before_the_file_is_opened_keeps_an_existing_file() {
-        // scsynth confirms /b_alloc after 300 ms; Cancel at 50 ms — /b_write was never sent.
-        let (path, before) = existing_file("keep-alloc");
-        let (link, log) = recording(&[("/b_alloc", 300), ("/b_free", 0)]);
-        let seq = Mutex::new(Some(Sequencer::start(link.sender().unwrap(), |_| {})));
-        let cancel = Arc::new(AtomicBool::new(false));
-        let c = cancel.clone();
-        std::thread::spawn(move || { std::thread::sleep(Duration::from_millis(50)); c.store(true, Ordering::SeqCst); });
-        let r = start(link.sender().unwrap(), link.subscribe(), Ids::next(), &seq, Arc::default(), path.display().to_string(), 0.0, 2.0, demo(), cancel, REPLY_TIMEOUT, &|_| {});
-        assert!(matches!(r, Err(Stop::Cancelled(_))), "got {:?}", r.err());
-        assert_eq!(std::fs::read(&path).ok(), Some(before), "the user's existing file was deleted or changed");
-        assert!(arrived(&log, "/b_free").is_some(), "buffer not freed");
+        let e = watch(finished_watch(j, 4), |_| {});
+        assert_eq!(format!("{e:?}"), "Cancelled");
+        assert!(t.elapsed() < Duration::from_millis(200), "Cancel took {:?}", t.elapsed());
+        assert_ne!(reg.state(ids), BufState::Free, "freed before scsynth confirmed");
+        std::thread::sleep(Duration::from_millis(500));
+        assert_eq!(reg.state(ids), BufState::Free);
+        assert_eq!(std::fs::read(&target).ok(), old);
+        assert!(leftovers(&target).is_empty(), "left behind: {:?}", leftovers(&target));
     }
 
     #[test]
-    fn cancel_when_scsynth_could_not_open_the_file_keeps_it() {
-        // /b_write fails (scsynth can't open the path); the user had pressed Cancel meanwhile.
-        let (path, before) = existing_file("keep-fail");
-        let (link, log) = recording_with(&[("/b_alloc", 200), ("/b_free", 0), ("/b_close", 0)], &["/b_write"]);
-        let seq = Mutex::new(Some(Sequencer::start(link.sender().unwrap(), |_| {})));
-        let cancel = Arc::new(AtomicBool::new(false));
-        let c = cancel.clone();
-        std::thread::spawn(move || { std::thread::sleep(Duration::from_millis(100)); c.store(true, Ordering::SeqCst); });
-        let r = start(link.sender().unwrap(), link.subscribe(), Ids::next(), &seq, Arc::default(), path.display().to_string(), 0.0, 2.0, demo(), cancel, REPLY_TIMEOUT, &|_| {});
-        assert!(r.is_err());
-        std::thread::sleep(Duration::from_millis(300));
-        assert_eq!(std::fs::read(&path).ok(), Some(before), "a file scsynth never opened was deleted");
-        assert!(arrived(&log, "/b_free").is_some(), "buffer not freed");
-    }
-
-    #[test]
-    fn a_failed_start_after_opening_closes_and_frees_and_removes_the_empty_file() {
-        // The file is open (scsynth created it), then the engine is gone before playback starts.
-        let path = std::env::temp_dir().join(format!("sonicx-failed-start-{}.wav", std::process::id()));
-        let _ = std::fs::remove_file(&path);
-        let (link, log) = recording(&[("/b_alloc", 0), ("/b_write", 200), ("/b_close", 0), ("/b_free", 0)]);
-        let seq = Arc::new(Mutex::new(Some(Sequencer::start(link.sender().unwrap(), |_| {}))));
+    fn a_failed_start_cleans_up_only_after_the_recorder_would_start() {
+        // /b_write is confirmed after 100 ms; the engine is gone at 30 ms, so `play` fails right
+        // after the recorder's /s_new (timed at t0). Its cleanup must not run before t0.
+        let (link, reg, log) = Fake::new().delay("/b_write", 100).start();
+        let (target, _) = target("t0", false);
+        let seq = seq_for(&link);
         let s2 = seq.clone();
-        std::thread::spawn(move || { std::thread::sleep(Duration::from_millis(100)); s2.lock().unwrap().take(); });
-        let r = start(link.sender().unwrap(), link.subscribe(), Ids::next(), &seq, Arc::default(), path.display().to_string(), 0.0, 2.0, demo(), Arc::default(), REPLY_TIMEOUT, &|_| {});
-        assert_eq!(r.err(), Some(Stop::Failed("engine not running".into())));
-        let log_now = log.lock().unwrap().clone();
-        assert!(arrived(&log, "/b_close").is_some() && arrived(&log, "/b_free").is_some(), "file left open / buffer not freed: {log_now:?}");
-        assert!(!path.exists(), "the empty file of the failed bounce is still there");
+        std::thread::spawn(move || { std::thread::sleep(Duration::from_millis(30)); s2.lock().unwrap().take(); });
+        let r = start(job(&link, &reg, &target, REPLY_TIMEOUT), &seq, 0.0, 2.0, demo());
+        assert!(matches!(&r, Err(BounceEvent::Error { message }) if message == "engine not running"), "got {:?}", r.err());
+        let t0 = arrived(&log, "/s_new").expect("recorder never started").1.expect("recorder start not timed");
+        let cleanup = arrived(&log, "/n_free").expect("no cleanup").1;
+        assert!(cleanup.is_some_and(|c| c >= t0), "cleanup timed {cleanup:?}, the recorder starts at {t0}");
+        std::thread::sleep(Duration::from_millis(300));
+        assert!(leftovers(&target).is_empty(), "left behind: {:?}", leftovers(&target));
     }
 
     #[test]
-    fn a_write_that_times_out_queues_close_and_free_and_keeps_an_existing_file() {
-        // scsynth never confirms /b_write (stalled): Error after the timeout; whether it opened the
-        // file is unknown, so the user's existing file must stay; the buffer is still released.
-        let (path, before) = existing_file("keep-timeout");
-        let (link, log) = recording(&[("/b_alloc", 0), ("/b_free", 0)]);
-        let seq = Mutex::new(Some(Sequencer::start(link.sender().unwrap(), |_| {})));
-        let r = start(link.sender().unwrap(), link.subscribe(), Ids::next(), &seq, Arc::default(), path.display().to_string(), 0.0, 2.0, demo(), Arc::default(),
-            Duration::from_millis(200), &|_| {});
-        assert!(matches!(&r, Err(Stop::Failed(e)) if e.contains("no reply")), "got {:?}", r.err());
-        assert_eq!(std::fs::read(&path).ok(), Some(before), "the user's existing file was deleted or changed");
-        let log_now = log.lock().unwrap().clone();
-        assert!(arrived(&log, "/b_close").is_some() && arrived(&log, "/b_free").is_some(), "close/free not queued: {log_now:?}");
+    fn cancel_right_after_the_start_stops_the_recorder_after_it_starts() {
+        let (link, reg, log) = Fake::new().start();
+        let (target, _) = target("early", false);
+        let j = job(&link, &reg, &target, REPLY_TIMEOUT);
+        cancel_after(&j.cancel, 20);
+        let t0 = now_ms() + LEAD_MS;
+        let _ = watch(Watch { job: j, t0, end_ms: t0 + 2_000.0, late_before: 0 }, |_| {});
+        let at = arrived(&log, "/n_free").expect("no close sent").1;
+        assert!(at.is_some_and(|a| a >= t0), "close timed {at:?}, the recorder starts at {t0}");
     }
 
     #[test]
-    fn ids_stay_reserved_until_scsynth_confirmed_the_buffer_is_free() {
-        static POOL: IdPool = IdPool::new();
-        let a = POOL.take().unwrap();
-        let b = POOL.take().unwrap();
-        assert!(a.buf != b.buf && a.rec != b.rec && a.mon != b.mon, "{a:?} / {b:?}");
-        for ids in [a, b] {
-            assert!((4000..4016).contains(&ids.buf) && (199_950..199_982).contains(&ids.rec) && (199_950..199_982).contains(&ids.mon));
-            assert_ne!(ids.rec, ids.mon);
-        }
-        // a stalled scsynth never confirms: after 16 unconfirmed bounces there is nothing left
-        let rest: Vec<Ids> = (2..POOL_SIZE).map(|_| POOL.take().unwrap()).collect();
-        assert!(POOL.take().is_none(), "handed out ids whose buffer may still have queued commands");
-        a.release(); // scsynth confirmed a's /b_free
-        assert_eq!(POOL.take().map(|i| i.buf), Some(a.buf));
-        let _ = (b, rest);
+    fn starting_a_bounce_does_not_hold_the_sequencer_while_the_file_opens() {
+        let (link, reg, _) = Fake::new().delay("/b_alloc", 1_000).start();
+        let (target, _) = target("lock", false);
+        let seq = seq_for(&link);
+        let (s2, j) = (seq.clone(), job(&link, &reg, &target, REPLY_TIMEOUT));
+        let opening = std::thread::spawn(move || { let _ = start(j, &s2, 0.0, 2.0, demo()); });
+        std::thread::sleep(Duration::from_millis(300)); // start() is now waiting for /b_alloc
+        let free = seq.try_lock().is_ok();
+        let _ = opening;
+        assert!(free, "the sequencer was locked while waiting for scsynth — Stop / MIDI / quit would hang");
     }
 
     #[test]
-    fn the_slot_stays_taken_until_the_cancelled_bounce_has_cleaned_up() {
-        // scsynth confirms /b_alloc only after 300 ms; Cancel at 50 ms.
-        let (link, _) = recording(&[("/b_alloc", 300), ("/b_free", 0)]);
-        let seq = Arc::new(Mutex::new(Some(Sequencer::start(link.sender().unwrap(), |_| {}))));
-        let snap: Snapshot = serde_json::from_str(include_str!("../../tests/fixtures/demo.snapshot.json")).unwrap();
-        let slot = Arc::new(Slot::default());
-        let (tx, events) = std::sync::mpsc::channel();
-        let s2 = slot.clone();
-        let mut flag = None;
-        slot.launch(|cancel| {
-            flag = Some(cancel.clone());
-            spawn(link.sender().unwrap(), link.subscribe(), Ids::next(), seq, Arc::default(), "/tmp/slot.wav".into(), 0.0, 2.0, snap, cancel,
-                move |e| { let _ = tx.send(e); }, move || s2.free())
-        }).unwrap();
-        std::thread::sleep(Duration::from_millis(50));
-        flag.unwrap().store(true, Ordering::SeqCst); // what Slot::cancel does (independent of the slot's state)
-        assert!(matches!(events.recv_timeout(Duration::from_secs(1)), Ok(BounceEvent::Cancelled)));
-        let busy = slot.launch(|_| Ok(()));
-        assert!(matches!(&busy, Err(e) if e.contains("still closing")), "new bounce during the cleanup: {busy:?}");
-        std::thread::sleep(Duration::from_millis(500)); // cleanup done
-        assert!(slot.launch(|_| Ok(())).is_ok(), "slot still taken after the cleanup");
+    fn a_slow_server_opening_or_closing_the_file_is_not_a_failure() {
+        // Under CPU load scsynth confirmed /b_alloc after > 3 s and the close after > 5 s.
+        let (link, reg, _) = Fake::new().delay("/b_alloc", 4_000).delay("/b_free", 6_000).start();
+        let (target, _) = target("slow", false);
+        let mut j = job(&link, &reg, &target, REPLY_TIMEOUT);
+        j.cancel = Arc::default();
+        let w = start(j, &seq_for(&link), 0.0, 0.01, demo()).expect("slow open failed");
+        let e = watch(w, |_| {});
+        assert!(matches!(e, BounceEvent::Done { .. }), "got {e:?}");
     }
 
     #[test]
     fn starting_a_bounce_returns_at_once_while_scsynth_is_slow() {
-        // scsynth doesn't answer /b_alloc yet: the UI's start call must not wait for it.
-        let link = answering(&[]);
-        let seq = Arc::new(Mutex::new(Some(Sequencer::start(link.sender().unwrap(), |_| {}))));
-        let snap: Snapshot = serde_json::from_str(include_str!("../../tests/fixtures/demo.snapshot.json")).unwrap();
-        let cancel = Arc::new(AtomicBool::new(false));
+        let (link, reg, _) = Fake::new().never("/b_alloc").start();
+        let (target, _) = target("spawn", false);
+        let j = job(&link, &reg, &target, REPLY_TIMEOUT);
+        cancel_after(&j.cancel, 500);
         let (tx, events) = std::sync::mpsc::channel();
-        let c = cancel.clone();
-        std::thread::spawn(move || { std::thread::sleep(Duration::from_millis(500)); c.store(true, Ordering::SeqCst); });
         let t = Instant::now();
-        spawn(link.sender().unwrap(), link.subscribe(), Ids::next(), seq, Arc::default(), "/tmp/slow.wav".into(), 0.0, 2.0, snap, cancel,
-            move |e| { let _ = tx.send(e); }, || {}).unwrap();
+        spawn(j, seq_for(&link), 0.0, 2.0, demo(), move |e| { let _ = tx.send(e); }, || {}).unwrap();
         assert!(t.elapsed() < Duration::from_millis(100), "start blocked for {:?}", t.elapsed());
         let e = events.recv_timeout(Duration::from_secs(2)).expect("no event after cancel");
         assert!(matches!(e, BounceEvent::Cancelled), "got {e:?}");
     }
 
     #[test]
-    fn a_failed_start_frees_the_slot_for_the_next_bounce() {
+    fn the_slot_is_free_before_the_ui_hears_the_bounce_is_done() {
+        let (link, reg, _) = Fake::new().start();
+        let (target, _) = target("free-first", false);
+        let slot = Arc::new(Slot::default());
+        let (tx, events) = std::sync::mpsc::channel();
+        let (s2, s3) = (slot.clone(), slot.clone());
+        launch(&slot, &reg, &target, |cancel, ids, temp| {
+            let j = Job { out: link.sender().unwrap(), rx: link.subscribe(), reg: reg.clone(), ids, target: target.clone(), temp, cancel, late: Arc::default(), timeout: REPLY_TIMEOUT };
+            spawn(j, seq_for(&link), 0.0, 0.01, demo(),
+                move |e| { if !matches!(e, BounceEvent::Progress { .. }) { let _ = tx.send((e, s3.busy())); } },
+                move || s2.free())
+        }).unwrap();
+        let (e, busy) = events.recv_timeout(Duration::from_secs(20)).expect("no final event");
+        assert!(matches!(e, BounceEvent::Done { .. }), "got {e:?}");
+        assert_eq!(busy, None, "the UI heard Done while the slot was still taken");
+    }
+
+    #[test]
+    fn a_launch_that_cannot_start_gives_back_the_slot_and_the_buffer() {
+        let reg = Registry::quick();
         let slot = Slot::default();
-        assert_eq!(slot.launch(|_| Err("engine not running".into())), Err("engine not running".into()));
-        assert!(slot.launch(|_| Ok(())).is_ok(), "slot still taken after a failed start");
+        let mut got = None;
+        let r = launch(&slot, &reg, "/tmp/x.wav", |_, ids, _| { got = Some(ids); Err("no thread".into()) });
+        assert_eq!(r, Err("no thread".into()));
+        assert_eq!(slot.busy(), None, "slot still taken");
+        assert_eq!(reg.state(got.unwrap()), BufState::Free, "buffer still reserved");
     }
 
     #[test]
@@ -905,20 +859,10 @@ mod tests {
         let slot = Slot::default();
         slot.launch(|_| Ok(())).unwrap();
         assert_eq!(slot.launch(|_| Ok(())), Err("a bounce is already running".into()));
-        slot.free(); // the bounce thread ended
-        assert!(slot.launch(|_| Ok(())).is_ok());
-    }
-
-    #[test]
-    fn the_slot_says_why_a_new_bounce_must_wait() {
-        let slot = Slot::default();
-        assert_eq!(slot.busy(), None);
-        slot.launch(|_| Ok(())).unwrap();
         assert_eq!(slot.busy().as_deref(), Some("a bounce is already running"));
-        slot.cancel();
-        assert!(slot.busy().is_some_and(|w| w.contains("still closing")));
         slot.free();
         assert_eq!(slot.busy(), None);
+        assert!(slot.launch(|_| Ok(())).is_ok());
     }
 
     #[test]
@@ -931,192 +875,44 @@ mod tests {
     }
 
     #[test]
-    fn a_late_reply_for_another_buffer_does_not_confirm_this_close() {
-        // A stalled, abandoned bounce's /done /b_free arrives first; ours 300 ms later.
-        let server = std::net::UdpSocket::bind("127.0.0.1:0").unwrap();
-        let port = server.local_addr().unwrap().port();
-        std::thread::spawn(move || {
-            let mut buf = [0u8; 2048];
-            let Ok((n, from)) = server.recv_from(&mut buf) else { return };
-            let ours = bufnum_in(&buf[..n], "/b_free");
-            for (delay, b) in [(0, ours + 1_000), (300, ours)] {
-                std::thread::sleep(Duration::from_millis(delay));
-                let done = msg("/done", vec![OscType::String("/b_free".into()), OscType::Int(b)]);
-                let _ = server.send_to(&rosc::encoder::encode(&rosc::OscPacket::Message(done)).unwrap(), from);
-            }
-        });
-        let link = super::super::osc::OscLink::connect(port, |_| {}).unwrap();
-        let t = Instant::now();
-        let r = close_file(&link.sender().unwrap(), &link.subscribe(), Ids::next(), None, REPLY_TIMEOUT, &AtomicBool::new(false));
-        assert!(r.is_ok());
-        assert!(t.elapsed() >= Duration::from_millis(250), "took another buffer's /done as ours after {:?}", t.elapsed());
-    }
-
-    /// A fake scsynth that confirms every buffer command (with its bufnum) at once and logs each
-    /// packet as (addresses, timetag in unix ms; None = immediately).
-    #[allow(clippy::type_complexity)]
-    fn timetag_log(write_delay_ms: u64) -> (super::super::osc::OscLink, Arc<Mutex<Vec<(Vec<String>, Option<f64>)>>>) {
-        let server = std::net::UdpSocket::bind("127.0.0.1:0").unwrap();
-        let port = server.local_addr().unwrap().port();
-        let log = Arc::new(Mutex::new(Vec::new()));
-        let seen = log.clone();
-        std::thread::spawn(move || {
-            let mut buf = [0u8; 4096];
-            while let Ok((n, from)) = server.recv_from(&mut buf) {
-                let Ok((_, packet)) = rosc::decoder::decode_udp(&buf[..n]) else { continue };
-                let (msgs, at) = match packet {
-                    rosc::OscPacket::Bundle(b) => {
-                        let t = b.timetag;
-                        let at = (t.seconds != 0 || t.fractional != 1)
-                            .then(|| (t.seconds as f64 - 2_208_988_800.0) * 1000.0 + t.fractional as f64 / 4_294_967_296.0 * 1000.0);
-                        (b.content, at)
-                    }
-                    m => (vec![m], None),
-                };
-                let msgs: Vec<OscMessage> = msgs.into_iter().filter_map(|p| match p { rosc::OscPacket::Message(m) => Some(m), _ => None }).collect();
-                seen.lock().unwrap().push((msgs.iter().map(|m| m.addr.clone()).collect(), at));
-                for m in msgs.iter().filter(|m| m.addr.starts_with("/b_")) {
-                    let done = msg("/done", vec![OscType::String(m.addr.clone()), m.args.first().cloned().unwrap_or(OscType::Int(-1))]);
-                    let (out, delay) = (server.try_clone().unwrap(), if m.addr == "/b_write" { write_delay_ms } else { 0 });
-                    std::thread::spawn(move || {
-                        std::thread::sleep(Duration::from_millis(delay));
-                        let _ = out.send_to(&rosc::encoder::encode(&rosc::OscPacket::Message(done)).unwrap(), from);
-                    });
-                }
-            }
-        });
-        (super::super::osc::OscLink::connect(port, |_| {}).unwrap(), log)
-    }
-
-    /// The timetag of the first logged packet holding `addr` (None = sent for "immediately").
-    fn sent_at(log: &Mutex<Vec<(Vec<String>, Option<f64>)>>, addr: &str) -> Option<Option<f64>> {
-        log.lock().unwrap().iter().find(|(a, _)| a.iter().any(|x| x == addr)).map(|(_, at)| *at)
+    fn a_dead_scsynth_is_detected_before_a_bounce_gives_up_waiting() {
+        // A wait ends at REPLY_TIMEOUT; dead detection needs DEAD_AFTER of silence within it —
+        // otherwise every bounce only ever sees "no reply" and nothing is refused.
+        assert!(super::super::buffers::DEAD_AFTER < REPLY_TIMEOUT, "DEAD_AFTER {:?} ≥ REPLY_TIMEOUT {REPLY_TIMEOUT:?}", super::super::buffers::DEAD_AFTER);
     }
 
     #[test]
-    fn a_failed_start_cleans_up_only_after_the_recorder_would_start() {
-        // /b_write is confirmed after 100 ms; the engine is gone at 30 ms, so `play` fails right
-        // after the recorder's /s_new (timed at t0) went out. The cleanup's /n_free must not run
-        // before t0, or the recorder starts afterwards and never stops.
-        let (link, log) = timetag_log(100);
-        let seq = Arc::new(Mutex::new(Some(Sequencer::start(link.sender().unwrap(), |_| {}))));
-        let s2 = seq.clone();
-        std::thread::spawn(move || { std::thread::sleep(Duration::from_millis(30)); s2.lock().unwrap().take(); });
-        let path = std::env::temp_dir().join(format!("sonicx-t0-{}.wav", std::process::id()));
-        let r = start(link.sender().unwrap(), link.subscribe(), Ids::next(), &seq, Arc::default(), path.display().to_string(), 0.0, 2.0, demo(), Arc::default(), REPLY_TIMEOUT, &|_| {});
-        assert_eq!(r.err(), Some(Stop::Failed("engine not running".into())));
-        let t0 = sent_at(&log, "/s_new").expect("recorder never started").expect("recorder start not timed");
-        let cleanup = sent_at(&log, "/n_free").expect("no cleanup sent");
-        assert!(cleanup.is_some_and(|c| c >= t0), "cleanup timed {cleanup:?}, the recorder starts at {t0}");
+    fn a_start_without_a_running_engine_gives_the_buffer_back() {
+        // Nothing was sent to scsynth, so nothing will ever confirm a free: unreserve at once.
+        let (link, reg, _) = Fake::new().start();
+        let (target, _) = target("no-engine", false);
+        let j = job(&link, &reg, &target, REPLY_TIMEOUT);
+        let ids = j.ids;
+        let r = start(j, &Mutex::new(None), 0.0, 2.0, demo());
+        assert!(matches!(&r, Err(BounceEvent::Error { message }) if message == "engine not running"), "got {:?}", r.err());
+        assert_eq!(reg.state(ids), BufState::Free, "buffer reserved for good");
     }
 
     #[test]
-    fn cancel_right_after_the_start_stops_the_recorder_after_it_starts() {
-        // Cancel 20 ms in, before t0 (now + 150 ms): the close must be timed after the recorder's start.
-        let (link, log) = timetag_log(0);
-        let path = super::super::wav::tests::write_wav("cancel-early.wav", 44_100, false);
-        let cancel = Arc::new(AtomicBool::new(false));
-        let t0 = now_ms() + LEAD_MS;
-        let w = Watch {
-            out: link.sender().unwrap(), rx: link.subscribe(), path: path.display().to_string(), ids: Ids::next(), timeout: REPLY_TIMEOUT,
-            t0, end_ms: t0 + 2_000.0, cancel: cancel.clone(), late: Arc::default(), late_before: 0,
-        };
-        let c = cancel.clone();
-        std::thread::spawn(move || { std::thread::sleep(Duration::from_millis(20)); c.store(true, Ordering::SeqCst); });
-        watch(w, |_| {});
-        let at = sent_at(&log, "/n_free").expect("no close sent");
-        assert!(at.is_some_and(|a| a >= t0), "close timed {at:?}, the recorder starts at {t0}");
+    fn a_failed_rename_keeps_the_recording_under_a_visible_name() {
+        // The target can't be replaced (here: it is a folder; in practice locked by another app).
+        let (link, reg, _) = Fake::new().start();
+        let (target, _) = target("rename", false);
+        std::fs::create_dir_all(&target).unwrap();
+        let e = watch(finished_watch(job(&link, &reg, &target, REPLY_TIMEOUT), 2), |_| {});
+        let BounceEvent::Error { message } = e else { panic!("expected an error, got {e:?}") };
+        let kept = Path::new(&target).with_file_name("take (bounce).wav");
+        assert!(message.contains(&kept.display().to_string()), "message doesn't say where the recording is: {message}");
+        assert!(super::super::wav::info(&kept).is_ok(), "the finished recording is gone");
+        assert!(!leftovers(&target).iter().any(|n| n.contains("sonicx-bounce")), "temp file left: {:?}", leftovers(&target));
     }
 
     #[test]
-    fn a_confirmed_close_returns_the_ids_and_a_timeout_keeps_them() {
-        static POOL: IdPool = IdPool::new();
-        let confirmed = POOL.take().unwrap();
-        let link = slow_server(Some(0));
-        assert!(close_file(&link.sender().unwrap(), &link.subscribe(), confirmed, None, REPLY_TIMEOUT, &AtomicBool::new(false)).is_ok());
-        let stalled = POOL.take().unwrap();
-        assert_eq!(stalled.buf, confirmed.buf, "a confirmed close didn't return its ids");
-        let silent = slow_server(None);
-        assert!(close_file(&silent.sender().unwrap(), &silent.subscribe(), stalled, None, Duration::from_millis(200), &AtomicBool::new(false)).is_err());
-        assert_ne!(POOL.take().map(|i| i.buf), Some(stalled.buf), "ids of an unconfirmed close were handed out again");
-    }
-
-    #[test]
-    fn cleanup_after_cancel_gives_up_on_a_dead_server_soon() {
-        // scsynth never answers anything; Cancel while preparing. The bounce must end (slot free)
-        // after the short cleanup timeout, not after the 30 s reply timeout twice over.
-        let link = answering(&[]);
-        let seq = Arc::new(Mutex::new(Some(Sequencer::start(link.sender().unwrap(), |_| {}))));
-        let cancel = Arc::new(AtomicBool::new(false));
-        let (done_tx, done) = std::sync::mpsc::channel();
-        spawn(link.sender().unwrap(), link.subscribe(), Ids::next(), seq, Arc::default(), "/tmp/dead.wav".into(), 0.0, 2.0, demo(), cancel.clone(),
-            |_| {}, move || { let _ = done_tx.send(()); }).unwrap();
-        std::thread::sleep(Duration::from_millis(50));
-        cancel.store(true, Ordering::SeqCst);
-        let t = Instant::now();
-        assert!(done.recv_timeout(Duration::from_secs(3)).is_ok(), "bounce still cleaning up after {:?}", t.elapsed());
-    }
-
-    #[test]
-    fn a_slow_server_closing_the_file_is_not_a_failure() {
-        // Under CPU load scsynth confirmed /b_close after > 5 s; the file was fine.
-        let link = slow_server(Some(6_000));
-        let r = close_file(&link.sender().unwrap(), &link.subscribe(), Ids::next(), None, REPLY_TIMEOUT, &AtomicBool::new(false));
-        assert!(r.is_ok(), "close confirmed after 6 s, but: {r:?}");
-    }
-
-    #[test]
-    fn a_server_that_never_closes_the_file_is_an_error() {
-        let link = slow_server(None);
-        let r = close_file(&link.sender().unwrap(), &link.subscribe(), Ids::next(), None, Duration::from_millis(300), &AtomicBool::new(false));
-        assert!(matches!(r, Err(Wait::Timeout(e)) if e.contains("no reply")));
-    }
-
-    /// Run `watch` on a bounce that started 16 s ago (0.5 s song, so the 15 s tail cap ends it at
-    /// once) over a synthetic file of `file_s` seconds. Returns (bounce seconds, lost_seconds, file seconds after).
-    fn watch_file(name: &str, file_s: u32) -> (f64, f64, f64) {
-        let path = super::super::wav::tests::write_wav(name, file_s * 44_100, false);
-        let Some(BounceEvent::Done { seconds, lost_seconds, .. }) = watch_path(&path) else { panic!("not done") };
-        (seconds, lost_seconds, super::super::wav::info(&path).unwrap().frames() as f64 / 44_100.0)
-    }
-
-    /// The final event of `watch` on `path` (bounce as in `watch_file`, server confirms the close).
-    fn watch_path(path: &std::path::Path) -> Option<BounceEvent> {
-        let link = slow_server(Some(0));
-        let now = now_ms();
-        let w = Watch {
-            out: link.sender().unwrap(), rx: link.subscribe(), path: path.display().to_string(), ids: Ids::next(), timeout: REPLY_TIMEOUT,
-            t0: now - 16_000.0, end_ms: now - 15_500.0,
-            cancel: Arc::default(), late: Arc::default(), late_before: 0,
-        };
-        let events = Mutex::new(Vec::new());
-        watch(w, |e| events.lock().unwrap().push(e));
-        events.into_inner().unwrap().into_iter().find(|e| !matches!(e, BounceEvent::Progress { .. }))
-    }
-
-    #[test]
-    fn a_file_that_cannot_be_measured_is_still_a_finished_bounce() {
-        // scsynth closed the file fine, but the app can't read it as a WAV (odd header, no access):
-        // the bounce did happen, so report Done (without lost-audio info), not Error.
-        let path = std::env::temp_dir().join(format!("sonicx-odd-{}.wav", std::process::id()));
-        std::fs::write(&path, b"not a wav header").unwrap();
-        let e = watch_path(&path);
-        assert!(matches!(e, Some(BounceEvent::Done { lost_seconds, .. }) if lost_seconds == 0.0), "got {e:?}");
-    }
-
-    #[test]
-    fn watch_cuts_what_a_lagging_server_recorded_after_the_end() {
-        // scsynth was late to stop recording: the file holds 20 s for a 16 s bounce.
-        let (seconds, lost, file_s) = watch_file("lagged.wav", 20);
-        assert!((file_s - seconds).abs() < 0.01, "file {file_s:.3} s, bounce {seconds:.3} s");
-        assert_eq!(lost, 0.0, "nothing was lost");
-    }
-
-    #[test]
-    fn watch_reports_audio_lost_to_skipped_callbacks() {
-        // CoreAudio skipped callbacks: only 14 s of audio for a 16 s bounce.
-        let (seconds, lost, _) = watch_file("short.wav", 14);
-        assert!((lost - (seconds - 14.0)).abs() < 0.01, "lost {lost:.3} s, expected {:.3} s", seconds - 14.0);
+    fn temp_files_are_hidden_unique_and_next_to_the_target() {
+        let (a, b) = (temp_path("/x/y/take.wav"), temp_path("/x/y/take.wav"));
+        assert_ne!(a, b);
+        assert_eq!(a.parent(), Some(Path::new("/x/y")));
+        assert!(a.file_name().unwrap().to_string_lossy().starts_with(".take.wav.sonicx-bounce-"));
     }
 
     #[test]

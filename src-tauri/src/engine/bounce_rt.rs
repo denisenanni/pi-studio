@@ -30,6 +30,7 @@ struct Server {
     link: OscLink,
     late: Arc<AtomicU32>,
     seq: Mutex<Option<Sequencer>>,
+    reg: Arc<super::buffers::Registry>,
 }
 
 impl Server {
@@ -47,7 +48,11 @@ impl Server {
         .expect("spawn scsynth");
         let mut child = child;
         let link = connect_or_kill(&mut child, || OscLink::connect(PORT, |_| {})).unwrap_or_else(|e| panic!("osc link: {e}"));
-        let s = Self { child, link, late, seq: Mutex::new(None) };
+        // As in the app: one registry per server, fed by a long-lived listener.
+        let reg = Arc::new(super::buffers::Registry::new());
+        let (replies, r2) = (link.subscribe(), reg.clone());
+        std::thread::spawn(move || for m in replies { r2.on_reply(&m) });
+        let s = Self { child, link, late, seq: Mutex::new(None), reg };
         // A second scsynth hangs in CoreAudio start-up while another one (e.g. an open SonicX) holds
         // the device: say so instead of a bare timeout.
         if let Err(e) = s.link.request(msg("/status", vec![]), |m| m.addr == "/status.reply", Duration::from_millis(500), Duration::from_secs(15)) {
@@ -207,21 +212,21 @@ fn bounce_once(name: &str, tag: &str, load: bool) -> Bounced {
     let _ = std::fs::remove_file(&wav);
 
     let load = Load::new(if load { std::thread::available_parallelism().map_or(4, |n| n.get()) } else { 0 });
-    let w = bounce::start(
-        server.link.sender().unwrap(), server.link.subscribe(), bounce::Ids::next(), &server.seq, server.late.clone(),
-        wav.display().to_string(), 0.0, bars, snapshot, Arc::default(), std::time::Duration::from_secs(30), &|_| {},
-    )
-    .expect("bounce start");
+    let target = wav.display().to_string();
+    let temp = bounce::temp_path(&target);
+    let job = bounce::Job {
+        out: server.link.sender().unwrap(), rx: server.link.subscribe(), reg: server.reg.clone(),
+        ids: server.reg.reserve(temp.clone()).expect("a free buffer"), target, temp,
+        cancel: Arc::default(), late: server.late.clone(), timeout: bounce::REPLY_TIMEOUT,
+    };
+    let w = bounce::start(job, &server.seq, 0.0, bars, snapshot).unwrap_or_else(|e| panic!("bounce start: {e:?}"));
     // Load only while the song plays: a glitch there must be flagged. Kept on while the file is
     // finished, it stalls scsynth's audio thread so the close can never be confirmed (diagnosed
     // 2026-12-01) — the test would wait on itself.
     load.stop_at(w.end_ms);
-    let events = Mutex::new(Vec::new());
-    bounce::watch(w, |e| events.lock().unwrap().push(e));
+    let done = bounce::watch(w, |_| {});
     drop(load);
-
-    let done = events.into_inner().unwrap().into_iter().find(|e| !matches!(e, BounceEvent::Progress { .. }));
-    let Some(BounceEvent::Done { late, seconds, peak, lost_seconds: lost, .. }) = done else { panic!("bounce did not finish: {done:?}") };
+    let BounceEvent::Done { late, seconds, peak, lost_seconds: lost, .. } = done else { panic!("bounce did not finish: {done:?}") };
     let rate = wav_sample_rate(&wav);
     let frames = read_wav(&wav);
     let file_s = frames.len() as f64 / rate as f64;
@@ -292,14 +297,15 @@ fn bounce_rt_no_glitch_warning_without_load() {
 #[test]
 #[ignore = "realtime: needs the audio device — npm run test:bounce"]
 fn bounce_rt_cpu_load_produces_the_glitch_warning() {
-    // Busy cores don't always cause a dropout (about half the runs stay clean), so bounce up to 3
-    // times: every damaged file must carry the warning, and at least one run must be damaged —
+    // Busy cores don't always cause a dropout (about half the runs stay clean), so bounce up to 5
+    // times (3 left ~1 in 8 suites inconclusive): every damaged file must carry the warning, and
+    // at least one run must be damaged —
     // otherwise the test proved nothing and fails as inconclusive.
     let nrt_path = render(fixture("golden.song.json"), "bounce-rt-load");
     let nrt_rate = wav_sample_rate(&nrt_path);
     let nrt = read_wav(&nrt_path);
     let nrt = &nrt[(START_S * nrt_rate as f64) as usize..];
-    for run in 1..=3 {
+    for run in 1..=5 {
         let b = bounce_fixture("golden.song.json", &format!("load{run}"), true);
         let windows = ((b.song_s / 0.02) as usize).min(b.frames.len() / (b.rate as usize / 50));
         let off = compare(&envelope_with(&b.frames, b.rate as usize / 50)[..windows], &envelope_with(nrt, (nrt_rate / 50) as usize)[..windows]).len();

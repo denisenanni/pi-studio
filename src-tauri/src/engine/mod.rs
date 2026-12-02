@@ -1,6 +1,7 @@
 //! Native audio engine: owns the scsynth child process and the OSC link to it.
 
 pub mod bounce;
+pub mod buffers;
 #[cfg(test)]
 mod bounce_rt;
 #[cfg(test)]
@@ -76,6 +77,9 @@ pub struct Engine {
     late: Arc<AtomicU32>,
     /// Cancel flag of the bounce in progress, if any.
     bounce: bounce::Slot,
+    /// The bounce buffers as this scsynth reports them; a new one with every boot (nothing of an
+    /// old server's state carries over).
+    buffers: Mutex<Option<Arc<buffers::Registry>>>,
 }
 
 impl Engine {
@@ -137,6 +141,15 @@ impl Engine {
             Ok(hub) => *self.midi.lock().unwrap() = Some(hub),
             Err(e) => self.emit_log(app, format!("[midi] unavailable: {e}")),
         }
+        // The bounce buffers' only source of truth: every reply from this scsynth, for as long as
+        // its link lives (the thread ends when the link is dropped).
+        let registry = Arc::new(buffers::Registry::new());
+        let (replies, reg) = (link.subscribe(), registry.clone());
+        std::thread::Builder::new()
+            .name("sonicx-buffers".into())
+            .spawn(move || for m in replies { reg.on_reply(&m) })
+            .map_err(|e| e.to_string())?;
+        *self.buffers.lock().unwrap() = Some(registry);
         *self.link.lock().unwrap() = Some(link);
 
         let result = (|| {
@@ -285,25 +298,27 @@ impl Engine {
     /// Returns at once (scsynth may take seconds to open the file); everything after — progress,
     /// result, a failed start — arrives as `engine://bounce` events.
     pub fn bounce_start(&self, app: &AppHandle, path: String, from_bar: f64, to_bar: f64, snapshot: Snapshot) -> Result<(), String> {
-        self.bounce.launch(|cancel| {
-            if self.sequencer.lock().unwrap().is_none() {
-                return Err("engine not running".into());
-            }
+        if self.sequencer.lock().unwrap().is_none() {
+            return Err("engine not running".into());
+        }
+        let reg = self.buffers.lock().unwrap().clone().ok_or("engine not running")?;
+        let target = path.clone();
+        bounce::launch(&self.bounce, &reg, &target, |cancel, ids, temp| {
             let (out, rx) = self.with_link(|l| Ok((l.sender()?, l.subscribe())))?;
-            // Ids still waiting for scsynth's /b_free stay reserved; all 16 waiting = scsynth is stuck.
-            let ids = bounce::IDS.take().ok_or("scsynth isn't responding — restart the audio engine")?;
+            let job = bounce::Job { out, rx, reg: reg.clone(), ids, target: path, temp, cancel, late: self.late.clone(), timeout: bounce::REPLY_TIMEOUT };
             let (app, done_app) = (app.clone(), app.clone());
-            bounce::spawn(out, rx, ids, self.sequencer.clone(), self.late.clone(), path, from_bar, to_bar, snapshot, cancel,
+            bounce::spawn(job, self.sequencer.clone(), from_bar, to_bar, snapshot,
                 move |e| { let _ = app.emit(EVENT_BOUNCE, e); },
-                // Not on the final event: after a Cancel, scsynth may still be closing the file.
                 move || done_app.state::<Engine>().bounce.free(),
             )
-            .inspect_err(|_| ids.release()) // no thread, so nothing was sent for these ids
         })
     }
 
     /// Why a bounce can't start right now (running, or a cancelled one still closing), if so.
     pub fn bounce_busy(&self) -> Option<String> {
+        if self.buffers.lock().unwrap().as_ref().is_some_and(|r| r.is_dead()) {
+            return Some(buffers::DEAD_MESSAGE.into());
+        }
         self.bounce.busy()
     }
 
@@ -346,6 +361,8 @@ impl Engine {
         drop(self.midi.lock().unwrap().take());
         drop(self.sequencer.lock().unwrap().take());
         self.samples.lock().unwrap().clear();
+        // The buffer registry describes this scsynth only; the next boot gets a fresh one.
+        self.buffers.lock().unwrap().take();
         if let Some(l) = self.link.lock().unwrap().take() {
             let _ = l.send(osc::msg("/quit", vec![]));
         }
@@ -409,4 +426,17 @@ fn quit_stale_server(port: u16) {
     let quit = rosc::encoder::encode(&rosc::OscPacket::Message(osc::msg("/quit", vec![]))).unwrap_or_default();
     let _ = sock.send_to(&quit, ("127.0.0.1", port));
     std::thread::sleep(Duration::from_millis(400));
+}
+
+#[cfg(test)]
+mod engine_tests {
+    use super::*;
+
+    #[test]
+    fn shutdown_drops_the_buffer_registry_with_its_scsynth() {
+        let engine = Engine::default();
+        *engine.buffers.lock().unwrap() = Some(Arc::new(buffers::Registry::new()));
+        engine.shutdown();
+        assert!(engine.buffers.lock().unwrap().is_none(), "a registry outlived its scsynth");
+    }
 }

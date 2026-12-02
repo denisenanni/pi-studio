@@ -53,7 +53,13 @@ let exporting = false;
 async function exportAudioOnce(d: ExportAudioDeps): Promise<void> {
   // The menu stays usable under the overlay; a second start would replace and then close the
   // running bounce's overlay (its Cancel with it).
-  const busy = await d.busyReason();
+  let busy: string | null;
+  try {
+    busy = await d.busyReason();
+  } catch (err) {
+    d.onMessage(`Bounce failed: ${String(err).replace(/^Error: /, "")}`, true);
+    return;
+  }
   if (busy) { d.onMessage(busy); return; }
   const range = bounceRange(d.project);
   if (!range) { d.onMessage("Nothing to bounce: the song has no regions"); return; }
@@ -95,4 +101,16 @@ export function bounceStatusText(seconds: number, total: number): string {
   if (total <= 0) return "Preparing…";
   if (seconds >= total) return "Letting effects ring out…";
   return `${clock(seconds)} / ${clock(total)}`;
+}
+
+/** Whether the bounce overlay is up — set synchronously by `started` / `failed` (an Export fired
+ *  before React re-renders must already see it) and kept in step with the rendered overlay by `sync`. */
+export function overlayGuard() {
+  let active = false;
+  return {
+    started: () => { active = true; },
+    failed: () => { active = false; },
+    sync: (open: boolean) => { active = open; },
+    active: () => active,
+  };
 }

@@ -9,7 +9,7 @@ import { useDocument } from "../project/useDocument";
 import { midiSetTarget } from "../engine/midi";
 import { bounceCancel, onBounce } from "../engine/transport";
 import { BounceOverlay } from "./BounceOverlay";
-import { applyBounceEvent, type BounceOverlayState } from "../project/bounce";
+import { applyBounceEvent, overlayGuard, type BounceOverlayState } from "../project/bounce";
 import { KeyboardPanel } from "./KeyboardPanel";
 import { useMidiNoteEngine } from "./midiNotes";
 import { useRecorder, type RecQuantize } from "../project/useRecorder";
@@ -99,8 +99,8 @@ export function AppShell() {
 
   // Bounce in progress (realtime): overlay + result messages.
   const [bounce, setBounce] = useState<BounceOverlayState>(null);
-  const bouncingRef = useRef(false);
-  bouncingRef.current = bounce !== null;
+  const bounceGuard = useRef(overlayGuard()).current;
+  bounceGuard.sync(bounce !== null);
   useEffect(() => onBounce((e) => {
     setBounce((b) => applyBounceEvent(b, e).overlay);
     const { toast } = applyBounceEvent(null, e); // the message doesn't depend on the overlay
@@ -133,10 +133,10 @@ export function AppShell() {
     recorderCancelRef.current();
     if (playback.isPlaying()) stop();
   }, [playback, stop]);
-  // bouncingRef is also set here, not only on render: an Export fired before the re-render must see it.
-  const onBounceStarted = useCallback((fileName: string) => { bouncingRef.current = true; setBounce({ name: fileName, seconds: 0, total: 0 }); }, []);
-  const onBounceStartFailed = useCallback(() => { bouncingRef.current = false; setBounce(null); }, []);
-  const isBouncing = useCallback(() => bouncingRef.current, []);
+  // The guard is also set here, not only on render: an Export fired before the re-render must see it.
+  const onBounceStarted = useCallback((fileName: string) => { bounceGuard.started(); setBounce({ name: fileName, seconds: 0, total: 0 }); }, [bounceGuard]);
+  const onBounceStartFailed = useCallback(() => { bounceGuard.failed(); setBounce(null); }, [bounceGuard]);
+  const isBouncing = useCallback(() => bounceGuard.active(), [bounceGuard]);
   const doc = useDocument({ project, dispatch, onMessage: showToast, onEditCommand, onBeforeLoad, onBeforeBounce, onBounceStarted, onBounceStartFailed, isBouncing });
   const exportSong = doc.exportCode;
 
@@ -151,7 +151,7 @@ export function AppShell() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       // While bouncing, only Esc (cancel) does anything.
-      if (bouncingRef.current) {
+      if (bounceGuard.active()) {
         e.preventDefault();
         if (e.key === "Escape") bounceCancel();
         return;

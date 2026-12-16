@@ -42,12 +42,12 @@ describe(".sonicx save / load", () => {
     expect(p.bpm).toBe(300);
     expect([p.regions[0].startBar, p.regions[0].lengthBars]).toEqual([0, 0.25]);
   });
-  it("refuses a song from a newer SonicX", () => {
-    expect(() => parseProject(JSON.stringify({ format: "sonicx", version: FILE_VERSION + 1, project: {} }))).toThrow(/newer SonicX/);
+  it("refuses a song from a newer PiStudio", () => {
+    expect(() => parseProject(JSON.stringify({ format: "sonicx", version: FILE_VERSION + 1, project: {} }))).toThrow(/newer PiStudio/);
   });
   it("explains bad files", () => {
     expect(() => parseProject("{oops")).toThrow(/not valid JSON/);
-    expect(() => parseProject(JSON.stringify({ format: "other", project: {} }))).toThrow(/isn't a SonicX song/);
+    expect(() => parseProject(JSON.stringify({ format: "other", project: {} }))).toThrow(/isn't a PiStudio song/);
   });
   it("names the song after the file", () => {
     expect(songNameFromPath("/Users/me/Songs/My Song.sonicx")).toBe("My Song");

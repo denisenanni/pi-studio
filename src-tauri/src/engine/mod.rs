@@ -146,7 +146,7 @@ impl Engine {
         let registry = Arc::new(buffers::Registry::new());
         let (replies, reg) = (link.subscribe(), registry.clone());
         std::thread::Builder::new()
-            .name("sonicx-buffers".into())
+            .name("pistudio-buffers".into())
             .spawn(move || for m in replies { reg.on_reply(&m) })
             .map_err(|e| e.to_string())?;
         *self.buffers.lock().unwrap() = Some(registry);

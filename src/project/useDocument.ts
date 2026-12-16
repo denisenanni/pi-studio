@@ -66,9 +66,9 @@ export function useDocument(opts: {
     if (markSavedNext.current) { savedRef.current = project; markSavedNext.current = false; force((n) => n + 1); }
   }, [project]);
 
-  // Window title: "● Song — SonicX" while unsaved.
+  // Window title: "● Song — PiStudio" while unsaved.
   useEffect(() => {
-    void getCurrentWindow().setTitle(`${dirty ? "● " : ""}${project.name} — SonicX`).catch(() => {});
+    void getCurrentWindow().setTitle(`${dirty ? "● " : ""}${project.name} — PiStudio`).catch(() => {});
   }, [dirty, project.name]);
 
   // Open Recent menu.
@@ -115,7 +115,7 @@ export function useDocument(opts: {
     const target = await save({
       title: "Save Song",
       defaultPath: `${live.current.project.name || "Untitled"}.${FILE_EXT}`,
-      filters: [{ name: "SonicX Song", extensions: [FILE_EXT] }],
+      filters: [{ name: "PiStudio Song", extensions: [FILE_EXT] }],
     });
     if (!target) return false;
     return writeTo(target.endsWith(`.${FILE_EXT}`) ? target : `${target}.${FILE_EXT}`);
@@ -127,7 +127,7 @@ export function useDocument(opts: {
   const confirmDiscard = useCallback(async (): Promise<boolean> => {
     if (!dirtyRef.current) return true;
     const answer = await message(`Do you want to save the changes you made to “${live.current.project.name}”?`, {
-      title: "SonicX",
+      title: "PiStudio",
       kind: "warning",
       buttons: { yes: "Save", no: "Don't Save", cancel: "Cancel" },
     });
@@ -153,7 +153,7 @@ export function useDocument(opts: {
 
   const openDialog = useCallback(async () => {
     if (!(await confirmDiscard())) return;
-    const picked = await open({ title: "Open Song", multiple: false, filters: [{ name: "SonicX Song", extensions: [FILE_EXT] }] });
+    const picked = await open({ title: "Open Song", multiple: false, filters: [{ name: "PiStudio Song", extensions: [FILE_EXT] }] });
     if (typeof picked === "string") await openPath(picked);
   }, [confirmDiscard, openPath]);
 
@@ -301,8 +301,8 @@ export function useDocument(opts: {
           const p = parseProject(a.file);
           const when = new Date(a.savedAt).toLocaleString();
           const answer = await message(
-            `SonicX didn't close properly. Restore your unsaved changes to “${p.name}” from ${when}?`,
-            { title: "SonicX", kind: "warning", buttons: { ok: "Restore", cancel: "Discard" } },
+            `PiStudio didn't close properly. Restore your unsaved changes to “${p.name}” from ${when}?`,
+            { title: "PiStudio", kind: "warning", buttons: { ok: "Restore", cancel: "Discard" } },
           );
           if (answer === "Restore" || answer === "Ok") {
             loadProject(p, a.path);

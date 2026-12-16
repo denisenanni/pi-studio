@@ -1,8 +1,8 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "SonicX",
+  "productName": "PiStudio",
   "version": "0.1.0",
-  "identifier": "dev.sonicx.app",
+  "identifier": "dev.pistudio.app",
   "build": {
     "beforeDevCommand": "npm run fetch-engine && npm run dev",
     "devUrl": "http://localhost:1420",
@@ -12,7 +12,7 @@
   "app": {
     "windows": [
       {
-        "title": "SonicX",
+        "title": "PiStudio",
         "width": 1280,
         "height": 800,
         "backgroundThrottling": "disabled"

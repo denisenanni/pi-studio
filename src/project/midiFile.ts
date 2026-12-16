@@ -1,7 +1,7 @@
 // Standard MIDI Files (.mid) — export the arrangement for other DAWs, import parts from them.
 //
 // Export: SMF type 1, 480 PPQ. Track 0 holds name, tempo and time signature; then one MIDI track
-// per SonicX track. Synth tracks get their own channel; drum-like sample tracks go to channel 10
+// per PiStudio track. Synth tracks get their own channel; drum-like sample tracks go to channel 10
 // with General MIDI drum notes; other samples (loops, ambient…) play note C4 on their own channel.
 // Import: melodic parts → Rhodey synth tracks; channel 10 → one sample track per drum sound.
 
@@ -68,7 +68,7 @@ function trackChunk(events: TimedEvent[]): number[] {
 
 export function exportMidi(project: Project): Uint8Array {
   const [beats, denom] = project.timeSignature;
-  const ticksPerBar = PPQ * beats; // SonicX beats are quarter notes
+  const ticksPerBar = PPQ * beats; // PiStudio beats are quarter notes
   const tempo = Math.round(60_000_000 / project.bpm);
   const conductor: TimedEvent[] = [
     { tick: 0, order: 0, data: meta(0x03, text(project.name)) },
@@ -183,7 +183,7 @@ function parseSmf(bytes: Uint8Array) {
 
 export type MidiImport = { tracks: Track[]; regions: Region[]; bpm: number | null; timeSignature: [number, number] | null; noteCount: number };
 
-/** Turn a .mid file into SonicX tracks + regions (positions in the target project's bars). */
+/** Turn a .mid file into PiStudio tracks + regions (positions in the target project's bars). */
 export function importMidi(bytes: Uint8Array, project: Project, fileName: string): MidiImport {
   const smf = parseSmf(bytes);
   if (!smf.notes.length) throw new Error("This MIDI file has no notes.");

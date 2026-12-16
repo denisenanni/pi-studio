@@ -1,4 +1,4 @@
-// SonicX project model: tracks with regions placed on a bar timeline.
+// PiStudio project model: tracks with regions placed on a bar timeline.
 // A region holds a pattern (notes or drum steps) that repeats to fill the region's length.
 
 export type RrandRange = [number, number];

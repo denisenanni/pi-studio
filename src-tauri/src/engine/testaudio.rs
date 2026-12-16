@@ -79,7 +79,7 @@ fn score(f: Fixture) -> (Vec<u8>, f64) {
 
 /// Render the fixture song to a WAV with the bundled scsynth in non-realtime mode.
 pub fn render(f: Fixture, tag: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("sonicx-golden-{}-{tag}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("pistudio-golden-{}-{tag}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let (bytes, _) = score(f);
     let score_path = dir.join("score.osc");

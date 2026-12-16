@@ -107,7 +107,7 @@ fn midi_set_target(engine: State<'_, Engine>, target: Option<LiveTarget>) {
 fn midi_play(engine: State<'_, Engine>, note: u8, velocity: u8) {
     let note = note.min(127);
     let bytes = if velocity > 0 { [0x90, note, velocity.min(127)] } else { [0x80, note, 0] };
-    engine.midi_inject(&bytes, "SonicX Keyboard");
+    engine.midi_inject(&bytes, "PiStudio Keyboard");
 }
 
 #[tauri::command]

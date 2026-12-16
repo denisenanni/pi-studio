@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Fetch the audio engine SonicX bundles: scsynth (+ its libraries and plugins), Sonic Pi's
+# Fetch the audio engine PiStudio bundles: scsynth (+ its libraries and plugins), Sonic Pi's
 # synthdefs and samples, from a pinned Sonic Pi release. Output: src-tauri/resources/engine/
 # (git-ignored), which Tauri ships inside the app. Safe to run repeatedly: skips when up to date.
 
@@ -67,7 +67,7 @@ ditto "$RES/etc/doc/LICENSE.md" "$TMP/licenses/SONIC-PI-LICENSE.md"
 ditto "$SC/README.md" "$TMP/licenses/SUPERCOLLIDER-README.md"
 
 cat > "$TMP/NOTICE.md" <<EOF
-# Third-party components bundled with SonicX
+# Third-party components bundled with PiStudio
 
 Taken unmodified from Sonic Pi ${SP_VERSION} (${DMG_NAME}).
 

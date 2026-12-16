@@ -166,7 +166,7 @@ impl Sequencer {
     {
         let (tx, rx) = mpsc::channel::<Cmd>();
         let handle = thread::Builder::new()
-            .name("sonicx-sequencer".into())
+            .name("pistudio-sequencer".into())
             .spawn(move || {
                 let mut st = State::new(Box::new(out), Box::new(on_event), Box::new(now_ms), now_ms() as u64);
                 loop {

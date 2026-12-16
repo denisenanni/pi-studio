@@ -1,4 +1,4 @@
-// SonicX icon set — simple original stroke icons (24×24 viewBox).
+// PiStudio icon set — simple original stroke icons (24×24 viewBox).
 
 import type { SVGProps } from "react";
 

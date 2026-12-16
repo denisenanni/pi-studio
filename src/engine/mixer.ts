@@ -102,7 +102,7 @@ export function initMixer(): boolean {
 function freeSlot(): number {
   const used = new Set([...nodes.values()].map((n) => n.slot));
   for (let i = 0; i < MAX_TRACK_SLOTS; i++) if (!used.has(i)) return i;
-  throw new Error("SonicX: out of track buses");
+  throw new Error("PiStudio: out of track buses");
 }
 
 /** Bring the scsynth graph in line with the project's tracks (create/free/update strips). */

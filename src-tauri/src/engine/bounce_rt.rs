@@ -53,10 +53,10 @@ impl Server {
         let (replies, r2) = (link.subscribe(), reg.clone());
         std::thread::spawn(move || for m in replies { r2.on_reply(&m) });
         let s = Self { child, link, late, seq: Mutex::new(None), reg };
-        // A second scsynth hangs in CoreAudio start-up while another one (e.g. an open SonicX) holds
+        // A second scsynth hangs in CoreAudio start-up while another one (e.g. an open PiStudio) holds
         // the device: say so instead of a bare timeout.
         if let Err(e) = s.link.request(msg("/status", vec![]), |m| m.addr == "/status.reply", Duration::from_millis(500), Duration::from_secs(15)) {
-            panic!("{e} — test scsynth not answering; quit SonicX (and any other scsynth) and retry");
+            panic!("{e} — test scsynth not answering; quit PiStudio (and any other scsynth) and retry");
         }
         // Register like the app does: the level monitor's replies only go to notified clients.
         send_once(&s.link, msg("/notify", vec![OscType::Int(1)]), Duration::from_secs(5));
@@ -206,7 +206,7 @@ fn bounce_once(name: &str, tag: &str, load: bool) -> Bounced {
     let song_s = bars * snapshot.beats_per_bar * 60.0 / snapshot.bpm;
     let server = Server::boot(&f);
 
-    let dir = std::env::temp_dir().join(format!("sonicx-bounce-rt-{}-{tag}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("pistudio-bounce-rt-{}-{tag}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let wav = dir.join("out.wav");
     let _ = std::fs::remove_file(&wav);

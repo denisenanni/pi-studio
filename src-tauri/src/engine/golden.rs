@@ -15,7 +15,7 @@ fn golden() -> super::testaudio::Fixture { fixture("golden.song.json") }
 #[test]
 fn golden_two_bars_sound_like_the_reference() {
     let wav = render(golden(), "check");
-    if std::env::var("SONICX_UPDATE_GOLDEN").is_ok() {
+    if std::env::var("PISTUDIO_UPDATE_GOLDEN").is_ok() {
         std::fs::create_dir_all(reference().parent().unwrap()).unwrap();
         std::fs::copy(&wav, reference()).unwrap();
         eprintln!("updated {}", reference().display());

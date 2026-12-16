@@ -1,7 +1,7 @@
 //! Native macOS menu bar. Items with app logic (New, Open, Save, Undo, …) just forward their id to
 //! the frontend as a `menu` event; standard editing items (Cut/Copy/Paste) are the system ones.
 //! Undo/Redo/Select All are custom on purpose: the system versions would swallow ⌘Z/⌘A before the
-//! web view sees them, and SonicX's undo lives in the frontend.
+//! web view sees them, and PiStudio's undo lives in the frontend.
 
 use std::sync::Mutex;
 
@@ -22,7 +22,7 @@ fn item(app: &AppHandle, id: &str, label: &str, accel: Option<&str>) -> tauri::R
 }
 
 pub fn build(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
-    let app_menu = SubmenuBuilder::new(app, "SonicX")
+    let app_menu = SubmenuBuilder::new(app, "PiStudio")
         .about(None)
         .separator()
         .services()
@@ -31,7 +31,7 @@ pub fn build(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
         .hide_others()
         .show_all()
         .separator()
-        .item(&item(app, "quit", "Quit SonicX", Some("CmdOrCtrl+Q"))?)
+        .item(&item(app, "quit", "Quit PiStudio", Some("CmdOrCtrl+Q"))?)
         .build()?;
 
     let recent = SubmenuBuilder::with_id(app, "recent", "Open Recent")

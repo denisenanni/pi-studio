@@ -24,7 +24,7 @@ const NODE_BASE: i32 = 199_950;
 pub const DEAD_AFTER: Duration = Duration::from_secs(60);
 /// While waiting, ask scsynth for `/status` this often — a live server always answers.
 pub const PROBE_EVERY: Duration = Duration::from_secs(2);
-pub const DEAD_MESSAGE: &str = "Audio engine stopped responding, restart SonicX";
+pub const DEAD_MESSAGE: &str = "Audio engine stopped responding, restart PiStudio";
 #[cfg(test)]
 pub const QUICK_DEAD_AFTER: Duration = Duration::from_millis(300);
 pub const ALL_BUSY: &str = "scsynth is still finishing earlier bounces — try again in a moment";
@@ -252,7 +252,7 @@ mod tests {
     fn fail(cmd: &str, buf: i32) -> OscMessage { msg("/fail", vec![OscType::String(cmd.into()), OscType::String("err".into()), OscType::Int(buf)]) }
     fn fail_without_buf(cmd: &str) -> OscMessage { msg("/fail", vec![OscType::String(cmd.into()), OscType::String("err".into())]) }
     fn temp(name: &str) -> PathBuf {
-        std::env::temp_dir().join(format!(".sonicx-reg-{name}-{}.wav", std::process::id()))
+        std::env::temp_dir().join(format!(".pistudio-reg-{name}-{}.wav", std::process::id()))
     }
     static NO: AtomicBool = AtomicBool::new(false);
     const SHORT: Duration = Duration::from_millis(100);

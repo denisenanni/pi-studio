@@ -3,7 +3,7 @@
 //! scsynth, its plugins, the synthdefs and the samples are bundled with the app
 //! (`engine/` in the resource dir; fetched by `scripts/fetch-engine.sh` into
 //! `src-tauri/resources/engine/`). Dev and release builds use the same files.
-//! Override the location with the `SONICX_ENGINE_DIR` environment variable.
+//! Override the location with the `PISTUDIO_ENGINE_DIR` environment variable.
 
 use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
@@ -27,7 +27,7 @@ pub struct EnginePaths {
 
 impl EnginePaths {
     pub fn resolve(app: &AppHandle) -> Result<Self, String> {
-        let root = match std::env::var("SONICX_ENGINE_DIR") {
+        let root = match std::env::var("PISTUDIO_ENGINE_DIR") {
             Ok(dir) => PathBuf::from(dir),
             Err(_) => app.path().resource_dir().map_err(|e| format!("no resource dir: {e}"))?.join("engine"),
         };

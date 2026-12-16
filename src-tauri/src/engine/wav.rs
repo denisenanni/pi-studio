@@ -126,7 +126,7 @@ pub mod tests {
     fn unique_dir() -> std::path::PathBuf {
         static NEXT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
         let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
-        let dir = std::env::temp_dir().join(format!("sonicx-wav-{}-{n}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("pistudio-wav-{}-{n}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         dir
     }

@@ -123,7 +123,7 @@ pub fn temp_path(target: &str) -> PathBuf {
     let t = Path::new(target);
     let dir = t.parent().filter(|d| !d.as_os_str().is_empty()).unwrap_or(Path::new("."));
     let name = t.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| "bounce.wav".into());
-    dir.join(format!(".{name}.sonicx-bounce-{}-{}.wav", std::process::id(), N.fetch_add(1, Ordering::SeqCst)))
+    dir.join(format!(".{name}.pistudio-bounce-{}-{}.wav", std::process::id(), N.fetch_add(1, Ordering::SeqCst)))
 }
 
 /// Everything one bounce talks to scsynth with.
@@ -294,7 +294,7 @@ pub fn spawn(
     emit: impl Fn(BounceEvent) + Send + 'static, finished: impl FnOnce() + Send + 'static,
 ) -> Result<(), String> {
     std::thread::Builder::new()
-        .name("sonicx-bounce".into())
+        .name("pistudio-bounce".into())
         .spawn(move || {
             let last = match start(j, &seq, from_bar, to_bar, snapshot) {
                 Ok(w) => watch(w, &emit),
@@ -573,7 +573,7 @@ mod tests {
 
     /// A target path; with `existing`, a file the user chose to overwrite (its bytes returned).
     fn target(name: &str, existing: bool) -> (String, Option<Vec<u8>>) {
-        let dir = std::env::temp_dir().join(format!("sonicx-bounce-{name}-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("pistudio-bounce-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("take.wav");
@@ -904,7 +904,7 @@ mod tests {
         let kept = Path::new(&target).with_file_name("take (bounce).wav");
         assert!(message.contains(&kept.display().to_string()), "message doesn't say where the recording is: {message}");
         assert!(super::super::wav::info(&kept).is_ok(), "the finished recording is gone");
-        assert!(!leftovers(&target).iter().any(|n| n.contains("sonicx-bounce")), "temp file left: {:?}", leftovers(&target));
+        assert!(!leftovers(&target).iter().any(|n| n.contains("pistudio-bounce")), "temp file left: {:?}", leftovers(&target));
     }
 
     #[test]
@@ -912,7 +912,7 @@ mod tests {
         let (a, b) = (temp_path("/x/y/take.wav"), temp_path("/x/y/take.wav"));
         assert_ne!(a, b);
         assert_eq!(a.parent(), Some(Path::new("/x/y")));
-        assert!(a.file_name().unwrap().to_string_lossy().starts_with(".take.wav.sonicx-bounce-"));
+        assert!(a.file_name().unwrap().to_string_lossy().starts_with(".take.wav.pistudio-bounce-"));
     }
 
     #[test]

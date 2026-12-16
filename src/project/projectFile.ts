@@ -21,7 +21,7 @@ const bool = (v: unknown, d = false) => (typeof v === "boolean" ? v : d);
 const numRecord = (v: unknown): Record<string, number> =>
   isObj(v) ? Object.fromEntries(Object.entries(v).filter(([, x]) => typeof x === "number" && Number.isFinite(x))) as Record<string, number> : {};
 
-/** Synth names older SonicX versions saved that have no synthdef of that name. */
+/** Synth names older PiStudio versions saved that have no synthdef of that name. */
 const RENAMED_SYNTHS: Record<string, string> = { bass: "bass_foundation" };
 const renamedSynth = (name: string): string =>
   Object.prototype.hasOwnProperty.call(RENAMED_SYNTHS, name) ? RENAMED_SYNTHS[name] : name;
@@ -29,9 +29,9 @@ const renamedSynth = (name: string): string =>
 /** Parse a `.sonicx` file; fills defaults for anything missing so older/odd files still open. */
 export function parseProject(text: string): Project {
   let raw: unknown;
-  try { raw = JSON.parse(text); } catch { throw new Error("This file isn't a SonicX song (not valid JSON)."); }
-  if (!isObj(raw) || raw.format !== FILE_FORMAT || !isObj(raw.project)) throw new Error("This file isn't a SonicX song.");
-  if (num(raw.version, 0) > FILE_VERSION) throw new Error("This song was saved by a newer SonicX. Please update SonicX to open it.");
+  try { raw = JSON.parse(text); } catch { throw new Error("This file isn't a PiStudio song (not valid JSON)."); }
+  if (!isObj(raw) || raw.format !== FILE_FORMAT || !isObj(raw.project)) throw new Error("This file isn't a PiStudio song.");
+  if (num(raw.version, 0) > FILE_VERSION) throw new Error("This song was saved by a newer PiStudio. Please update PiStudio to open it.");
   const p = raw.project as Record<string, unknown>;
 
   const tracks: Track[] = (Array.isArray(p.tracks) ? p.tracks : []).filter(isObj).map((t, i) => ({

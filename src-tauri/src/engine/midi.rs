@@ -1,7 +1,7 @@
 //! MIDI keyboard input (midir → CoreMIDI on macOS, ALSA on Linux).
 //!
 //! A hub thread keeps connections to the MIDI inputs (all by default, or one picked) and re-scans
-//! every couple of seconds so keyboards can be plugged in/out while SonicX runs. Incoming messages
+//! every couple of seconds so keyboards can be plugged in/out while PiStudio runs. Incoming messages
 //! are played *directly* on scsynth from the MIDI callback (no round trip through the UI), and
 //! also forwarded to the frontend (indicator + recording).
 //!
@@ -22,7 +22,7 @@ use serde::{Deserialize, Serialize};
 use super::osc::{msg, OscSender};
 
 const RESCAN: Duration = Duration::from_secs(2);
-const CLIENT_NAME: &str = "SonicX";
+const CLIENT_NAME: &str = "PiStudio";
 /// Live notes use a node-id range nobody else touches.
 const LIVE_NODE_BASE: i32 = 1_950_000_000;
 const LIVE_NODE_MAX: i32 = 2_140_000_000;
@@ -311,7 +311,7 @@ impl MidiHub {
         let devs = devices.clone();
         let emit_for_hub = on_event.clone();
         let handle = thread::Builder::new()
-            .name("sonicx-midi".into())
+            .name("pistudio-midi".into())
             .spawn(move || {
                 let Ok(lister) = MidiInput::new(CLIENT_NAME) else {
                     eprintln!("[midi] could not open MIDI");
@@ -332,7 +332,7 @@ impl MidiHub {
                                 let pp = p.clone();
                                 let emit = on_event.clone();
                                 let dev = name.clone();
-                                match input.connect(&port, "sonicx-in", move |_, bytes, _| {
+                                match input.connect(&port, "pistudio-in", move |_, bytes, _| {
                                     let parsed = pp.lock().map(|mut pl| pl.handle(bytes)).ok().flatten();
                                     if let Some((kind, note, velocity, controller, value)) = parsed {
                                         emit(MidiEvent { kind, note, velocity, controller, value, unix_ms: now_ms(), device: dev.clone() });

@@ -6,7 +6,7 @@ import { initEngine } from "./engine/client";
 // Boot scsynth in the background as soon as the app opens.
 void initEngine();
 
-// SonicX has its own context menus; hide the webview's Reload/Inspect menu (⌥+right-click keeps it).
+// PiStudio has its own context menus; hide the webview's Reload/Inspect menu (⌥+right-click keeps it).
 window.addEventListener("contextmenu", (e) => {
   if (e.altKey) return;
   const t = e.target as HTMLElement;

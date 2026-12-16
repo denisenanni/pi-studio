@@ -1,6 +1,6 @@
 // Export the arrangement as a Sonic Pi program that plays the same song.
 //
-// Mirrors the playback rules (Rust sequencer) so the file sounds like SonicX:
+// Mirrors the playback rules (Rust sequencer) so the file sounds like PiStudio:
 // - same note envelope (`noteEnvelope`), notes cut at the region end
 // - loop stretching → `beat_stretch:`
 // - per-track volume/pan → `with_fx :pan, amp:, pan:`; track FX chain → nested `with_fx`
@@ -213,7 +213,7 @@ export function exportRb(project: Project): string {
 
   const [num_, den] = project.timeSignature;
   const header = [
-    `# ${comment(project.name)} — exported from SonicX`,
+    `# ${comment(project.name)} — exported from PiStudio`,
     `# ${project.bpm} BPM · ${num_}/${den} · ${project.key.root} ${project.key.scale} · ${num(endBar)} bars`,
     "# Each region runs in its own thread, starting at its position on the timeline (in beats).",
     ...(silent.length ? [`# Left out (muted / not soloed): ${silent.map((t) => comment(t.name)).join(", ")}`] : []),

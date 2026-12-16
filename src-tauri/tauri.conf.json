@@ -35,6 +35,14 @@
     "resources": {
       "resources/engine/": "engine/"
     },
+    "fileAssociations": [
+      {
+        "ext": ["pistudio"],
+        "name": "PiStudio Song",
+        "description": "PiStudio song",
+        "role": "Editor"
+      }
+    ],
     "macOS": {
       "signingIdentity": "-"
     }

@@ -9,7 +9,7 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { message, open, save } from "@tauri-apps/plugin-dialog";
 import type { Action } from "./store";
 import type { Project } from "./types";
-import { FILE_EXT, makeEmptyProject, parseProject, serializeProject, songNameFromPath } from "./projectFile";
+import { FILE_EXT, launchSongAction, makeEmptyProject, openRefusal, parseProject, serializeProject, songNameFromPath } from "./projectFile";
 import { exportRb } from "./exportRb";
 import { exportMidi, importMidi } from "./midiFile";
 import { bounceBusy, bounceStart } from "../engine/transport";
@@ -140,6 +140,8 @@ export function useDocument(opts: {
 
   const openPath = useCallback(async (filePath: string, quiet = false): Promise<boolean> => {
     try {
+      const refusal = openRefusal(filePath);
+      if (refusal) throw new Error(refusal);
       const text = await invoke<string>("read_text_file", { path: filePath });
       const p = parseProject(text);
       loadProject({ ...p, name: songNameFromPath(filePath) }, filePath);
@@ -315,8 +317,11 @@ export function useDocument(opts: {
       }
       let last: string | null = null;
       try { last = localStorage.getItem(LAST_KEY); } catch { /* ignore */ }
-      if (last) {
-        const ok = await openPath(last, true);
+      const action = launchSongAction(last);
+      if (action === "forget") {
+        try { localStorage.removeItem(LAST_KEY); } catch { /* ignore */ }
+      } else if (action === "open") {
+        const ok = await openPath(last!, true);
         if (!ok) live.current.onMessage("The last song couldn't be found — starting with the demo");
       }
     })();

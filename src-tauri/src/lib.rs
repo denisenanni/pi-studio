@@ -128,7 +128,7 @@ fn read_binary_file(path: String) -> Result<Vec<u8>, String> {
 fn autosave_path(app: &AppHandle) -> Result<std::path::PathBuf, String> {
     let dir = app.path().app_data_dir().map_err(|e| e.to_string())?;
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-    Ok(dir.join("autosave.sonicx"))
+    Ok(dir.join("autosave.pistudio"))
 }
 
 /// Crash-recovery copy of the current song (written periodically while there are unsaved edits).

@@ -1,11 +1,27 @@
-// `.sonicx` project files: versioned JSON around the in-memory Project. Small, readable, and
+// `.pistudio` project files (format id "sonicx"): versioned JSON around the in-memory Project. Small, readable, and
 // every sound is a built-in Sonic Pi synth/sample referenced by name, so nothing else is needed.
 
 import { newId, TRACK_COLORS, type Project, type Region, type Track } from "./types";
 
 export const FILE_FORMAT = "sonicx";
 export const FILE_VERSION = 1;
-export const FILE_EXT = "sonicx";
+export const FILE_EXT = "pistudio";
+/** Earlier name of the extension; PiStudio no longer opens these files (decided 2026-12-16). */
+const OLD_FILE_EXT = "sonicx";
+
+/** Why a path can't be opened, or null when it can. Only `.pistudio` songs open. */
+export function openRefusal(path: string): string | null {
+  const ext = (path.split(/[\\/]/).pop() ?? "").split(".").pop()?.toLowerCase();
+  if (ext === FILE_EXT) return null;
+  if (ext === OLD_FILE_EXT) return `This is an older SonicX song (.${OLD_FILE_EXT}). PiStudio only opens .${FILE_EXT} songs.`;
+  return `PiStudio only opens .${FILE_EXT} songs.`;
+}
+
+/** What to do with the song that was open last time: nothing, forget it (it can't be opened any more), or open it. */
+export function launchSongAction(last: string | null): "none" | "forget" | "open" {
+  if (!last) return "none";
+  return openRefusal(last) ? "forget" : "open";
+}
 
 type FileV1 = { format: typeof FILE_FORMAT; version: number; savedAt: string; project: Project };
 
@@ -26,7 +42,7 @@ const RENAMED_SYNTHS: Record<string, string> = { bass: "bass_foundation" };
 const renamedSynth = (name: string): string =>
   Object.prototype.hasOwnProperty.call(RENAMED_SYNTHS, name) ? RENAMED_SYNTHS[name] : name;
 
-/** Parse a `.sonicx` file; fills defaults for anything missing so older/odd files still open. */
+/** Parse a project file; fills defaults for anything missing so older/odd files still open. */
 export function parseProject(text: string): Project {
   let raw: unknown;
   try { raw = JSON.parse(text); } catch { throw new Error("This file isn't a PiStudio song (not valid JSON)."); }

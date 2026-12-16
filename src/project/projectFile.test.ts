@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
-import { FILE_VERSION, parseProject, serializeProject, songNameFromPath } from "./projectFile";
+import { FILE_EXT, FILE_VERSION, launchSongAction, openRefusal, parseProject, serializeProject, songNameFromPath } from "./projectFile";
 import { makeDemoProject } from "./demo";
 
 describe(".sonicx save / load", () => {
@@ -51,6 +51,22 @@ describe(".sonicx save / load", () => {
   });
   it("names the song after the file", () => {
     expect(songNameFromPath("/Users/me/Songs/My Song.sonicx")).toBe("My Song");
+    expect(songNameFromPath("/Users/me/Songs/My Song.pistudio")).toBe("My Song");
+  });
+  it("saves songs with the .pistudio extension", () => {
+    expect(FILE_EXT).toBe("pistudio");
+  });
+  it("on launch: nothing to reopen, a refused old song is forgotten, a .pistudio song is opened", () => {
+    expect(launchSongAction(null)).toBe("none");
+    expect(launchSongAction("/Users/me/Songs/Old.sonicx")).toBe("forget");
+    expect(launchSongAction("/Users/me/Songs/New.pistudio")).toBe("open");
+  });
+  it("opens only .pistudio files; an old .sonicx song gets a message saying so", () => {
+    expect(openRefusal("/Users/me/Songs/My Song.pistudio")).toBeNull();
+    expect(openRefusal("/Users/me/Songs/MY SONG.PISTUDIO")).toBeNull();
+    expect(openRefusal("/Users/me/Songs/Old.sonicx")).toMatch(/older SonicX song.*\.sonicx/);
+    expect(openRefusal("/Users/me/Songs/notes.txt")).toMatch(/only opens \.pistudio/);
+    expect(openRefusal("/Users/me/Songs/noext")).toMatch(/only opens \.pistudio/);
   });
 });
 

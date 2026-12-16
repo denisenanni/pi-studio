@@ -3,6 +3,7 @@
 
 import { SYNTHS } from "../data/synths";
 import { getSample } from "../engine/client";
+import { changeSynth } from "./synthParams";
 import { emptyPattern, newId, type Pattern, type Project, type Track } from "./types";
 
 const ROOTS = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
@@ -44,4 +45,9 @@ export function starterRegion(kind: "synth" | "sample", name: string, project: P
   const pattern = emptyPattern(1, spb);
   for (let b = 0; b < beats; b++) pattern.activeSteps[b * stepsPerBeat] = true;
   return { startBar, lengthBars: 4, pattern };
+}
+
+/** Patch for dropping a Library instrument onto an existing track of the same kind. */
+export function swapInstrument(track: Track, kind: "synth" | "sample", name: string): Partial<Track> {
+  return kind === "synth" ? changeSynth(track, name) : { sample: name };
 }

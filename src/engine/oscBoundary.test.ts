@@ -5,6 +5,7 @@ import { tauri } from "../test/tauri";
 import { hitPattern, note, notePattern, project, region, sampleTrack, synthTrack } from "../test/builders";
 import type { Project, Track } from "../project/types";
 import type { OscMsg } from "./client";
+import { changeSynth } from "../project/synthParams";
 
 const TRACKS_GROUP = 31000, SUM_BUS = 18;
 const TAIL = 1, HEAD = 0, AFTER = 3;
@@ -87,6 +88,13 @@ describe("sequencer snapshot", () => {
     const lead = snap.tracks.find((t) => t.id === "lead")!;
     expect([lead.group, lead.bus, lead.synthdef]).toEqual([n.synthGroup, n.bus, "sonic-pi-beep"]);
     expect(snap.tracks.find((t) => t.id === "kick")!.bufnum).toBe(0);
+  });
+  it("a changed instrument reaches the sequencer: its synthdef and parameters", () => {
+    const before = synthTrack("lead", { synth: "prophet", params: { cutoff: 80, res: 0.3 }, rrandParams: { release: [0.2, 0.6] } });
+    const lead = { ...before, ...changeSynth(before, "tb303") };
+    const t = eng.transport.buildSnapshot(song(lead)).tracks.find((x) => x.id === "lead")!;
+    expect(t).toMatchObject({ synthdef: "sonic-pi-tb303", params: { cutoff: 80, res: 0.3 }, rrand: { release: [0.2, 0.6] } });
+    expect(eng.transport.buildSnapshot(song({ synth: "bass_foundation" })).tracks.find((x) => x.id === "lead")!.synthdef).toBe("sonic-pi-bass_foundation");
   });
   it("has a metronome only when it's on", () => {
     expect(eng.transport.buildSnapshot(song()).metronome).toBeNull();

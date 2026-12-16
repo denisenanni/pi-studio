@@ -1,0 +1,6048 @@
+[
+  {
+    "name": "bass_foundation",
+    "params": [
+      {
+        "key": "note",
+        "default": 40
+      },
+      {
+        "key": "note_slide",
+        "default": 0
+      },
+      {
+        "key": "note_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "note_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "amp",
+        "default": 1
+      },
+      {
+        "key": "amp_slide",
+        "default": 0
+      },
+      {
+        "key": "amp_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "amp_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "pan",
+        "default": 0
+      },
+      {
+        "key": "pan_slide",
+        "default": 0
+      },
+      {
+        "key": "pan_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "pan_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "attack",
+        "default": 0
+      },
+      {
+        "key": "decay",
+        "default": 0
+      },
+      {
+        "key": "sustain",
+        "default": 0
+      },
+      {
+        "key": "release",
+        "default": 1
+      },
+      {
+        "key": "attack_level",
+        "default": 1
+      },
+      {
+        "key": "decay_level",
+        "default": -1
+      },
+      {
+        "key": "sustain_level",
+        "default": 1
+      },
+      {
+        "key": "cutoff",
+        "default": 83
+      },
+      {
+        "key": "cutoff_slide",
+        "default": 0
+      },
+      {
+        "key": "cutoff_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "cutoff_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "res",
+        "default": 0.5
+      },
+      {
+        "key": "res_slide",
+        "default": 0
+      },
+      {
+        "key": "res_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "res_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "out_bus",
+        "default": 0
+      }
+    ]
+  },
+  {
+    "name": "bass_highend",
+    "params": [
+      {
+        "key": "note",
+        "default": 40
+      },
+      {
+        "key": "note_slide",
+        "default": 0
+      },
+      {
+        "key": "note_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "note_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "amp",
+        "default": 1
+      },
+      {
+        "key": "amp_slide",
+        "default": 0
+      },
+      {
+        "key": "amp_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "amp_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "pan",
+        "default": 0
+      },
+      {
+        "key": "pan_slide",
+        "default": 0
+      },
+      {
+        "key": "pan_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "pan_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "attack",
+        "default": 0
+      },
+      {
+        "key": "decay",
+        "default": 0
+      },
+      {
+        "key": "sustain",
+        "default": 0
+      },
+      {
+        "key": "release",
+        "default": 1
+      },
+      {
+        "key": "attack_level",
+        "default": 1
+      },
+      {
+        "key": "decay_level",
+        "default": -1
+      },
+      {
+        "key": "sustain_level",
+        "default": 1
+      },
+      {
+        "key": "cutoff",
+        "default": 102
+      },
+      {
+        "key": "cutoff_slide",
+        "default": 0
+      },
+      {
+        "key": "cutoff_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "cutoff_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "res",
+        "default": 0.9
+      },
+      {
+        "key": "res_slide",
+        "default": 0
+      },
+      {
+        "key": "res_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "res_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "drive",
+        "default": 2
+      },
+      {
+        "key": "drive_slide",
+        "default": 0
+      },
+      {
+        "key": "drive_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "drive_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "out_bus",
+        "default": 0
+      }
+    ]
+  },
+  {
+    "name": "beep",
+    "params": [
+      {
+        "key": "note",
+        "default": 52
+      },
+      {
+        "key": "note_slide",
+        "default": 0
+      },
+      {
+        "key": "note_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "note_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "amp",
+        "default": 1
+      },
+      {
+        "key": "amp_slide",
+        "default": 0
+      },
+      {
+        "key": "amp_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "amp_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "pan",
+        "default": 0
+      },
+      {
+        "key": "pan_slide",
+        "default": 0
+      },
+      {
+        "key": "pan_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "pan_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "attack",
+        "default": 0
+      },
+      {
+        "key": "decay",
+        "default": 0
+      },
+      {
+        "key": "sustain",
+        "default": 0
+      },
+      {
+        "key": "release",
+        "default": 1
+      },
+      {
+        "key": "attack_level",
+        "default": 1
+      },
+      {
+        "key": "decay_level",
+        "default": -1
+      },
+      {
+        "key": "sustain_level",
+        "default": 1
+      },
+      {
+        "key": "env_curve",
+        "default": 1
+      },
+      {
+        "key": "out_bus",
+        "default": 0
+      }
+    ]
+  },
+  {
+    "name": "blade",
+    "params": [
+      {
+        "key": "note",
+        "default": 52
+      },
+      {
+        "key": "note_slide",
+        "default": 0
+      },
+      {
+        "key": "note_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "note_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "amp",
+        "default": 1
+      },
+      {
+        "key": "amp_slide",
+        "default": 0
+      },
+      {
+        "key": "amp_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "amp_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "pan",
+        "default": 0
+      },
+      {
+        "key": "pan_slide",
+        "default": 0
+      },
+      {
+        "key": "pan_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "pan_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "attack",
+        "default": 0
+      },
+      {
+        "key": "decay",
+        "default": 0
+      },
+      {
+        "key": "sustain",
+        "default": 0
+      },
+      {
+        "key": "release",
+        "default": 1
+      },
+      {
+        "key": "attack_level",
+        "default": 1
+      },
+      {
+        "key": "decay_level",
+        "default": -1
+      },
+      {
+        "key": "sustain_level",
+        "default": 1
+      },
+      {
+        "key": "env_curve",
+        "default": 1
+      },
+      {
+        "key": "cutoff",
+        "default": 100
+      },
+      {
+        "key": "cutoff_slide",
+        "default": 0
+      },
+      {
+        "key": "cutoff_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "cutoff_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "vibrato_rate",
+        "default": 6
+      },
+      {
+        "key": "vibrato_rate_slide",
+        "default": 0
+      },
+      {
+        "key": "vibrato_rate_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "vibrato_rate_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "vibrato_depth",
+        "default": 0.15
+      },
+      {
+        "key": "vibrato_depth_slide",
+        "default": 0
+      },
+      {
+        "key": "vibrato_depth_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "vibrato_depth_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "vibrato_delay",
+        "default": 0.5
+      },
+      {
+        "key": "vibrato_onset",
+        "default": 0.1
+      },
+      {
+        "key": "out_bus",
+        "default": 0
+      }
+    ]
+  },
+  {
+    "name": "bnoise",
+    "params": [
+      {
+        "key": "amp",
+        "default": 1
+      },
+      {
+        "key": "amp_slide",
+        "default": 0
+      },
+      {
+        "key": "amp_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "amp_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "pan",
+        "default": 0
+      },
+      {
+        "key": "pan_slide",
+        "default": 0
+      },
+      {
+        "key": "pan_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "pan_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "attack",
+        "default": 0
+      },
+      {
+        "key": "sustain",
+        "default": 0
+      },
+      {
+        "key": "decay",
+        "default": 0
+      },
+      {
+        "key": "release",
+        "default": 1
+      },
+      {
+        "key": "attack_level",
+        "default": 1
+      },
+      {
+        "key": "decay_level",
+        "default": -1
+      },
+      {
+        "key": "sustain_level",
+        "default": 1
+      },
+      {
+        "key": "env_curve",
+        "default": 1
+      },
+      {
+        "key": "cutoff",
+        "default": 110
+      },
+      {
+        "key": "cutoff_slide",
+        "default": 0
+      },
+      {
+        "key": "cutoff_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "cutoff_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "res",
+        "default": 0
+      },
+      {
+        "key": "res_slide",
+        "default": 0
+      },
+      {
+        "key": "res_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "res_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "out_bus",
+        "default": 0
+      }
+    ]
+  },
+  {
+    "name": "chipbass",
+    "params": [
+      {
+        "key": "note",
+        "default": 60
+      },
+      {
+        "key": "note_slide",
+        "default": 0
+      },
+      {
+        "key": "note_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "note_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "note_resolution",
+        "default": 0
+      },
+      {
+        "key": "amp",
+        "default": 1
+      },
+      {
+        "key": "amp_slide",
+        "default": 0
+      },
+      {
+        "key": "amp_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "amp_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "pan",
+        "default": 0
+      },
+      {
+        "key": "pan_slide",
+        "default": 0
+      },
+      {
+        "key": "pan_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "pan_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "attack",
+        "default": 0
+      },
+      {
+        "key": "sustain",
+        "default": 0
+      },
+      {
+        "key": "decay",
+        "default": 0
+      },
+      {
+        "key": "release",
+        "default": 1
+      },
+      {
+        "key": "attack_level",
+        "default": 1
+      },
+      {
+        "key": "decay_level",
+        "default": -1
+      },
+      {
+        "key": "sustain_level",
+        "default": 1
+      },
+      {
+        "key": "env_curve",
+        "default": 1
+      },
+      {
+        "key": "out_bus",
+        "default": 0
+      }
+    ]
+  },
+  {
+    "name": "chiplead",
+    "params": [
+      {
+        "key": "note",
+        "default": 60
+      },
+      {
+        "key": "note_slide",
+        "default": 0
+      },
+      {
+        "key": "note_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "note_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "note_resolution",
+        "default": 0.1
+      },
+      {
+        "key": "amp",
+        "default": 1
+      },
+      {
+        "key": "amp_slide",
+        "default": 0
+      },
+      {
+        "key": "amp_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "amp_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "pan",
+        "default": 0
+      },
+      {
+        "key": "pan_slide",
+        "default": 0
+      },
+      {
+        "key": "pan_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "pan_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "attack",
+        "default": 0
+      },
+      {
+        "key": "sustain",
+        "default": 0
+      },
+      {
+        "key": "decay",
+        "default": 0
+      },
+      {
+        "key": "release",
+        "default": 1
+      },
+      {
+        "key": "attack_level",
+        "default": 1
+      },
+      {
+        "key": "decay_level",
+        "default": -1
+      },
+      {
+        "key": "sustain_level",
+        "default": 1
+      },
+      {
+        "key": "env_curve",
+        "default": 1
+      },
+      {
+        "key": "width",
+        "default": 0
+      },
+      {
+        "key": "out_bus",
+        "default": 0
+      }
+    ]
+  },
+  {
+    "name": "chipnoise",
+    "params": [
+      {
+        "key": "amp",
+        "default": 1
+      },
+      {
+        "key": "amp_slide",
+        "default": 0
+      },
+      {
+        "key": "amp_slide_shape",
+        "default": 0
+      },
+      {
+        "key": "amp_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "pan",
+        "default": 0
+      },
+      {
+        "key": "pan_slide",
+        "default": 0
+      },
+      {
+        "key": "pan_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "pan_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "attack",
+        "default": 0
+      },
+      {
+        "key": "sustain",
+        "default": 0
+      },
+      {
+        "key": "decay",
+        "default": 0
+      },
+      {
+        "key": "release",
+        "default": 1
+      },
+      {
+        "key": "attack_level",
+        "default": 1
+      },
+      {
+        "key": "decay_level",
+        "default": -1
+      },
+      {
+        "key": "sustain_level",
+        "default": 1
+      },
+      {
+        "key": "env_curve",
+        "default": 1
+      },
+      {
+        "key": "freq_band",
+        "default": 0
+      },
+      {
+        "key": "freq_band_slide",
+        "default": 0
+      },
+      {
+        "key": "freq_band_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "freq_band_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "out_bus",
+        "default": 0
+      }
+    ]
+  },
+  {
+    "name": "cnoise",
+    "params": [
+      {
+        "key": "amp",
+        "default": 1
+      },
+      {
+        "key": "amp_slide",
+        "default": 0
+      },
+      {
+        "key": "amp_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "amp_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "pan",
+        "default": 0
+      },
+      {
+        "key": "pan_slide",
+        "default": 0
+      },
+      {
+        "key": "pan_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "pan_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "attack",
+        "default": 0
+      },
+      {
+        "key": "sustain",
+        "default": 0
+      },
+      {
+        "key": "decay",
+        "default": 0
+      },
+      {
+        "key": "release",
+        "default": 1
+      },
+      {
+        "key": "attack_level",
+        "default": 1
+      },
+      {
+        "key": "decay_level",
+        "default": -1
+      },
+      {
+        "key": "sustain_level",
+        "default": 1
+      },
+      {
+        "key": "env_curve",
+        "default": 1
+      },
+      {
+        "key": "cutoff",
+        "default": 110
+      },
+      {
+        "key": "cutoff_slide",
+        "default": 0
+      },
+      {
+        "key": "cutoff_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "cutoff_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "res",
+        "default": 0
+      },
+      {
+        "key": "res_slide",
+        "default": 0
+      },
+      {
+        "key": "res_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "res_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "out_bus",
+        "default": 0
+      }
+    ]
+  },
+  {
+    "name": "dark_ambience",
+    "params": [
+      {
+        "key": "note",
+        "default": 52
+      },
+      {
+        "key": "note_slide",
+        "default": 0
+      },
+      {
+        "key": "note_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "note_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "amp",
+        "default": 1
+      },
+      {
+        "key": "amp_slide",
+        "default": 0
+      },
+      {
+        "key": "amp_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "amp_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "pan",
+        "default": 0
+      },
+      {
+        "key": "pan_slide",
+        "default": 0
+      },
+      {
+        "key": "pan_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "pan_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "attack",
+        "default": 0
+      },
+      {
+        "key": "decay",
+        "default": 0
+      },
+      {
+        "key": "sustain",
+        "default": 0
+      },
+      {
+        "key": "release",
+        "default": 1
+      },
+      {
+        "key": "attack_level",
+        "default": 1
+      },
+      {
+        "key": "decay_level",
+        "default": -1
+      },
+      {
+        "key": "sustain_level",
+        "default": 1
+      },
+      {
+        "key": "env_curve",
+        "default": 1
+      },
+      {
+        "key": "cutoff",
+        "default": 110
+      },
+      {
+        "key": "cutoff_slide",
+        "default": 0
+      },
+      {
+        "key": "cutoff_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "cutoff_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "res",
+        "default": 0.7
+      },
+      {
+        "key": "res_slide",
+        "default": 0
+      },
+      {
+        "key": "res_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "res_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "detune1",
+        "default": 12
+      },
+      {
+        "key": "detune1_slide",
+        "default": 0
+      },
+      {
+        "key": "detune1_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "detune1_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "detune2",
+        "default": 24
+      },
+      {
+        "key": "detune2_slide",
+        "default": 0
+      },
+      {
+        "key": "detune2_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "detune2_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "noise",
+        "default": 0
+      },
+      {
+        "key": "ring",
+        "default": 0.2
+      },
+      {
+        "key": "room",
+        "default": 70
+      },
+      {
+        "key": "reverb_time",
+        "default": 100
+      },
+      {
+        "key": "out_bus",
+        "default": 0
+      }
+    ]
+  },
+  {
+    "name": "dpulse",
+    "params": [
+      {
+        "key": "note",
+        "default": 52
+      },
+      {
+        "key": "note_slide",
+        "default": 0
+      },
+      {
+        "key": "note_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "note_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "amp",
+        "default": 1
+      },
+      {
+        "key": "amp_slide",
+        "default": 0
+      },
+      {
+        "key": "amp_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "amp_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "pan",
+        "default": 0
+      },
+      {
+        "key": "pan_slide",
+        "default": 0
+      },
+      {
+        "key": "pan_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "pan_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "attack",
+        "default": 0
+      },
+      {
+        "key": "decay",
+        "default": 0
+      },
+      {
+        "key": "sustain",
+        "default": 0
+      },
+      {
+        "key": "release",
+        "default": 1
+      },
+      {
+        "key": "attack_level",
+        "default": 1
+      },
+      {
+        "key": "decay_level",
+        "default": -1
+      },
+      {
+        "key": "sustain_level",
+        "default": 1
+      },
+      {
+        "key": "env_curve",
+        "default": 1
+      },
+      {
+        "key": "cutoff",
+        "default": 100
+      },
+      {
+        "key": "cutoff_slide",
+        "default": 0
+      },
+      {
+        "key": "cutoff_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "cutoff_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "detune",
+        "default": 0.1
+      },
+      {
+        "key": "detune_slide",
+        "default": 0
+      },
+      {
+        "key": "detune_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "detune_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "pulse_width",
+        "default": 0.5
+      },
+      {
+        "key": "pulse_width_slide",
+        "default": 0
+      },
+      {
+        "key": "pulse_width_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "pulse_width_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "dpulse_width",
+        "default": -1
+      },
+      {
+        "key": "dpulse_width_slide",
+        "default": -1
+      },
+      {
+        "key": "dpulse_width_slide_shape",
+        "default": -1
+      },
+      {
+        "key": "dpulse_width_slide_curve",
+        "default": -1
+      },
+      {
+        "key": "out_bus",
+        "default": 0
+      }
+    ]
+  },
+  {
+    "name": "dsaw",
+    "params": [
+      {
+        "key": "note",
+        "default": 52
+      },
+      {
+        "key": "note_slide",
+        "default": 0
+      },
+      {
+        "key": "note_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "note_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "amp",
+        "default": 1
+      },
+      {
+        "key": "amp_slide",
+        "default": 0
+      },
+      {
+        "key": "amp_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "amp_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "pan",
+        "default": 0
+      },
+      {
+        "key": "pan_slide",
+        "default": 0
+      },
+      {
+        "key": "pan_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "pan_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "attack",
+        "default": 0
+      },
+      {
+        "key": "decay",
+        "default": 0
+      },
+      {
+        "key": "sustain",
+        "default": 0
+      },
+      {
+        "key": "release",
+        "default": 1
+      },
+      {
+        "key": "attack_level",
+        "default": 1
+      },
+      {
+        "key": "decay_level",
+        "default": -1
+      },
+      {
+        "key": "sustain_level",
+        "default": 1
+      },
+      {
+        "key": "env_curve",
+        "default": 1
+      },
+      {
+        "key": "cutoff",
+        "default": 100
+      },
+      {
+        "key": "cutoff_slide",
+        "default": 0
+      },
+      {
+        "key": "cutoff_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "cutoff_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "detune",
+        "default": 0.1
+      },
+      {
+        "key": "detune_slide",
+        "default": 0
+      },
+      {
+        "key": "detune_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "detune_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "out_bus",
+        "default": 0
+      }
+    ]
+  },
+  {
+    "name": "dtri",
+    "params": [
+      {
+        "key": "note",
+        "default": 52
+      },
+      {
+        "key": "note_slide",
+        "default": 0
+      },
+      {
+        "key": "note_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "note_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "amp",
+        "default": 1
+      },
+      {
+        "key": "amp_slide",
+        "default": 0
+      },
+      {
+        "key": "amp_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "amp_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "pan",
+        "default": 0
+      },
+      {
+        "key": "pan_slide",
+        "default": 0
+      },
+      {
+        "key": "pan_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "pan_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "attack",
+        "default": 0
+      },
+      {
+        "key": "decay",
+        "default": 0
+      },
+      {
+        "key": "sustain",
+        "default": 0
+      },
+      {
+        "key": "release",
+        "default": 1
+      },
+      {
+        "key": "attack_level",
+        "default": 1
+      },
+      {
+        "key": "decay_level",
+        "default": -1
+      },
+      {
+        "key": "sustain_level",
+        "default": 1
+      },
+      {
+        "key": "env_curve",
+        "default": 1
+      },
+      {
+        "key": "cutoff",
+        "default": 100
+      },
+      {
+        "key": "cutoff_slide",
+        "default": 0
+      },
+      {
+        "key": "cutoff_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "cutoff_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "detune",
+        "default": 0.1
+      },
+      {
+        "key": "detune_slide",
+        "default": 0
+      },
+      {
+        "key": "detune_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "detune_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "out_bus",
+        "default": 0
+      }
+    ]
+  },
+  {
+    "name": "dull_bell",
+    "params": [
+      {
+        "key": "note",
+        "default": 52
+      },
+      {
+        "key": "note_slide",
+        "default": 0
+      },
+      {
+        "key": "note_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "note_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "amp",
+        "default": 1
+      },
+      {
+        "key": "amp_slide",
+        "default": 0
+      },
+      {
+        "key": "amp_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "amp_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "pan",
+        "default": 0
+      },
+      {
+        "key": "pan_slide",
+        "default": 0
+      },
+      {
+        "key": "pan_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "pan_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "attack",
+        "default": 0
+      },
+      {
+        "key": "decay",
+        "default": 0
+      },
+      {
+        "key": "sustain",
+        "default": 0
+      },
+      {
+        "key": "release",
+        "default": 1
+      },
+      {
+        "key": "attack_level",
+        "default": 1
+      },
+      {
+        "key": "decay_level",
+        "default": -1
+      },
+      {
+        "key": "sustain_level",
+        "default": 1
+      },
+      {
+        "key": "env_curve",
+        "default": 1
+      },
+      {
+        "key": "out_bus",
+        "default": 0
+      }
+    ]
+  },
+  {
+    "name": "fm",
+    "params": [
+      {
+        "key": "note",
+        "default": 52
+      },
+      {
+        "key": "note_slide",
+        "default": 0
+      },
+      {
+        "key": "note_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "note_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "amp",
+        "default": 1
+      },
+      {
+        "key": "amp_slide",
+        "default": 0
+      },
+      {
+        "key": "amp_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "amp_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "pan",
+        "default": 0
+      },
+      {
+        "key": "pan_slide",
+        "default": 0
+      },
+      {
+        "key": "pan_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "pan_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "attack",
+        "default": 0
+      },
+      {
+        "key": "decay",
+        "default": 0
+      },
+      {
+        "key": "sustain",
+        "default": 0
+      },
+      {
+        "key": "release",
+        "default": 1
+      },
+      {
+        "key": "attack_level",
+        "default": 1
+      },
+      {
+        "key": "decay_level",
+        "default": -1
+      },
+      {
+        "key": "sustain_level",
+        "default": 1
+      },
+      {
+        "key": "env_curve",
+        "default": 1
+      },
+      {
+        "key": "cutoff",
+        "default": 100
+      },
+      {
+        "key": "cutoff_slide",
+        "default": 0
+      },
+      {
+        "key": "cutoff_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "cutoff_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "divisor",
+        "default": 2
+      },
+      {
+        "key": "divisor_slide",
+        "default": 0
+      },
+      {
+        "key": "divisor_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "divisor_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "depth",
+        "default": 1
+      },
+      {
+        "key": "depth_slide",
+        "default": 0
+      },
+      {
+        "key": "depth_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "depth_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "out_bus",
+        "default": 0
+      }
+    ]
+  },
+  {
+    "name": "gabberkick",
+    "params": [
+      {
+        "key": "note",
+        "default": 34
+      },
+      {
+        "key": "amp",
+        "default": 0.5
+      },
+      {
+        "key": "amp_slide",
+        "default": 0
+      },
+      {
+        "key": "amp_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "amp_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "pan",
+        "default": 0
+      },
+      {
+        "key": "pan_slide",
+        "default": 0
+      },
+      {
+        "key": "pan_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "pan_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "attack",
+        "default": 0.001
+      },
+      {
+        "key": "decay",
+        "default": 0.01
+      },
+      {
+        "key": "sustain",
+        "default": 0.3
+      },
+      {
+        "key": "release",
+        "default": 0.02
+      },
+      {
+        "key": "attack_level",
+        "default": 1
+      },
+      {
+        "key": "decay_level",
+        "default": 0.7
+      },
+      {
+        "key": "sustain_level",
+        "default": 0.7
+      },
+      {
+        "key": "slope_start",
+        "default": 84
+      },
+      {
+        "key": "slope_length1",
+        "default": 0.015
+      },
+      {
+        "key": "slope_intermediate",
+        "default": 69
+      },
+      {
+        "key": "slope_length2",
+        "default": 0.1
+      },
+      {
+        "key": "boost",
+        "default": 8
+      },
+      {
+        "key": "boost_slide",
+        "default": 0
+      },
+      {
+        "key": "boost_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "boost_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "cutoff",
+        "default": 119
+      },
+      {
+        "key": "cutoff_slide",
+        "default": 0
+      },
+      {
+        "key": "cutoff_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "cutoff_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "res",
+        "default": 0.2
+      },
+      {
+        "key": "res_slide",
+        "default": 0
+      },
+      {
+        "key": "res_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "res_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "out_bus",
+        "default": 0
+      }
+    ]
+  },
+  {
+    "name": "gnoise",
+    "params": [
+      {
+        "key": "amp",
+        "default": 1
+      },
+      {
+        "key": "amp_slide",
+        "default": 0
+      },
+      {
+        "key": "amp_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "amp_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "pan",
+        "default": 0
+      },
+      {
+        "key": "pan_slide",
+        "default": 0
+      },
+      {
+        "key": "pan_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "pan_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "attack",
+        "default": 0
+      },
+      {
+        "key": "sustain",
+        "default": 0
+      },
+      {
+        "key": "decay",
+        "default": 0
+      },
+      {
+        "key": "release",
+        "default": 1
+      },
+      {
+        "key": "attack_level",
+        "default": 1
+      },
+      {
+        "key": "decay_level",
+        "default": -1
+      },
+      {
+        "key": "sustain_level",
+        "default": 1
+      },
+      {
+        "key": "env_curve",
+        "default": 1
+      },
+      {
+        "key": "cutoff",
+        "default": 110
+      },
+      {
+        "key": "cutoff_slide",
+        "default": 0
+      },
+      {
+        "key": "cutoff_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "cutoff_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "res",
+        "default": 0
+      },
+      {
+        "key": "res_slide",
+        "default": 0
+      },
+      {
+        "key": "res_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "res_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "out_bus",
+        "default": 0
+      }
+    ]
+  },
+  {
+    "name": "growl",
+    "params": [
+      {
+        "key": "out_bus",
+        "default": 0
+      },
+      {
+        "key": "note",
+        "default": 52
+      },
+      {
+        "key": "note_slide",
+        "default": 0
+      },
+      {
+        "key": "note_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "note_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "pan",
+        "default": 0
+      },
+      {
+        "key": "pan_slide",
+        "default": 0
+      },
+      {
+        "key": "pan_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "pan_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "amp",
+        "default": 1
+      },
+      {
+        "key": "amp_slide",
+        "default": 0
+      },
+      {
+        "key": "amp_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "amp_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "attack",
+        "default": 0.1
+      },
+      {
+        "key": "decay",
+        "default": 0
+      },
+      {
+        "key": "sustain",
+        "default": 0
+      },
+      {
+        "key": "release",
+        "default": 1
+      },
+      {
+        "key": "attack_level",
+        "default": 1
+      },
+      {
+        "key": "decay_level",
+        "default": -1
+      },
+      {
+        "key": "sustain_level",
+        "default": 1
+      },
+      {
+        "key": "env_curve",
+        "default": 1
+      },
+      {
+        "key": "cutoff",
+        "default": 130
+      },
+      {
+        "key": "cutoff_slide",
+        "default": 0
+      },
+      {
+        "key": "cutoff_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "cutoff_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "res",
+        "default": 0.7
+      },
+      {
+        "key": "res_slide",
+        "default": 0
+      },
+      {
+        "key": "res_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "res_slide_curve",
+        "default": 0
+      }
+    ]
+  },
+  {
+    "name": "hollow",
+    "params": [
+      {
+        "key": "note",
+        "default": 52
+      },
+      {
+        "key": "note_slide",
+        "default": 0
+      },
+      {
+        "key": "note_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "note_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "pan",
+        "default": 0
+      },
+      {
+        "key": "pan_slide",
+        "default": 0
+      },
+      {
+        "key": "pan_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "pan_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "amp",
+        "default": 1
+      },
+      {
+        "key": "amp_slide",
+        "default": 0
+      },
+      {
+        "key": "amp_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "amp_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "attack",
+        "default": 0
+      },
+      {
+        "key": "decay",
+        "default": 0
+      },
+      {
+        "key": "sustain",
+        "default": 0
+      },
+      {
+        "key": "release",
+        "default": 1
+      },
+      {
+        "key": "attack_level",
+        "default": 1
+      },
+      {
+        "key": "decay_level",
+        "default": -1
+      },
+      {
+        "key": "sustain_level",
+        "default": 1
+      },
+      {
+        "key": "env_curve",
+        "default": 1
+      },
+      {
+        "key": "cutoff",
+        "default": 90
+      },
+      {
+        "key": "cutoff_slide",
+        "default": 0
+      },
+      {
+        "key": "cutoff_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "cutoff_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "res",
+        "default": 0.99
+      },
+      {
+        "key": "res_slide",
+        "default": 0
+      },
+      {
+        "key": "res_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "res_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "noise",
+        "default": 1
+      },
+      {
+        "key": "norm",
+        "default": 0
+      },
+      {
+        "key": "out_bus",
+        "default": 0
+      }
+    ]
+  },
+  {
+    "name": "hoover",
+    "params": [
+      {
+        "key": "note",
+        "default": 52
+      },
+      {
+        "key": "note_slide",
+        "default": 0
+      },
+      {
+        "key": "note_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "note_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "amp",
+        "default": 1
+      },
+      {
+        "key": "amp_slide",
+        "default": 0
+      },
+      {
+        "key": "amp_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "amp_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "pan",
+        "default": 0
+      },
+      {
+        "key": "pan_slide",
+        "default": 0
+      },
+      {
+        "key": "pan_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "pan_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "attack",
+        "default": 0.05
+      },
+      {
+        "key": "decay",
+        "default": 0
+      },
+      {
+        "key": "sustain",
+        "default": 0
+      },
+      {
+        "key": "release",
+        "default": 1
+      },
+      {
+        "key": "attack_level",
+        "default": 1
+      },
+      {
+        "key": "decay_level",
+        "default": -1
+      },
+      {
+        "key": "sustain_level",
+        "default": 1
+      },
+      {
+        "key": "env_curve",
+        "default": 1
+      },
+      {
+        "key": "cutoff",
+        "default": 130
+      },
+      {
+        "key": "cutoff_slide",
+        "default": 0
+      },
+      {
+        "key": "cutoff_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "cutoff_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "res",
+        "default": 0.1
+      },
+      {
+        "key": "res_slide",
+        "default": 0
+      },
+      {
+        "key": "res_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "res_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "pre_amp",
+        "default": 10
+      },
+      {
+        "key": "amp-fudge",
+        "default": 2.5
+      },
+      {
+        "key": "out_bus",
+        "default": 0
+      }
+    ]
+  },
+  {
+    "name": "kalimba",
+    "params": [
+      {
+        "key": "note",
+        "default": 52
+      },
+      {
+        "key": "note_slide",
+        "default": 0
+      },
+      {
+        "key": "note_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "note_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "amp",
+        "default": 1
+      },
+      {
+        "key": "amp_slide",
+        "default": 0
+      },
+      {
+        "key": "amp_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "amp_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "pan",
+        "default": 0
+      },
+      {
+        "key": "pan_slide",
+        "default": 0
+      },
+      {
+        "key": "pan_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "pan_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "attack",
+        "default": 0
+      },
+      {
+        "key": "decay",
+        "default": 0
+      },
+      {
+        "key": "sustain",
+        "default": 4
+      },
+      {
+        "key": "release",
+        "default": 1
+      },
+      {
+        "key": "attack_level",
+        "default": 1
+      },
+      {
+        "key": "decay_level",
+        "default": -1
+      },
+      {
+        "key": "sustain_level",
+        "default": 1
+      },
+      {
+        "key": "clickiness",
+        "default": 0.1
+      },
+      {
+        "key": "out_bus",
+        "default": 0
+      }
+    ]
+  },
+  {
+    "name": "mod_dsaw",
+    "params": [
+      {
+        "key": "note",
+        "default": 52
+      },
+      {
+        "key": "note_slide",
+        "default": 0
+      },
+      {
+        "key": "note_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "note_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "amp",
+        "default": 1
+      },
+      {
+        "key": "amp_slide",
+        "default": 0
+      },
+      {
+        "key": "amp_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "amp_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "pan",
+        "default": 0
+      },
+      {
+        "key": "pan_slide",
+        "default": 0
+      },
+      {
+        "key": "pan_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "pan_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "attack",
+        "default": 0
+      },
+      {
+        "key": "decay",
+        "default": 0
+      },
+      {
+        "key": "sustain",
+        "default": 0
+      },
+      {
+        "key": "release",
+        "default": 1
+      },
+      {
+        "key": "attack_level",
+        "default": 1
+      },
+      {
+        "key": "decay_level",
+        "default": -1
+      },
+      {
+        "key": "sustain_level",
+        "default": 1
+      },
+      {
+        "key": "env_curve",
+        "default": 1
+      },
+      {
+        "key": "cutoff",
+        "default": 100
+      },
+      {
+        "key": "cutoff_slide",
+        "default": 0
+      },
+      {
+        "key": "cutoff_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "cutoff_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "mod_phase",
+        "default": 0.25
+      },
+      {
+        "key": "mod_phase_slide",
+        "default": 0
+      },
+      {
+        "key": "mod_phase_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "mod_phase_slide_curve",
+        "default": 5
+      },
+      {
+        "key": "mod_range",
+        "default": 5
+      },
+      {
+        "key": "mod_range_slide",
+        "default": 0
+      },
+      {
+        "key": "mod_range_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "mod_range_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "mod_pulse_width",
+        "default": 0.5
+      },
+      {
+        "key": "mod_pulse_width_slide",
+        "default": 0
+      },
+      {
+        "key": "mod_pulse_width_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "mod_pulse_width_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "mod_phase_offset",
+        "default": 0
+      },
+      {
+        "key": "mod_wave",
+        "default": 1
+      },
+      {
+        "key": "mod_invert_wave",
+        "default": 0
+      },
+      {
+        "key": "detune",
+        "default": 0.1
+      },
+      {
+        "key": "detune_slide",
+        "default": 0
+      },
+      {
+        "key": "detune_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "detune_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "out_bus",
+        "default": 0
+      }
+    ]
+  },
+  {
+    "name": "mod_fm",
+    "params": [
+      {
+        "key": "note",
+        "default": 52
+      },
+      {
+        "key": "note_slide",
+        "default": 0
+      },
+      {
+        "key": "note_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "note_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "amp",
+        "default": 1
+      },
+      {
+        "key": "amp_slide",
+        "default": 0
+      },
+      {
+        "key": "amp_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "amp_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "pan",
+        "default": 0
+      },
+      {
+        "key": "pan_slide",
+        "default": 0
+      },
+      {
+        "key": "pan_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "pan_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "attack",
+        "default": 0
+      },
+      {
+        "key": "decay",
+        "default": 0
+      },
+      {
+        "key": "sustain",
+        "default": 0
+      },
+      {
+        "key": "release",
+        "default": 1
+      },
+      {
+        "key": "attack_level",
+        "default": 1
+      },
+      {
+        "key": "decay_level",
+        "default": -1
+      },
+      {
+        "key": "sustain_level",
+        "default": 1
+      },
+      {
+        "key": "env_curve",
+        "default": 1
+      },
+      {
+        "key": "cutoff",
+        "default": 100
+      },
+      {
+        "key": "cutoff_slide",
+        "default": 0
+      },
+      {
+        "key": "cutoff_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "cutoff_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "mod_phase",
+        "default": 0.25
+      },
+      {
+        "key": "mod_phase_slide",
+        "default": 0
+      },
+      {
+        "key": "mod_phase_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "mod_phase_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "mod_range",
+        "default": 5
+      },
+      {
+        "key": "mod_range_slide",
+        "default": 0
+      },
+      {
+        "key": "mod_range_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "mod_range_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "mod_pulse_width",
+        "default": 0.5
+      },
+      {
+        "key": "mod_pulse_width_slide",
+        "default": 0
+      },
+      {
+        "key": "mod_pulse_width_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "mod_pulse_width_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "mod_phase_offset",
+        "default": 0
+      },
+      {
+        "key": "mod_wave",
+        "default": 1
+      },
+      {
+        "key": "mod_invert_wave",
+        "default": 0
+      },
+      {
+        "key": "divisor",
+        "default": 2
+      },
+      {
+        "key": "divisor_slide",
+        "default": 0
+      },
+      {
+        "key": "divisor_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "divisor_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "depth",
+        "default": 1
+      },
+      {
+        "key": "depth_slide",
+        "default": 0
+      },
+      {
+        "key": "depth_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "depth_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "out_bus",
+        "default": 0
+      }
+    ]
+  },
+  {
+    "name": "mod_pulse",
+    "params": [
+      {
+        "key": "note",
+        "default": 52
+      },
+      {
+        "key": "note_slide",
+        "default": 0
+      },
+      {
+        "key": "note_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "note_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "amp",
+        "default": 1
+      },
+      {
+        "key": "amp_slide",
+        "default": 0
+      },
+      {
+        "key": "amp_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "amp_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "pan",
+        "default": 0
+      },
+      {
+        "key": "pan_slide",
+        "default": 0
+      },
+      {
+        "key": "pan_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "pan_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "attack",
+        "default": 0
+      },
+      {
+        "key": "decay",
+        "default": 0
+      },
+      {
+        "key": "sustain",
+        "default": 0
+      },
+      {
+        "key": "release",
+        "default": 1
+      },
+      {
+        "key": "attack_level",
+        "default": 1
+      },
+      {
+        "key": "decay_level",
+        "default": -1
+      },
+      {
+        "key": "sustain_level",
+        "default": 1
+      },
+      {
+        "key": "env_curve",
+        "default": 1
+      },
+      {
+        "key": "cutoff",
+        "default": 100
+      },
+      {
+        "key": "cutoff_slide",
+        "default": 0
+      },
+      {
+        "key": "cutoff_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "cutoff_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "mod_phase",
+        "default": 0.25
+      },
+      {
+        "key": "mod_phase_slide",
+        "default": 0
+      },
+      {
+        "key": "mod_phase_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "mod_phase_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "mod_range",
+        "default": 5
+      },
+      {
+        "key": "mod_range_slide",
+        "default": 0
+      },
+      {
+        "key": "mod_range_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "mod_range_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "mod_pulse_width",
+        "default": 0.5
+      },
+      {
+        "key": "mod_pulse_width_slide",
+        "default": 0
+      },
+      {
+        "key": "mod_pulse_width_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "mod_pulse_width_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "mod_phase_offset",
+        "default": 0
+      },
+      {
+        "key": "mod_wave",
+        "default": 1
+      },
+      {
+        "key": "mod_invert_wave",
+        "default": 0
+      },
+      {
+        "key": "pulse_width",
+        "default": 0.5
+      },
+      {
+        "key": "pulse_width_slide",
+        "default": 0
+      },
+      {
+        "key": "pulse_width_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "pulse_width_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "out_bus",
+        "default": 0
+      }
+    ]
+  },
+  {
+    "name": "mod_saw",
+    "params": [
+      {
+        "key": "note",
+        "default": 52
+      },
+      {
+        "key": "note_slide",
+        "default": 0
+      },
+      {
+        "key": "note_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "note_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "amp",
+        "default": 1
+      },
+      {
+        "key": "amp_slide",
+        "default": 0
+      },
+      {
+        "key": "amp_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "amp_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "pan",
+        "default": 0
+      },
+      {
+        "key": "pan_slide",
+        "default": 0
+      },
+      {
+        "key": "pan_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "pan_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "attack",
+        "default": 0
+      },
+      {
+        "key": "decay",
+        "default": 0
+      },
+      {
+        "key": "sustain",
+        "default": 0
+      },
+      {
+        "key": "release",
+        "default": 1
+      },
+      {
+        "key": "attack_level",
+        "default": 1
+      },
+      {
+        "key": "decay_level",
+        "default": -1
+      },
+      {
+        "key": "sustain_level",
+        "default": 1
+      },
+      {
+        "key": "env_curve",
+        "default": 1
+      },
+      {
+        "key": "cutoff",
+        "default": 100
+      },
+      {
+        "key": "cutoff_slide",
+        "default": 0
+      },
+      {
+        "key": "cutoff_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "cutoff_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "mod_phase",
+        "default": 0.25
+      },
+      {
+        "key": "mod_phase_slide",
+        "default": 0
+      },
+      {
+        "key": "mod_phase_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "mod_phase_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "mod_range",
+        "default": 5
+      },
+      {
+        "key": "mod_range_slide",
+        "default": 0
+      },
+      {
+        "key": "mod_range_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "mod_range_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "mod_pulse_width",
+        "default": 0.5
+      },
+      {
+        "key": "mod_pulse_width_slide",
+        "default": 0
+      },
+      {
+        "key": "mod_pulse_width_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "mod_pulse_width_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "mod_phase_offset",
+        "default": 0
+      },
+      {
+        "key": "mod_wave",
+        "default": 1
+      },
+      {
+        "key": "mod_invert_wave",
+        "default": 0
+      },
+      {
+        "key": "out_bus",
+        "default": 0
+      }
+    ]
+  },
+  {
+    "name": "mod_sine",
+    "params": [
+      {
+        "key": "note",
+        "default": 52
+      },
+      {
+        "key": "note_slide",
+        "default": 0
+      },
+      {
+        "key": "note_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "note_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "amp",
+        "default": 1
+      },
+      {
+        "key": "amp_slide",
+        "default": 0
+      },
+      {
+        "key": "amp_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "amp_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "pan",
+        "default": 0
+      },
+      {
+        "key": "pan_slide",
+        "default": 0
+      },
+      {
+        "key": "pan_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "pan_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "attack",
+        "default": 0
+      },
+      {
+        "key": "decay",
+        "default": 0
+      },
+      {
+        "key": "sustain",
+        "default": 0
+      },
+      {
+        "key": "release",
+        "default": 1
+      },
+      {
+        "key": "attack_level",
+        "default": 1
+      },
+      {
+        "key": "decay_level",
+        "default": -1
+      },
+      {
+        "key": "sustain_level",
+        "default": 1
+      },
+      {
+        "key": "env_curve",
+        "default": 1
+      },
+      {
+        "key": "cutoff",
+        "default": 100
+      },
+      {
+        "key": "cutoff_slide",
+        "default": 0
+      },
+      {
+        "key": "cutoff_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "cutoff_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "mod_phase",
+        "default": 0.25
+      },
+      {
+        "key": "mod_phase_slide",
+        "default": 0
+      },
+      {
+        "key": "mod_phase_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "mod_phase_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "mod_range",
+        "default": 5
+      },
+      {
+        "key": "mod_range_slide",
+        "default": 0
+      },
+      {
+        "key": "mod_range_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "mod_range_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "mod_pulse_width",
+        "default": 0.5
+      },
+      {
+        "key": "mod_pulse_width_slide",
+        "default": 0
+      },
+      {
+        "key": "mod_pulse_width_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "mod_pulse_width_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "mod_phase_offset",
+        "default": 0
+      },
+      {
+        "key": "mod_wave",
+        "default": 1
+      },
+      {
+        "key": "mod_invert_wave",
+        "default": 0
+      },
+      {
+        "key": "out_bus",
+        "default": 0
+      }
+    ]
+  },
+  {
+    "name": "mod_tri",
+    "params": [
+      {
+        "key": "note",
+        "default": 52
+      },
+      {
+        "key": "note_slide",
+        "default": 0
+      },
+      {
+        "key": "note_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "note_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "amp",
+        "default": 1
+      },
+      {
+        "key": "amp_slide",
+        "default": 0
+      },
+      {
+        "key": "amp_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "amp_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "pan",
+        "default": 0
+      },
+      {
+        "key": "pan_slide",
+        "default": 0
+      },
+      {
+        "key": "pan_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "pan_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "attack",
+        "default": 0
+      },
+      {
+        "key": "decay",
+        "default": 0
+      },
+      {
+        "key": "sustain",
+        "default": 0
+      },
+      {
+        "key": "release",
+        "default": 1
+      },
+      {
+        "key": "attack_level",
+        "default": 1
+      },
+      {
+        "key": "decay_level",
+        "default": -1
+      },
+      {
+        "key": "sustain_level",
+        "default": 1
+      },
+      {
+        "key": "env_curve",
+        "default": 1
+      },
+      {
+        "key": "cutoff",
+        "default": 100
+      },
+      {
+        "key": "cutoff_slide",
+        "default": 0
+      },
+      {
+        "key": "cutoff_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "cutoff_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "mod_phase",
+        "default": 0.25
+      },
+      {
+        "key": "mod_phase_slide",
+        "default": 0
+      },
+      {
+        "key": "mod_phase_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "mod_phase_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "mod_range",
+        "default": 5
+      },
+      {
+        "key": "mod_range_slide",
+        "default": 0
+      },
+      {
+        "key": "mod_range_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "mod_range_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "mod_pulse_width",
+        "default": 0.5
+      },
+      {
+        "key": "mod_pulse_width_slide",
+        "default": 0
+      },
+      {
+        "key": "mod_pulse_width_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "mod_pulse_width_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "mod_phase_offset",
+        "default": 0
+      },
+      {
+        "key": "mod_wave",
+        "default": 1
+      },
+      {
+        "key": "mod_invert_wave",
+        "default": 0
+      },
+      {
+        "key": "out_bus",
+        "default": 0
+      }
+    ]
+  },
+  {
+    "name": "noise",
+    "params": [
+      {
+        "key": "amp",
+        "default": 1
+      },
+      {
+        "key": "amp_slide",
+        "default": 0
+      },
+      {
+        "key": "amp_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "amp_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "pan",
+        "default": 0
+      },
+      {
+        "key": "pan_slide",
+        "default": 0
+      },
+      {
+        "key": "pan_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "pan_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "attack",
+        "default": 0
+      },
+      {
+        "key": "sustain",
+        "default": 0
+      },
+      {
+        "key": "decay",
+        "default": 0
+      },
+      {
+        "key": "release",
+        "default": 1
+      },
+      {
+        "key": "attack_level",
+        "default": 1
+      },
+      {
+        "key": "decay_level",
+        "default": -1
+      },
+      {
+        "key": "sustain_level",
+        "default": 1
+      },
+      {
+        "key": "env_curve",
+        "default": 1
+      },
+      {
+        "key": "cutoff",
+        "default": 110
+      },
+      {
+        "key": "cutoff_slide",
+        "default": 0
+      },
+      {
+        "key": "cutoff_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "cutoff_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "res",
+        "default": 0
+      },
+      {
+        "key": "res_slide",
+        "default": 0
+      },
+      {
+        "key": "res_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "res_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "out_bus",
+        "default": 0
+      }
+    ]
+  },
+  {
+    "name": "organ_tonewheel",
+    "params": [
+      {
+        "key": "note",
+        "default": 60
+      },
+      {
+        "key": "note_slide",
+        "default": 0
+      },
+      {
+        "key": "note_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "note_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "amp",
+        "default": 1
+      },
+      {
+        "key": "amp_slide",
+        "default": 0
+      },
+      {
+        "key": "amp_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "amp_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "pan",
+        "default": 0
+      },
+      {
+        "key": "pan_slide",
+        "default": 0
+      },
+      {
+        "key": "pan_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "pan_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "attack",
+        "default": 0.01
+      },
+      {
+        "key": "decay",
+        "default": 0
+      },
+      {
+        "key": "sustain",
+        "default": 1
+      },
+      {
+        "key": "release",
+        "default": 0.01
+      },
+      {
+        "key": "attack_level",
+        "default": 1
+      },
+      {
+        "key": "decay_level",
+        "default": -1
+      },
+      {
+        "key": "sustain_level",
+        "default": 1
+      },
+      {
+        "key": "bass",
+        "default": 8
+      },
+      {
+        "key": "bass_slide",
+        "default": 0
+      },
+      {
+        "key": "bass_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "bass_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "quint",
+        "default": 8
+      },
+      {
+        "key": "quint_slide",
+        "default": 0
+      },
+      {
+        "key": "quint_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "quint_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "fundamental",
+        "default": 8
+      },
+      {
+        "key": "fundamental_slide",
+        "default": 0
+      },
+      {
+        "key": "fundamental_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "fundamental_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "oct",
+        "default": 8
+      },
+      {
+        "key": "oct_slide",
+        "default": 0
+      },
+      {
+        "key": "oct_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "oct_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "nazard",
+        "default": 0
+      },
+      {
+        "key": "nazard_slide",
+        "default": 0
+      },
+      {
+        "key": "nazard_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "nazard_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "blockflute",
+        "default": 0
+      },
+      {
+        "key": "blockflute_slide",
+        "default": 0
+      },
+      {
+        "key": "blockflute_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "blockflute_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "tierce",
+        "default": 0
+      },
+      {
+        "key": "tierce_slide",
+        "default": 0
+      },
+      {
+        "key": "tierce_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "tierce_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "larigot",
+        "default": 0
+      },
+      {
+        "key": "larigot_slide",
+        "default": 0
+      },
+      {
+        "key": "larigot_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "larigot_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "sifflute",
+        "default": 0
+      },
+      {
+        "key": "sifflute_slide",
+        "default": 0
+      },
+      {
+        "key": "sifflute_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "sifflute_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "rs_freq",
+        "default": 6.7
+      },
+      {
+        "key": "rs_freq_slide",
+        "default": 0
+      },
+      {
+        "key": "rs_freq_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "rs_freq_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "rs_freq_var",
+        "default": 0.1
+      },
+      {
+        "key": "rs_pitch_depth",
+        "default": 0.008
+      },
+      {
+        "key": "rs_delay",
+        "default": 0
+      },
+      {
+        "key": "rs_onset",
+        "default": 0
+      },
+      {
+        "key": "rs_pan_depth",
+        "default": 0.05
+      },
+      {
+        "key": "rs_amplitude_depth",
+        "default": 0.2
+      },
+      {
+        "key": "out_bus",
+        "default": 0
+      }
+    ]
+  },
+  {
+    "name": "piano",
+    "params": [
+      {
+        "key": "note",
+        "default": 52
+      },
+      {
+        "key": "amp",
+        "default": 1
+      },
+      {
+        "key": "amp_slide",
+        "default": 0
+      },
+      {
+        "key": "amp_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "amp_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "pan",
+        "default": 0
+      },
+      {
+        "key": "pan_slide",
+        "default": 0
+      },
+      {
+        "key": "pan_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "pan_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "attack",
+        "default": 0
+      },
+      {
+        "key": "decay",
+        "default": 0
+      },
+      {
+        "key": "sustain",
+        "default": 0
+      },
+      {
+        "key": "release",
+        "default": 1
+      },
+      {
+        "key": "attack_level",
+        "default": 1
+      },
+      {
+        "key": "decay_level",
+        "default": -1
+      },
+      {
+        "key": "sustain_level",
+        "default": 1
+      },
+      {
+        "key": "env_curve",
+        "default": 1
+      },
+      {
+        "key": "vel",
+        "default": 0.2
+      },
+      {
+        "key": "hard",
+        "default": 0.5
+      },
+      {
+        "key": "velcurve",
+        "default": 0.8
+      },
+      {
+        "key": "stereo_width",
+        "default": 0
+      },
+      {
+        "key": "out_bus",
+        "default": 0
+      }
+    ]
+  },
+  {
+    "name": "pluck",
+    "params": [
+      {
+        "key": "note",
+        "default": 52
+      },
+      {
+        "key": "amp",
+        "default": 1
+      },
+      {
+        "key": "amp_slide",
+        "default": 0
+      },
+      {
+        "key": "amp_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "amp_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "pan",
+        "default": 0
+      },
+      {
+        "key": "pan_slide",
+        "default": 0
+      },
+      {
+        "key": "pan_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "pan_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "attack",
+        "default": 0
+      },
+      {
+        "key": "decay",
+        "default": 0
+      },
+      {
+        "key": "sustain",
+        "default": 0
+      },
+      {
+        "key": "release",
+        "default": 1
+      },
+      {
+        "key": "attack_level",
+        "default": 1
+      },
+      {
+        "key": "decay_level",
+        "default": -1
+      },
+      {
+        "key": "sustain_level",
+        "default": 1
+      },
+      {
+        "key": "env_curve",
+        "default": 1
+      },
+      {
+        "key": "noise_amp",
+        "default": 0.8
+      },
+      {
+        "key": "max_delay_time",
+        "default": 0.125
+      },
+      {
+        "key": "pluck_decay",
+        "default": 30
+      },
+      {
+        "key": "coef",
+        "default": 0.3
+      },
+      {
+        "key": "out_bus",
+        "default": 0
+      }
+    ]
+  },
+  {
+    "name": "pnoise",
+    "params": [
+      {
+        "key": "amp",
+        "default": 1
+      },
+      {
+        "key": "amp_slide",
+        "default": 0
+      },
+      {
+        "key": "amp_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "amp_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "pan",
+        "default": 0
+      },
+      {
+        "key": "pan_slide",
+        "default": 0
+      },
+      {
+        "key": "pan_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "pan_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "attack",
+        "default": 0
+      },
+      {
+        "key": "sustain",
+        "default": 0
+      },
+      {
+        "key": "decay",
+        "default": 0
+      },
+      {
+        "key": "release",
+        "default": 1
+      },
+      {
+        "key": "attack_level",
+        "default": 1
+      },
+      {
+        "key": "decay_level",
+        "default": -1
+      },
+      {
+        "key": "sustain_level",
+        "default": 1
+      },
+      {
+        "key": "env_curve",
+        "default": 1
+      },
+      {
+        "key": "cutoff",
+        "default": 110
+      },
+      {
+        "key": "cutoff_slide",
+        "default": 0
+      },
+      {
+        "key": "cutoff_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "cutoff_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "res",
+        "default": 0
+      },
+      {
+        "key": "res_slide",
+        "default": 0
+      },
+      {
+        "key": "res_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "res_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "out_bus",
+        "default": 0
+      }
+    ]
+  },
+  {
+    "name": "pretty_bell",
+    "params": [
+      {
+        "key": "note",
+        "default": 52
+      },
+      {
+        "key": "note_slide",
+        "default": 0
+      },
+      {
+        "key": "note_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "note_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "amp",
+        "default": 1
+      },
+      {
+        "key": "amp_slide",
+        "default": 0
+      },
+      {
+        "key": "amp_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "amp_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "pan",
+        "default": 0
+      },
+      {
+        "key": "pan_slide",
+        "default": 0
+      },
+      {
+        "key": "pan_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "pan_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "attack",
+        "default": 0
+      },
+      {
+        "key": "decay",
+        "default": 0
+      },
+      {
+        "key": "sustain",
+        "default": 0
+      },
+      {
+        "key": "release",
+        "default": 1
+      },
+      {
+        "key": "attack_level",
+        "default": 1
+      },
+      {
+        "key": "decay_level",
+        "default": -1
+      },
+      {
+        "key": "sustain_level",
+        "default": 1
+      },
+      {
+        "key": "env_curve",
+        "default": 1
+      },
+      {
+        "key": "out_bus",
+        "default": 0
+      }
+    ]
+  },
+  {
+    "name": "prophet",
+    "params": [
+      {
+        "key": "note",
+        "default": 52
+      },
+      {
+        "key": "note_slide",
+        "default": 0
+      },
+      {
+        "key": "note_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "note_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "amp",
+        "default": 1
+      },
+      {
+        "key": "amp_slide",
+        "default": 0
+      },
+      {
+        "key": "amp_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "amp_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "pan",
+        "default": 0
+      },
+      {
+        "key": "pan_slide",
+        "default": 0
+      },
+      {
+        "key": "pan_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "pan_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "attack",
+        "default": 0.01
+      },
+      {
+        "key": "decay",
+        "default": 0
+      },
+      {
+        "key": "sustain",
+        "default": 0
+      },
+      {
+        "key": "release",
+        "default": 1
+      },
+      {
+        "key": "attack_level",
+        "default": 1
+      },
+      {
+        "key": "decay_level",
+        "default": -1
+      },
+      {
+        "key": "sustain_level",
+        "default": 1
+      },
+      {
+        "key": "env_curve",
+        "default": 1
+      },
+      {
+        "key": "cutoff",
+        "default": 110
+      },
+      {
+        "key": "cutoff_slide",
+        "default": 0
+      },
+      {
+        "key": "cutoff_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "cutoff_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "res",
+        "default": 0.7
+      },
+      {
+        "key": "res_slide",
+        "default": 0
+      },
+      {
+        "key": "res_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "res_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "out_bus",
+        "default": 0
+      }
+    ]
+  },
+  {
+    "name": "pulse",
+    "params": [
+      {
+        "key": "note",
+        "default": 52
+      },
+      {
+        "key": "note_slide",
+        "default": 0
+      },
+      {
+        "key": "note_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "note_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "amp",
+        "default": 1
+      },
+      {
+        "key": "amp_slide",
+        "default": 0
+      },
+      {
+        "key": "amp_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "amp_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "pan",
+        "default": 0
+      },
+      {
+        "key": "pan_slide",
+        "default": 0
+      },
+      {
+        "key": "pan_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "pan_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "attack",
+        "default": 0
+      },
+      {
+        "key": "decay",
+        "default": 0
+      },
+      {
+        "key": "sustain",
+        "default": 0
+      },
+      {
+        "key": "release",
+        "default": 1
+      },
+      {
+        "key": "attack_level",
+        "default": 1
+      },
+      {
+        "key": "decay_level",
+        "default": -1
+      },
+      {
+        "key": "sustain_level",
+        "default": 1
+      },
+      {
+        "key": "env_curve",
+        "default": 1
+      },
+      {
+        "key": "cutoff",
+        "default": 100
+      },
+      {
+        "key": "cutoff_slide",
+        "default": 0
+      },
+      {
+        "key": "cutoff_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "cutoff_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "pulse_width",
+        "default": 0.5
+      },
+      {
+        "key": "pulse_width_slide",
+        "default": 0
+      },
+      {
+        "key": "pulse_width_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "pulse_width_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "out_bus",
+        "default": 0
+      }
+    ]
+  },
+  {
+    "name": "rhodey",
+    "params": [
+      {
+        "key": "note",
+        "default": 69
+      },
+      {
+        "key": "note_slide",
+        "default": 0
+      },
+      {
+        "key": "note_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "note_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "amp",
+        "default": 1
+      },
+      {
+        "key": "amp_slide",
+        "default": 0
+      },
+      {
+        "key": "amp_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "amp_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "pan",
+        "default": 0
+      },
+      {
+        "key": "pan_slide",
+        "default": 0
+      },
+      {
+        "key": "pan_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "pan_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "attack",
+        "default": 0.001
+      },
+      {
+        "key": "decay",
+        "default": 1
+      },
+      {
+        "key": "sustain",
+        "default": 0
+      },
+      {
+        "key": "release",
+        "default": 1
+      },
+      {
+        "key": "attack_level",
+        "default": 1
+      },
+      {
+        "key": "decay_level",
+        "default": -1
+      },
+      {
+        "key": "sustain_level",
+        "default": 0
+      },
+      {
+        "key": "lfo_width",
+        "default": 0.3
+      },
+      {
+        "key": "lfo_width_slide",
+        "default": 0
+      },
+      {
+        "key": "lfo_width_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "lfo_width_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "lfo_rate",
+        "default": 0.4
+      },
+      {
+        "key": "lfo_rate_slide",
+        "default": 0
+      },
+      {
+        "key": "lfo_rate_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "lfo_rate_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "vel",
+        "default": 0.8
+      },
+      {
+        "key": "mod_index",
+        "default": 0.2
+      },
+      {
+        "key": "mod_index_slide",
+        "default": 0
+      },
+      {
+        "key": "mod_index_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "mod_index_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "mix",
+        "default": 0.2
+      },
+      {
+        "key": "mix_slide",
+        "default": 0
+      },
+      {
+        "key": "mix_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "mix_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "out_bus",
+        "default": 0
+      }
+    ]
+  },
+  {
+    "name": "rodeo",
+    "params": [
+      {
+        "key": "note",
+        "default": 52
+      },
+      {
+        "key": "note_slide",
+        "default": 0
+      },
+      {
+        "key": "note_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "note_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "amp",
+        "default": 1
+      },
+      {
+        "key": "amp_slide",
+        "default": 0
+      },
+      {
+        "key": "amp_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "amp_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "pan",
+        "default": 0
+      },
+      {
+        "key": "pan_slide",
+        "default": 0
+      },
+      {
+        "key": "pan_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "pan_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "attack",
+        "default": 0
+      },
+      {
+        "key": "decay",
+        "default": 0
+      },
+      {
+        "key": "sustain",
+        "default": 0
+      },
+      {
+        "key": "release",
+        "default": 1
+      },
+      {
+        "key": "attack_level",
+        "default": 1
+      },
+      {
+        "key": "decay_level",
+        "default": -1
+      },
+      {
+        "key": "sustain_level",
+        "default": 1
+      },
+      {
+        "key": "cutoff",
+        "default": 95
+      },
+      {
+        "key": "cutoff_slide",
+        "default": 0
+      },
+      {
+        "key": "cutoff_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "cutoff_slide_curve",
+        "default": 1
+      },
+      {
+        "key": "gate",
+        "default": 1
+      },
+      {
+        "key": "rq",
+        "default": 0.5
+      },
+      {
+        "key": "use_chorus",
+        "default": 0
+      },
+      {
+        "key": "use_compressor",
+        "default": 0
+      },
+      {
+        "key": "amp_scale",
+        "default": 0.1
+      },
+      {
+        "key": "out_bus",
+        "default": 0
+      }
+    ]
+  },
+  {
+    "name": "saw",
+    "params": [
+      {
+        "key": "note",
+        "default": 52
+      },
+      {
+        "key": "note_slide",
+        "default": 0
+      },
+      {
+        "key": "note_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "note_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "amp",
+        "default": 1
+      },
+      {
+        "key": "amp_slide",
+        "default": 0
+      },
+      {
+        "key": "amp_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "amp_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "pan",
+        "default": 0
+      },
+      {
+        "key": "pan_slide",
+        "default": 0
+      },
+      {
+        "key": "pan_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "pan_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "attack",
+        "default": 0
+      },
+      {
+        "key": "decay",
+        "default": 0
+      },
+      {
+        "key": "sustain",
+        "default": 0
+      },
+      {
+        "key": "release",
+        "default": 1
+      },
+      {
+        "key": "attack_level",
+        "default": 1
+      },
+      {
+        "key": "decay_level",
+        "default": -1
+      },
+      {
+        "key": "sustain_level",
+        "default": 1
+      },
+      {
+        "key": "env_curve",
+        "default": 1
+      },
+      {
+        "key": "cutoff",
+        "default": 100
+      },
+      {
+        "key": "cutoff_slide",
+        "default": 0
+      },
+      {
+        "key": "cutoff_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "cutoff_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "out_bus",
+        "default": 0
+      }
+    ]
+  },
+  {
+    "name": "square",
+    "params": [
+      {
+        "key": "note",
+        "default": 52
+      },
+      {
+        "key": "note_slide",
+        "default": 0
+      },
+      {
+        "key": "note_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "note_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "amp",
+        "default": 1
+      },
+      {
+        "key": "amp_slide",
+        "default": 0
+      },
+      {
+        "key": "amp_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "amp_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "pan",
+        "default": 0
+      },
+      {
+        "key": "pan_slide",
+        "default": 0
+      },
+      {
+        "key": "pan_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "pan_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "attack",
+        "default": 0
+      },
+      {
+        "key": "decay",
+        "default": 0
+      },
+      {
+        "key": "sustain",
+        "default": 0
+      },
+      {
+        "key": "release",
+        "default": 1
+      },
+      {
+        "key": "attack_level",
+        "default": 1
+      },
+      {
+        "key": "decay_level",
+        "default": -1
+      },
+      {
+        "key": "sustain_level",
+        "default": 1
+      },
+      {
+        "key": "env_curve",
+        "default": 1
+      },
+      {
+        "key": "cutoff",
+        "default": 100
+      },
+      {
+        "key": "cutoff_slide",
+        "default": 0
+      },
+      {
+        "key": "cutoff_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "cutoff_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "out_bus",
+        "default": 0
+      }
+    ]
+  },
+  {
+    "name": "subpulse",
+    "params": [
+      {
+        "key": "note",
+        "default": 52
+      },
+      {
+        "key": "note_slide",
+        "default": 0
+      },
+      {
+        "key": "note_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "note_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "amp",
+        "default": 1
+      },
+      {
+        "key": "amp_slide",
+        "default": 0
+      },
+      {
+        "key": "amp_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "amp_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "pan",
+        "default": 0
+      },
+      {
+        "key": "pan_slide",
+        "default": 0
+      },
+      {
+        "key": "pan_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "pan_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "attack",
+        "default": 0
+      },
+      {
+        "key": "decay",
+        "default": 0
+      },
+      {
+        "key": "sustain",
+        "default": 0
+      },
+      {
+        "key": "release",
+        "default": 1
+      },
+      {
+        "key": "attack_level",
+        "default": 1
+      },
+      {
+        "key": "decay_level",
+        "default": -1
+      },
+      {
+        "key": "sustain_level",
+        "default": 1
+      },
+      {
+        "key": "env_curve",
+        "default": 1
+      },
+      {
+        "key": "cutoff",
+        "default": 100
+      },
+      {
+        "key": "cutoff_slide",
+        "default": 0
+      },
+      {
+        "key": "cutoff_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "cutoff_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "pulse_width",
+        "default": 0.5
+      },
+      {
+        "key": "pulse_width_slide",
+        "default": 0
+      },
+      {
+        "key": "pulse_width_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "pulse_width_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "sub_amp",
+        "default": 1
+      },
+      {
+        "key": "sub_amp_slide",
+        "default": 0
+      },
+      {
+        "key": "sub_amp_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "sub_amp_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "sub_detune",
+        "default": -12
+      },
+      {
+        "key": "sub_detune_slide",
+        "default": 0
+      },
+      {
+        "key": "sub_detune_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "sub_detune_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "out_bus",
+        "default": 0
+      }
+    ]
+  },
+  {
+    "name": "supersaw",
+    "params": [
+      {
+        "key": "note",
+        "default": 52
+      },
+      {
+        "key": "note_slide",
+        "default": 0
+      },
+      {
+        "key": "note_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "note_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "amp",
+        "default": 1
+      },
+      {
+        "key": "amp_slide",
+        "default": 0
+      },
+      {
+        "key": "amp_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "amp_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "pan",
+        "default": 0
+      },
+      {
+        "key": "pan_slide",
+        "default": 0
+      },
+      {
+        "key": "pan_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "pan_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "attack",
+        "default": 0
+      },
+      {
+        "key": "decay",
+        "default": 0
+      },
+      {
+        "key": "sustain",
+        "default": 0
+      },
+      {
+        "key": "release",
+        "default": 1
+      },
+      {
+        "key": "attack_level",
+        "default": 1
+      },
+      {
+        "key": "decay_level",
+        "default": -1
+      },
+      {
+        "key": "sustain_level",
+        "default": 1
+      },
+      {
+        "key": "env_curve",
+        "default": 1
+      },
+      {
+        "key": "cutoff",
+        "default": 130
+      },
+      {
+        "key": "cutoff_slide",
+        "default": 0
+      },
+      {
+        "key": "cutoff_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "cutoff_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "res",
+        "default": 0.7
+      },
+      {
+        "key": "res_slide",
+        "default": 0
+      },
+      {
+        "key": "res_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "res_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "out_bus",
+        "default": 0
+      }
+    ]
+  },
+  {
+    "name": "tb303",
+    "params": [
+      {
+        "key": "note",
+        "default": 52
+      },
+      {
+        "key": "note_slide",
+        "default": 0
+      },
+      {
+        "key": "note_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "note_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "amp",
+        "default": 1
+      },
+      {
+        "key": "amp_slide",
+        "default": 0
+      },
+      {
+        "key": "amp_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "amp_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "pan",
+        "default": 0
+      },
+      {
+        "key": "pan_slide",
+        "default": 0
+      },
+      {
+        "key": "pan_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "pan_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "attack",
+        "default": 0.01
+      },
+      {
+        "key": "sustain",
+        "default": 0
+      },
+      {
+        "key": "decay",
+        "default": 0
+      },
+      {
+        "key": "release",
+        "default": 1
+      },
+      {
+        "key": "attack_level",
+        "default": 1
+      },
+      {
+        "key": "decay_level",
+        "default": -1
+      },
+      {
+        "key": "sustain_level",
+        "default": 1
+      },
+      {
+        "key": "env_curve",
+        "default": 2
+      },
+      {
+        "key": "cutoff",
+        "default": 120
+      },
+      {
+        "key": "cutoff_slide",
+        "default": 0
+      },
+      {
+        "key": "cutoff_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "cutoff_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "cutoff_attack",
+        "default": -1
+      },
+      {
+        "key": "cutoff_sustain",
+        "default": -1
+      },
+      {
+        "key": "cutoff_decay",
+        "default": -1
+      },
+      {
+        "key": "cutoff_release",
+        "default": -1
+      },
+      {
+        "key": "cutoff_min",
+        "default": 30
+      },
+      {
+        "key": "cutoff_min_slide",
+        "default": 0
+      },
+      {
+        "key": "cutoff_min_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "cutoff_min_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "cutoff_attack_level",
+        "default": 1
+      },
+      {
+        "key": "cutoff_decay_level",
+        "default": -1
+      },
+      {
+        "key": "cutoff_sustain_level",
+        "default": 1
+      },
+      {
+        "key": "cutoff_env_curve",
+        "default": 2
+      },
+      {
+        "key": "res",
+        "default": 0.9
+      },
+      {
+        "key": "res_slide",
+        "default": 0
+      },
+      {
+        "key": "res_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "res_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "wave",
+        "default": 0
+      },
+      {
+        "key": "pulse_width",
+        "default": 0.5
+      },
+      {
+        "key": "pulse_width_slide",
+        "default": 0
+      },
+      {
+        "key": "pulse_width_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "pulse_width_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "out_bus",
+        "default": 0
+      }
+    ]
+  },
+  {
+    "name": "tech_saws",
+    "params": [
+      {
+        "key": "note",
+        "default": 52
+      },
+      {
+        "key": "note_slide",
+        "default": 0
+      },
+      {
+        "key": "note_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "note_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "amp",
+        "default": 1
+      },
+      {
+        "key": "amp_slide",
+        "default": 0
+      },
+      {
+        "key": "amp_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "amp_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "pan",
+        "default": 0
+      },
+      {
+        "key": "pan_slide",
+        "default": 0
+      },
+      {
+        "key": "pan_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "pan_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "attack",
+        "default": 0
+      },
+      {
+        "key": "decay",
+        "default": 0
+      },
+      {
+        "key": "sustain",
+        "default": 0
+      },
+      {
+        "key": "release",
+        "default": 1
+      },
+      {
+        "key": "attack_level",
+        "default": 1
+      },
+      {
+        "key": "decay_level",
+        "default": -1
+      },
+      {
+        "key": "sustain_level",
+        "default": 1
+      },
+      {
+        "key": "env_curve",
+        "default": 1
+      },
+      {
+        "key": "cutoff",
+        "default": 130
+      },
+      {
+        "key": "cutoff_slide",
+        "default": 0
+      },
+      {
+        "key": "cutoff_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "cutoff_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "res",
+        "default": 0.7
+      },
+      {
+        "key": "res_slide",
+        "default": 0
+      },
+      {
+        "key": "res_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "res_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "out_bus",
+        "default": 0
+      }
+    ]
+  },
+  {
+    "name": "tri",
+    "params": [
+      {
+        "key": "note",
+        "default": 52
+      },
+      {
+        "key": "note_slide",
+        "default": 0
+      },
+      {
+        "key": "note_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "note_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "amp",
+        "default": 1
+      },
+      {
+        "key": "amp_slide",
+        "default": 0
+      },
+      {
+        "key": "amp_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "amp_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "pan",
+        "default": 0
+      },
+      {
+        "key": "pan_slide",
+        "default": 0
+      },
+      {
+        "key": "pan_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "pan_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "attack",
+        "default": 0
+      },
+      {
+        "key": "decay",
+        "default": 0
+      },
+      {
+        "key": "sustain",
+        "default": 0
+      },
+      {
+        "key": "release",
+        "default": 1
+      },
+      {
+        "key": "attack_level",
+        "default": 1
+      },
+      {
+        "key": "decay_level",
+        "default": -1
+      },
+      {
+        "key": "sustain_level",
+        "default": 1
+      },
+      {
+        "key": "env_curve",
+        "default": 1
+      },
+      {
+        "key": "cutoff",
+        "default": 100
+      },
+      {
+        "key": "cutoff_slide",
+        "default": 0
+      },
+      {
+        "key": "cutoff_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "cutoff_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "out_bus",
+        "default": 0
+      }
+    ]
+  },
+  {
+    "name": "winwood_lead",
+    "params": [
+      {
+        "key": "note",
+        "default": 69
+      },
+      {
+        "key": "note_slide",
+        "default": 0
+      },
+      {
+        "key": "note_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "note_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "amp",
+        "default": 1
+      },
+      {
+        "key": "amp_slide",
+        "default": 0
+      },
+      {
+        "key": "amp_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "amp_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "pan",
+        "default": 0
+      },
+      {
+        "key": "pan_slide",
+        "default": 0
+      },
+      {
+        "key": "pan_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "pan_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "attack",
+        "default": 0
+      },
+      {
+        "key": "decay",
+        "default": 0
+      },
+      {
+        "key": "sustain",
+        "default": 0
+      },
+      {
+        "key": "release",
+        "default": 1
+      },
+      {
+        "key": "attack_level",
+        "default": 1
+      },
+      {
+        "key": "decay_level",
+        "default": -1
+      },
+      {
+        "key": "sustain_level",
+        "default": 1
+      },
+      {
+        "key": "cutoff",
+        "default": 119
+      },
+      {
+        "key": "cutoff_slide",
+        "default": 0
+      },
+      {
+        "key": "cutoff_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "cutoff_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "lfo_width",
+        "default": 0.01
+      },
+      {
+        "key": "lfo_width_slide",
+        "default": 0
+      },
+      {
+        "key": "lfo_width_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "lfo_width_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "lfo_rate",
+        "default": 8
+      },
+      {
+        "key": "lfo_rate_slide",
+        "default": 0
+      },
+      {
+        "key": "lfo_rate_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "lfo_rate_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "res",
+        "default": 0.2
+      },
+      {
+        "key": "res_slide",
+        "default": 0
+      },
+      {
+        "key": "res_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "res_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "ramp_ratio",
+        "default": 0.5
+      },
+      {
+        "key": "ramp_length",
+        "default": 0.2
+      },
+      {
+        "key": "seed",
+        "default": 0
+      },
+      {
+        "key": "rand_buf",
+        "default": 0
+      },
+      {
+        "key": "out_bus",
+        "default": 0
+      }
+    ]
+  },
+  {
+    "name": "zawa",
+    "params": [
+      {
+        "key": "note",
+        "default": 52
+      },
+      {
+        "key": "note_slide",
+        "default": 0
+      },
+      {
+        "key": "note_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "note_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "amp",
+        "default": 1
+      },
+      {
+        "key": "amp_slide",
+        "default": 0
+      },
+      {
+        "key": "amp_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "amp_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "pan",
+        "default": 0
+      },
+      {
+        "key": "pan_slide",
+        "default": 0
+      },
+      {
+        "key": "pan_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "pan_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "attack",
+        "default": 0
+      },
+      {
+        "key": "decay",
+        "default": 0
+      },
+      {
+        "key": "sustain",
+        "default": 0
+      },
+      {
+        "key": "release",
+        "default": 1
+      },
+      {
+        "key": "attack_level",
+        "default": 1
+      },
+      {
+        "key": "decay_level",
+        "default": -1
+      },
+      {
+        "key": "sustain_level",
+        "default": 1
+      },
+      {
+        "key": "env_curve",
+        "default": 1
+      },
+      {
+        "key": "cutoff",
+        "default": 100
+      },
+      {
+        "key": "cutoff_slide",
+        "default": 0
+      },
+      {
+        "key": "cutoff_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "cutoff_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "res",
+        "default": 0.9
+      },
+      {
+        "key": "res_slide",
+        "default": 0
+      },
+      {
+        "key": "res_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "res_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "phase",
+        "default": 1
+      },
+      {
+        "key": "phase_slide",
+        "default": 0
+      },
+      {
+        "key": "phase_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "phase_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "phase_offset",
+        "default": 0
+      },
+      {
+        "key": "wave",
+        "default": 3
+      },
+      {
+        "key": "disable_wave",
+        "default": 0
+      },
+      {
+        "key": "invert_wave",
+        "default": 0
+      },
+      {
+        "key": "pulse_width",
+        "default": 0.5
+      },
+      {
+        "key": "pulse_width_slide",
+        "default": 0
+      },
+      {
+        "key": "pulse_width_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "pulse_width_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "range",
+        "default": 24
+      },
+      {
+        "key": "range_slide",
+        "default": 0
+      },
+      {
+        "key": "range_slide_shape",
+        "default": 1
+      },
+      {
+        "key": "range_slide_curve",
+        "default": 0
+      },
+      {
+        "key": "out_bus",
+        "default": 0
+      }
+    ]
+  }
+]

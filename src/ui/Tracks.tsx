@@ -5,7 +5,7 @@ import type { Action, Selection } from "../project/store";
 import { IconDrum, IconPlus, IconSynth } from "./icons";
 import { onLibraryDrag, type LibraryItem } from "./libraryDrag";
 import { useLive, type Live } from "./live";
-import { starterRegion, trackFromLibrary } from "../project/dropDefaults";
+import { starterRegion, swapInstrument, trackFromLibrary } from "../project/dropDefaults";
 import { newTrackFx } from "./FxSlots";
 import { MAX_FX_PER_TRACK } from "../engine/mixer";
 import { REC_QUANTIZE_LABEL, type RecPreview, type RecQuantize } from "../project/useRecorder";
@@ -206,7 +206,7 @@ export function Tracks(props: TracksProps) {
       }
       const kind = e.item.kind;
       if (tgt.track) {
-        send({ type: "updateTrack", trackId: tgt.track.id, patch: kind === "synth" ? { synth: e.item.name } : { sample: e.item.name } });
+        send({ type: "updateTrack", trackId: tgt.track.id, patch: swapInstrument(tgt.track, kind, e.item.name) });
         send({ type: "selectTrack", trackId: tgt.track.id });
       } else {
         send({

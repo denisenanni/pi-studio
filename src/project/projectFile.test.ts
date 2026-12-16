@@ -26,6 +26,17 @@ describe(".sonicx save / load", () => {
     expect(p.regions).toHaveLength(1);
     expect(p.regions[0].pattern.activeSteps).toHaveLength(16);
   });
+  it("opens songs that used the old synth name \"bass\" (no such synthdef) as bass_foundation", () => {
+    const p = parseProject(JSON.stringify({ format: "sonicx", version: 1, project: { tracks: [{ id: "t", kind: "synth", synth: "bass" }, { id: "u", kind: "synth", synth: "someday_synth" }] } }));
+    expect(p.tracks[0].synth).toBe("bass_foundation");
+    expect(p.tracks[1].synth).toBe("someday_synth"); // unknown names survive; the picker shows them as unknown
+  });
+  it("keeps a synth name that is an Object.prototype property as typed (not a built-in)", () => {
+    for (const name of ["constructor", "toString", "__proto__"]) {
+      const p = parseProject(JSON.stringify({ format: "sonicx", version: 1, project: { tracks: [{ id: "t", kind: "synth", synth: name }] } }));
+      expect(p.tracks[0].synth).toBe(name);
+    }
+  });
   it("clamps tempo and region sizes to sane ranges", () => {
     const p = parseProject(JSON.stringify({ format: "sonicx", version: 1, project: { bpm: 9999, tracks: [{ id: "t" }], regions: [{ trackId: "t", lengthBars: 0, startBar: -3, pattern: {} }] } }));
     expect(p.bpm).toBe(300);

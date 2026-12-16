@@ -8,6 +8,8 @@ import { stretchEnabled } from "../project/stretch";
 import { useDocument } from "../project/useDocument";
 import { midiSetTarget } from "../engine/midi";
 import { bounceCancel, onBounce } from "../engine/transport";
+import { SynthPanel } from "./SynthPanel";
+import { findSynth } from "../data/synths";
 import { BounceOverlay } from "./BounceOverlay";
 import { applyBounceEvent, overlayGuard, type BounceOverlayState } from "../project/bounce";
 import { KeyboardPanel } from "./KeyboardPanel";
@@ -304,7 +306,7 @@ export function AppShell() {
               <div className="sx-panel-body" style={{ display: "flex", flexDirection: "column" }}>
                 <div className="sx-placeholder" style={{ height: "auto", padding: "12px 10px" }}>
                   {selectedTrack
-                    ? `${selectedTrack.name} · ${selectedTrack.kind === "synth" ? selectedTrack.synth : selectedTrack.sample}`
+                    ? `${selectedTrack.name} · ${selectedTrack.kind === "synth" ? (findSynth(selectedTrack.synth)?.label ?? selectedTrack.synth) : selectedTrack.sample}`
                     : "No track selected"}
                 </div>
                 {selectedTrack?.kind === "sample" && (
@@ -317,6 +319,7 @@ export function AppShell() {
                     Stretch to pattern length
                   </label>
                 )}
+                {selectedTrack?.kind === "synth" && <SynthPanel track={selectedTrack} dispatch={dispatch} />}
                 {selectedTrack && <FxSlots track={selectedTrack} dispatch={dispatch} />}
                 <div style={{ flex: 1, display: "flex", minHeight: 0 }}>
                   {selectedTrack && (

@@ -671,6 +671,17 @@ button { font: inherit; color: inherit; }
 .sx-fx-param input { width: 100%; min-width: 0; accent-color: var(--sx-accent); }
 .sx-fx-value { font-family: var(--sx-mono); font-size: 9px; color: var(--sx-text); text-align: right; }
 .sx-fx-add { width: 100%; height: 20px; }
+.sx-synth-search {
+  width: 100%; height: 20px; margin-bottom: 3px; box-sizing: border-box; padding: 0 6px;
+  background: var(--sx-bg-3); color: var(--sx-text); border: 1px solid var(--sx-line); border-radius: 3px; font-size: 11px;
+}
+.sx-synth-select { width: 100%; height: 20px; }
+.sx-synth-params { border-top: none; padding: 4px 0 0; }
+.sx-synth-param { grid-template-columns: 62px 1fr 34px 14px; }
+.sx-synth-param.changed > span:first-child { color: var(--sx-accent); }
+.sx-synth-reset { padding: 0; font-size: 10px; }
+.sx-synth-more { background: none; border: none; color: var(--sx-text-dim); font-size: 10px; text-align: left; cursor: pointer; padding: 2px 0; }
+.sx-synth-more:hover { color: var(--sx-text); }
 
 .sx-strip-fx { width: 100%; display: flex; flex-direction: column; gap: 2px; flex: none; }
 .sx-strip-fx-slot {

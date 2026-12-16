@@ -21,6 +21,11 @@ const bool = (v: unknown, d = false) => (typeof v === "boolean" ? v : d);
 const numRecord = (v: unknown): Record<string, number> =>
   isObj(v) ? Object.fromEntries(Object.entries(v).filter(([, x]) => typeof x === "number" && Number.isFinite(x))) as Record<string, number> : {};
 
+/** Synth names older SonicX versions saved that have no synthdef of that name. */
+const RENAMED_SYNTHS: Record<string, string> = { bass: "bass_foundation" };
+const renamedSynth = (name: string): string =>
+  Object.prototype.hasOwnProperty.call(RENAMED_SYNTHS, name) ? RENAMED_SYNTHS[name] : name;
+
 /** Parse a `.sonicx` file; fills defaults for anything missing so older/odd files still open. */
 export function parseProject(text: string): Project {
   let raw: unknown;
@@ -34,7 +39,7 @@ export function parseProject(text: string): Project {
     name: str(t.name, `Track ${i + 1}`),
     color: str(t.color, TRACK_COLORS[i % TRACK_COLORS.length]),
     kind: t.kind === "sample" ? "sample" : "synth",
-    synth: str(t.synth, "beep"),
+    synth: renamedSynth(str(t.synth, "beep")),
     sample: str(t.sample, "bd_haus"),
     fxChain: (Array.isArray(t.fxChain) ? t.fxChain : []).filter(isObj).map((f) => ({
       id: str(f.id, newId("fx")), fxKey: str(f.fxKey, "reverb"), params: numRecord(f.params), bypass: bool(f.bypass),

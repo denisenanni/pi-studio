@@ -646,6 +646,8 @@ pub(crate) mod tests {
             }
         }
         pub fn stop(&mut self) { self.st.stop(); }
+        /// Replace the song while it plays (what `transport_update` does after an edit).
+        pub fn update(&mut self, snap: Snapshot) { self.st.update(snap); }
         pub fn playing(&self) -> bool { self.st.playing }
         /// Every /s_new with its timetag, in time order.
         pub fn notes(&self) -> Vec<Played> {
@@ -846,4 +848,31 @@ pub(crate) mod tests {
         assert_ne!(a, c);
         assert!(a.iter().all(|v| (60.0..=100.0).contains(v)));
     }
+
+    #[test]
+    fn a_synth_or_param_change_while_playing_applies_from_the_next_note() {
+        // The bass track (tb303) switches to piano with another cutoff one bar in — as the
+        // Inspector does during playback. Notes already scheduled stay as they were.
+        let snap = demo();
+        let bass = snap.tracks.iter().position(|t| t.synthdef == "sonic-pi-tb303").expect("demo has a tb303 track");
+        let bar_ms = snap.beats_per_bar * 60_000.0 / snap.bpm;
+        let t0 = 1_000_000.0;
+        let mut h = Harness::new(1);
+        h.play(snap.clone(), 0.0, 0.0, t0);
+        let changed_at = t0 + bar_ms;
+        h.run_until(changed_at);
+        let mut edited = snap.clone();
+        edited.tracks[bass].synthdef = "sonic-pi-piano".into();
+        edited.tracks[bass].params.insert("cutoff".into(), 42.0);
+        h.update(edited);
+        h.run_until(t0 + 4.0 * bar_ms);
+        let notes = h.notes();
+        let tb303: Vec<_> = notes.iter().filter(|n| n.synthdef == "sonic-pi-tb303").collect();
+        let piano: Vec<_> = notes.iter().filter(|n| n.synthdef == "sonic-pi-piano").collect();
+        assert!(!tb303.is_empty() && !piano.is_empty(), "tb303 {} / piano {} notes", tb303.len(), piano.len());
+        assert!(tb303.iter().all(|n| n.at <= changed_at + LOOKAHEAD_MS + 20.0), "tb303 still played after the change");
+        assert!(piano.iter().all(|n| n.at >= changed_at), "piano played before the change");
+        assert!(piano.iter().all(|n| n.p("cutoff") == 42.0), "the new cutoff didn't reach the notes");
+    }
+
 }

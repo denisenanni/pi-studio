@@ -1,20 +1,27 @@
-// `.pistudio` project files (format id "sonicx"): versioned JSON around the in-memory Project. Small, readable, and
+// `.pistudio` project files: versioned JSON around the in-memory Project. Small, readable, and
 // every sound is a built-in Sonic Pi synth/sample referenced by name, so nothing else is needed.
 
 import { newId, TRACK_COLORS, type Project, type Region, type Track } from "./types";
 
-export const FILE_FORMAT = "sonicx";
+export const FILE_FORMAT = "pistudio";
 export const FILE_VERSION = 1;
 export const FILE_EXT = "pistudio";
-/** Earlier name of the extension; PiStudio no longer opens these files (decided 2026-12-16). */
-const OLD_FILE_EXT = "sonicx";
+
+/** The extension of a file name (lowercase), or "" when it has none. A bare ".name" has no extension. */
+function extensionOf(path: string): string {
+  const name = path.split(/[\\/]/).pop() ?? "";
+  const dot = name.lastIndexOf(".");
+  return dot > 0 ? name.slice(dot + 1).toLowerCase() : "";
+}
 
 /** Why a path can't be opened, or null when it can. Only `.pistudio` songs open. */
 export function openRefusal(path: string): string | null {
-  const ext = (path.split(/[\\/]/).pop() ?? "").split(".").pop()?.toLowerCase();
-  if (ext === FILE_EXT) return null;
-  if (ext === OLD_FILE_EXT) return `This is an older SonicX song (.${OLD_FILE_EXT}). PiStudio only opens .${FILE_EXT} songs.`;
-  return `PiStudio only opens .${FILE_EXT} songs.`;
+  return extensionOf(path) === FILE_EXT ? null : `PiStudio only opens .${FILE_EXT} songs.`;
+}
+
+/** The path to save to: adds `.pistudio` unless the name already ends in it (any case). */
+export function withSongExt(path: string): string {
+  return extensionOf(path) === FILE_EXT ? path : `${path}.${FILE_EXT}`;
 }
 
 /** What to do with the song that was open last time: nothing, forget it (it can't be opened any more), or open it. */
@@ -133,7 +140,7 @@ export function makeEmptyProject(): Project {
   };
 }
 
-/** "/Users/me/Songs/My Song.sonicx" → "My Song". */
+/** "/Users/me/Songs/My Song.pistudio" → "My Song". */
 export function songNameFromPath(path: string): string {
   const base = path.split(/[\\/]/).pop() ?? path;
   return base.replace(/\.[^.]+$/, "") || "Untitled";

@@ -9,7 +9,7 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { message, open, save } from "@tauri-apps/plugin-dialog";
 import type { Action } from "./store";
 import type { Project } from "./types";
-import { FILE_EXT, launchSongAction, makeEmptyProject, openRefusal, parseProject, serializeProject, songNameFromPath } from "./projectFile";
+import { FILE_EXT, launchSongAction, makeEmptyProject, openRefusal, parseProject, serializeProject, songNameFromPath, withSongExt } from "./projectFile";
 import { exportRb } from "./exportRb";
 import { exportMidi, importMidi } from "./midiFile";
 import { bounceBusy, bounceStart } from "../engine/transport";
@@ -118,7 +118,7 @@ export function useDocument(opts: {
       filters: [{ name: "PiStudio Song", extensions: [FILE_EXT] }],
     });
     if (!target) return false;
-    return writeTo(target.endsWith(`.${FILE_EXT}`) ? target : `${target}.${FILE_EXT}`);
+    return writeTo(withSongExt(target));
   }, [writeTo]);
 
   const saveSong = useCallback(async (): Promise<boolean> => (pathRef.current ? writeTo(pathRef.current) : saveAs()), [writeTo, saveAs]);

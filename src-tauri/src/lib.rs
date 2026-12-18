@@ -67,6 +67,7 @@ async fn engine_restart(app: AppHandle, engine: State<'_, Engine>) -> Result<Boo
     engine.check_reserved().map_err(|message| RestartError::Refused { message })?;
     // The reservation ends with this call, also when the boot panics.
     let booted = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        engine.abandon_bounce(); // a bounce on a dead server can never finish: stop it, free its slot
         engine.shutdown();
         engine.boot(&app)
     }));

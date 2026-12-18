@@ -261,6 +261,21 @@ impl Slot {
     pub fn free(&self) {
         self.0.lock().unwrap().take();
     }
+    /// Free the slot only if `cancel` is still the bounce that holds it. A bounce that ends after
+    /// being abandoned must not free the slot of the bounce that replaced it.
+    pub fn free_if(&self, cancel: &Arc<AtomicBool>) {
+        let mut active = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        if active.as_ref().is_some_and(|held| Arc::ptr_eq(held, cancel)) {
+            *active = None;
+        }
+    }
+    /// Give up the bounce for a restart of a dead engine: stop it and free the slot at once. Its
+    /// thread ends on its own (its replies can no longer come).
+    pub fn abandon(&self) {
+        if let Some(held) = self.0.lock().unwrap_or_else(|e| e.into_inner()).take() {
+            held.store(true, Ordering::SeqCst);
+        }
+    }
     /// Why a new bounce can't start now (asked before the save dialog), or `None`.
     pub fn busy(&self) -> Option<String> {
         self.0.lock().unwrap().as_ref().map(|_| "a bounce is already running".into())
@@ -935,3 +950,37 @@ mod tests {
         assert_eq!(b.length_bars, 3.0);
     }
 }
+
+#[cfg(test)]
+mod slot_tests {
+    use super::*;
+
+    /// A bounce that ended after its slot was taken over (abandoned for a restart) must not free the
+    /// slot of the bounce that replaced it.
+    #[test]
+    fn a_finished_bounce_frees_only_its_own_slot() {
+        let slot = Slot::default();
+        let mut first = None;
+        slot.launch(|c| { first = Some(c); Ok(()) }).unwrap();
+        let first = first.unwrap();
+        slot.abandon();
+        let mut second = None;
+        slot.launch(|c| { second = Some(c); Ok(()) }).unwrap();
+        slot.free_if(&first);
+        assert!(slot.busy().is_some(), "the newer bounce still holds the slot");
+        let _ = second;
+    }
+
+    /// Abandoning a bounce cancels it and frees the slot at once, for a restart of a dead engine.
+    #[test]
+    fn abandoning_cancels_the_bounce_and_frees_the_slot() {
+        let slot = Slot::default();
+        let mut flag = None;
+        slot.launch(|c| { flag = Some(c); Ok(()) }).unwrap();
+        let flag = flag.unwrap();
+        slot.abandon();
+        assert!(flag.load(Ordering::SeqCst), "the bounce is told to stop");
+        assert!(slot.busy().is_none(), "the slot is free for the restart");
+    }
+}
+

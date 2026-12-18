@@ -233,6 +233,15 @@ struct State {
     rng: u64,
 }
 
+/// Run numbers count up for the whole app, not per sequencer: a restarted engine must not hand the
+/// UI a number it has already passed (the UI drops events from older runs). Bounces take numbers
+/// too, so the numbers the live UI sees can have gaps; nothing may assume they are consecutive.
+static RUN_COUNTER: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+fn next_run() -> u64 {
+    RUN_COUNTER.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1
+}
+
 pub fn now_ms() -> f64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs_f64() * 1000.0).unwrap_or(0.0)
 }
@@ -317,7 +326,7 @@ impl State {
     fn play(&mut self, from_bar: f64, count_in: f64, snapshot: Snapshot, start_at: Option<f64>) {
         self.stop_silently();
         self.snap = Some(snapshot);
-        self.run += 1;
+        self.run = next_run();
         self.playing = true;
         self.silent_until = from_bar.max(0.0);
         self.cursor_bar = self.silent_until - count_in.max(0.0);
@@ -816,6 +825,27 @@ pub(crate) mod tests {
         assert!(!last.playing);
         assert_eq!(last.unix_ms, T0 + 4_000.0);
         assert!(h.notes().iter().all(|n| n.at < T0 + 4_000.0));
+    }
+
+    /// The UI ignores transport events from runs older than the newest it has seen. A restarted
+    /// engine is a new sequencer, so its runs must still count up from where the old one stopped.
+    #[test]
+    fn run_numbers_keep_counting_across_engine_restarts() {
+        let mut before = Harness::new(1);
+        before.play(demo(), 0.0, 0.0, T0);
+        before.run_until(T0 + 1_000.0);
+        let before_runs: Vec<u64> = before.events.lock().unwrap().iter().map(|e| e.run).collect();
+        assert!(!before_runs.is_empty(), "the first sequencer emitted no transport events");
+        let last_before = *before_runs.iter().max().unwrap();
+
+        let mut after = Harness::new(2); // the sequencer of the restarted engine
+        after.play(demo(), 0.0, 0.0, T0);
+        after.run_until(T0 + 1_000.0);
+        let after_runs: Vec<u64> = after.events.lock().unwrap().iter().map(|e| e.run).collect();
+        assert!(!after_runs.is_empty(), "the restarted sequencer emitted no transport events");
+        let first_after = *after_runs.iter().min().unwrap();
+
+        assert!(first_after > last_before, "restarted engine reused run {first_after}, last run before was {last_before}");
     }
 
     #[test]

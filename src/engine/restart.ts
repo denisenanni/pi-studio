@@ -12,14 +12,21 @@ export type RestartResult = { ok: true } | { ok: false; error: string };
 
 let inFlight: Promise<RestartResult> | null = null;
 
-export function restartAudioEngine(project: Project): Promise<RestartResult> {
-  if (!inFlight) inFlight = doRestart(project).finally(() => { inFlight = null; });
+export type RestartOptions = {
+  /** Puts the playback back at bar 1 (the same reset as loading a song). Runs only once the restart is allowed. */
+  beforeRestart?: () => void;
+};
+
+/** A call made while a restart is running gets that restart's result; its own options are not used (every caller passes the same reset). */
+export function restartAudioEngine(project: Project, opts: RestartOptions = {}): Promise<RestartResult> {
+  if (!inFlight) inFlight = doRestart(project, opts).finally(() => { inFlight = null; });
   return inFlight;
 }
 
-async function doRestart(project: Project): Promise<RestartResult> {
+async function doRestart(project: Project, opts: RestartOptions): Promise<RestartResult> {
   const refusal = await invoke<string | null>("engine_restart_refusal").catch(() => null);
   if (refusal) return { ok: false, error: refusal };
+  opts.beforeRestart?.();
   transportStop(); // nothing plays into the old server
   resetMixer(); // its node ids mean nothing on the new one
   forgetLibraryPreview();
@@ -32,9 +39,10 @@ async function doRestart(project: Project): Promise<RestartResult> {
 export async function restartWithMessages(
   project: Project,
   say: (text: string, error?: boolean) => void,
+  opts: RestartOptions = {},
 ): Promise<RestartResult> {
   say("Restarting the audio engine…");
-  const r = await restartAudioEngine(project);
+  const r = await restartAudioEngine(project, opts);
   if (r.ok) say("Audio engine restarted");
   else say(r.error, true);
   return r;

@@ -112,4 +112,18 @@ describe("audio engine restart", () => {
     preview.stopLibraryPreview();
     expect(sentMessages().filter((m) => m.address === "/n_free" && m.args[0] === staleId)).toHaveLength(0);
   });
+
+  it("the playback is sent back to bar 1 before the engine is replaced, and not when a bounce refuses", async () => {
+    const order: string[] = [];
+    const boot = tauri.handlers.engine_boot!;
+    tauri.handlers.engine_restart = (args) => { order.push("engine_restart"); return boot(args); };
+    await restart.restartAudioEngine(song(), { beforeRestart: () => order.push("beforeRestart") });
+    expect(order).toEqual(["beforeRestart", "engine_restart"]);
+
+    order.length = 0;
+    tauri.handlers.engine_restart_refusal = () => "Bounce running — finish or cancel it first";
+    const r = await restart.restartAudioEngine(song(), { beforeRestart: () => order.push("beforeRestart") });
+    expect(r.ok).toBe(false);
+    expect(order).toEqual([]);
+  });
 });

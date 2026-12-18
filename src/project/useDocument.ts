@@ -41,6 +41,8 @@ export function useDocument(opts: {
   onBeforeLoad?: () => void;
   /** Called right before a bounce starts (stop playback / recording); then once it's running. */
   onBeforeBounce?: () => void;
+  /** Called right before the audio engine restarts (playback back to bar 1). */
+  onBeforeRestart?: () => void;
   onBounceStarted?: (fileName: string) => void;
   /** The bounce could not be started after all: close the overlay again. */
   onBounceStartFailed?: () => void;
@@ -252,7 +254,8 @@ export function useDocument(opts: {
   // ── Menu + window events ──────────────────────────────────────────────────
 
   const restartEngineNow = async () => {
-    await restartWithMessages(live.current.project, (text, error) => live.current.onMessage(text, error));
+    await restartWithMessages(live.current.project, (text, error) => live.current.onMessage(text, error),
+      { beforeRestart: () => live.current.onBeforeRestart?.() });
   };
   const handlers = useRef<Record<string, () => void>>({});
   handlers.current = {

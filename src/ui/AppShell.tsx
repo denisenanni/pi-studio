@@ -140,7 +140,7 @@ export function AppShell() {
   const onBounceStarted = useCallback((fileName: string) => { bounceGuard.started(); setBounce({ name: fileName, seconds: 0, total: 0 }); }, [bounceGuard]);
   const onBounceStartFailed = useCallback(() => { bounceGuard.failed(); setBounce(null); }, [bounceGuard]);
   const isBouncing = useCallback(() => bounceGuard.active(), [bounceGuard]);
-  const doc = useDocument({ project, dispatch, onMessage: showToast, onEditCommand, onBeforeLoad, onBeforeBounce, onBounceStarted, onBounceStartFailed, isBouncing });
+  const doc = useDocument({ project, dispatch, onMessage: showToast, onEditCommand, onBeforeLoad, onBeforeRestart: onBeforeLoad, onBeforeBounce, onBounceStarted, onBounceStartFailed, isBouncing });
   const exportSong = doc.exportCode;
 
   // After picking a value in any dropdown, give focus back so key commands (C, K, Space…) work again.
@@ -273,7 +273,7 @@ export function AppShell() {
       <ControlBar
         isPlaying={playing}
         cycleOn={project.cycle.on}
-        onRestartEngine={() => void restartWithMessages(project, showToast)}
+        onRestartEngine={() => void restartWithMessages(project, showToast, { beforeRestart: onBeforeLoad })}
         metronomeOn={metronomeOn}
         playhead={playhead}
         bpm={project.bpm}

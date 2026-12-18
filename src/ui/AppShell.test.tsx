@@ -51,6 +51,20 @@ describe("AppShell", () => {
     expect(tauri.callsTo("engine_restart")).toHaveLength(0);
   }, 20000);
 
+  it("restarting while a take is recorded finishes the take, as Stop does, instead of dropping it", async () => {
+    answerStartup();
+    fakeEngineBackend();
+    tauri.handlers.engine_restart = tauri.handlers.engine_boot;
+    render(<AppShell />);
+    fireEvent.click(screen.getAllByTitle(/^Record/)[0]);
+    await waitFor(() => expect(tauri.callsTo("transport_play").length).toBeGreaterThan(0));
+    act(() => tauri.emit("engine://transport", { playing: true, run: 1, unixMs: Date.now(), bar: 0, barMs: 1e9 }));
+    act(() => tauri.emit("engine://midi", { kind: "on", note: 60, velocity: 100, unixMs: Date.now() }));
+    act(() => tauri.emit("engine://midi", { kind: "off", note: 60, velocity: 0, unixMs: Date.now() }));
+    act(() => tauri.emit("menu", "restart-engine"));
+    expect(await screen.findByText(/Recorded 1 note/, undefined, { timeout: 5000 })).toBeTruthy();
+  }, 20000);
+
   // Keep this last: it leaves a running engine in the client module, which the failure tests above need stopped.
   it("restarting from the menu while playing puts the playhead back at bar 1 before the engine is replaced", async () => {
     answerStartup();

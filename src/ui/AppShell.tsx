@@ -132,6 +132,11 @@ export function AppShell() {
     if (playback.isPlaying()) stop();
     locate(0);
   }, [playback, stop, locate]);
+  // A restart is like Stop: a take in progress is finished and kept, then the playhead goes to bar 1.
+  const onBeforeRestart = useCallback(() => {
+    if (playback.isPlaying()) stop();
+    locate(0);
+  }, [playback, stop, locate]);
   const onBeforeBounce = useCallback(() => {
     recorderCancelRef.current();
     if (playback.isPlaying()) stop();
@@ -140,7 +145,7 @@ export function AppShell() {
   const onBounceStarted = useCallback((fileName: string) => { bounceGuard.started(); setBounce({ name: fileName, seconds: 0, total: 0 }); }, [bounceGuard]);
   const onBounceStartFailed = useCallback(() => { bounceGuard.failed(); setBounce(null); }, [bounceGuard]);
   const isBouncing = useCallback(() => bounceGuard.active(), [bounceGuard]);
-  const doc = useDocument({ project, dispatch, onMessage: showToast, onEditCommand, onBeforeLoad, onBeforeRestart: onBeforeLoad, onBeforeBounce, onBounceStarted, onBounceStartFailed, isBouncing });
+  const doc = useDocument({ project, dispatch, onMessage: showToast, onEditCommand, onBeforeLoad, onBeforeRestart, onBeforeBounce, onBounceStarted, onBounceStartFailed, isBouncing });
   const exportSong = doc.exportCode;
 
   // After picking a value in any dropdown, give focus back so key commands (C, K, Space…) work again.
@@ -273,7 +278,7 @@ export function AppShell() {
       <ControlBar
         isPlaying={playing}
         cycleOn={project.cycle.on}
-        onRestartEngine={() => void restartWithMessages(project, showToast, { beforeRestart: onBeforeLoad })}
+        onRestartEngine={() => void restartWithMessages(project, showToast, { beforeRestart: onBeforeRestart })}
         metronomeOn={metronomeOn}
         playhead={playhead}
         bpm={project.bpm}

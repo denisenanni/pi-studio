@@ -42,7 +42,12 @@ export async function restartWithMessages(
   opts: RestartOptions = {},
 ): Promise<RestartResult> {
   say("Restarting the audio engine…");
-  const r = await restartAudioEngine(project, opts);
+  let r: RestartResult;
+  try {
+    r = await restartAudioEngine(project, opts);
+  } catch (err) {
+    r = { ok: false, error: `Audio engine restart failed: ${err instanceof Error ? err.message : String(err)}` };
+  }
   if (r.ok) say("Audio engine restarted");
   else say(r.error, true);
   return r;

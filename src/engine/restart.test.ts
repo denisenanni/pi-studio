@@ -126,4 +126,13 @@ describe("audio engine restart", () => {
     expect(r.ok).toBe(false);
     expect(order).toEqual([]);
   });
+
+  it("a step that throws reports the error instead of leaving the restart message hanging", async () => {
+    const said: [string, boolean | undefined][] = [];
+    const broken = () => { throw new Error("sample map missing"); };
+    const r = await restart.restartWithMessages(song(), (text, error) => said.push([text, error]), { beforeRestart: broken });
+    expect(r.ok).toBe(false);
+    expect(said.at(-1)?.[1]).toBe(true);
+    expect(said.at(-1)?.[0]).toContain("sample map missing");
+  });
 });

@@ -202,4 +202,18 @@ describe("audio engine restart", () => {
     expect(r.ok).toBe(false);
     expect(tauri.calls.some((c) => c.cmd === "engine_restart_cancel")).toBe(true);
   });
+
+  it("a restart after a failed start clears the old error while the new engine boots", async () => {
+    tauri.handlers.engine_restart = () => { throw "no scsynth"; };
+    await restart.restartAudioEngine(song()); // this start fails
+    expect(eng.client.getEngineError()).not.toBeNull();
+    let finishBoot!: () => void;
+    const gate = new Promise<void>((resolve) => { finishBoot = resolve; });
+    tauri.handlers.engine_restart = async () => { await gate; throw "still no scsynth"; };
+    const restarting = restart.restartAudioEngine(song());
+    await vi.waitFor(() => expect(eng.client.getEngine()).toBeNull());
+    expect(eng.client.getEngineError()).toBeNull(); // the status must not show the old failure during the boot
+    finishBoot();
+    await restarting;
+  });
 });

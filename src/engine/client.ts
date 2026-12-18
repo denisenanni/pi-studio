@@ -123,6 +123,7 @@ export async function initEngine(): Promise<void> {
 export async function restartEngine(): Promise<BootOutcome> {
   const previous = engine;
   engine = null; // nothing may be sent to the server being replaced
+  lastError = null; // the old failure is not the status of the boot that is starting now
   announceState();
   const booting = bootEngine("engine_restart");
   initPromise = booting.then(() => undefined); // Play waits for this boot, as it does for the first one

@@ -458,3 +458,13 @@ Decisions: product name "PiStudio" (short, Dock/menu bar); subtitle "Multi-track
 - [ ] /code-review (nit): the bounce refusal while restarting is tested through the pure helper only. Removing the check in `bounce_start` would still pass the tests. A test needs an app handle, like the command.
 - [ ] /code-review (nit): `tauri.reset()` does not clear `listeners`. Only matters if a test uses `reset()` instead of the explicit clears in `AppShell.test.tsx`.
 - [ ] /code-review (nit): `AppShell.test.tsx` menu test must stay last, because the client module keeps the running engine. A teardown that stops the engine (or a separate file) would remove the ordering rule.
+
+## Review of the restart series (2026-12-18)
+
+- [x] /code-review (important): one panic during a boot poisoned the boot lock, so every later restart failed until relaunch. Fixed: `boot_guard` uses a poisoned lock as it is.
+  - Verified 2026-12-18: `a_poisoned_boot_lock_does_not_block_the_next_boot` fails without the fix (mutation confirmed), passes with it.
+- [x] /code-review (nit): after a failed start, a restart showed the old error for the whole boot. Fixed: the error is cleared when a restart starts.
+  - Verified 2026-12-18: "a restart after a failed start clears the old error while the new engine boots" fails with the old error kept (mutation confirmed), passes with the fix.
+- [x] /code-review (nit): a refusal for the bounce slot limit said "finish or cancel it first", but there is no bounce to cancel. Fixed: the slot-limit refusal does not say that.
+  - Verified 2026-12-18: `a_slot_limit_refusal_does_not_tell_the_user_to_cancel`, passes with the fix.
+- [ ] /code-review (important, design decision): a bounce still running when scsynth dies does not block a restart, because `bounce_busy` reports the dead engine first. The restart then drops the link under the bounce. Options: (a) refuse while the bounce slot is held, which needs a way to release a slot held by a bounce that can never finish on a dead server; (b) cancel the bounce and free its slot before the shutdown, which needs a per-bounce id so the old bounce thread cannot free a newer bounce's slot. I'd pick (b). Needs a choice first.

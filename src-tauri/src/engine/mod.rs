@@ -87,6 +87,11 @@ pub struct Engine {
 }
 
 impl Engine {
+    /// Serialises boots. A boot that panicked poisons the lock; the next boot must still run.
+    fn boot_guard(&self) -> std::sync::MutexGuard<'_, ()> {
+        self.boot_lock.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
     /// The restart flag's lock. A panic while it was held must not disable restarts or bounces for
     /// good, so a poisoned lock is used as it is.
     fn restart_lock(&self) -> std::sync::MutexGuard<'_, bool> {
@@ -121,7 +126,7 @@ impl Engine {
 
     /// Boot scsynth (if needed), wait for `/status.reply`, load Sonic Pi synthdefs.
     pub fn boot(&self, app: &AppHandle) -> Result<BootInfo, String> {
-        let _guard = self.boot_lock.lock().unwrap();
+        let _guard = self.boot_guard();
         let paths = EnginePaths::resolve(app)?;
         if self.is_running() && self.link.lock().unwrap().is_some() {
             let samples = self.samples.lock().unwrap().clone();
@@ -453,6 +458,8 @@ pub fn restart_refusal(busy: Option<&str>) -> Option<String> {
     match busy {
         None => None,
         Some(buffers::DEAD_MESSAGE) => None,
+        // The slot limit clears by itself: there is no bounce the user could cancel.
+        Some(why) if why == buffers::ALL_BUSY => Some(why.to_string()),
         Some(why) => Some(format!("{why} — finish or cancel it first")),
     }
 }
@@ -552,6 +559,28 @@ mod restart_guard_tests {
     fn a_restart_must_be_reserved_before_the_engine_is_stopped() {
         assert!(check_reserved(false).is_err());
         assert!(check_reserved(true).is_ok());
+    }
+
+    /// A boot that panics poisons the boot lock; the next boot must still be able to start.
+    #[test]
+    fn a_poisoned_boot_lock_does_not_block_the_next_boot() {
+        let engine = std::sync::Arc::new(Engine::default());
+        let held = engine.clone();
+        let _ = std::thread::spawn(move || {
+            let _guard = held.boot_guard();
+            panic!("boot panicked");
+        })
+        .join();
+        assert!(engine.boot_lock.is_poisoned());
+        let _again = engine.boot_guard(); // must not panic
+    }
+
+    /// When every bounce slot is busy there is no bounce for the user to cancel.
+    #[test]
+    fn a_slot_limit_refusal_does_not_tell_the_user_to_cancel() {
+        let why = restart_refusal(Some(buffers::ALL_BUSY)).unwrap();
+        assert!(!why.contains("cancel"), "{why}");
+        assert!(why.contains(buffers::ALL_BUSY), "{why}");
     }
 
     #[test]

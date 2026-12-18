@@ -57,26 +57,49 @@ export function getEngine(): EngineInstance | null {
 }
 
 /** Boots the engine if needed; resolves when ready (or failed — check getEngineError()). */
+// Who wants to know when the engine goes booting → ready or error (the status light, the MIDI target).
+const stateListeners = new Set<() => void>();
+
+/** Calls `cb` whenever the engine changes state (booting, ready, error). Returns the unsubscribe. */
+export function onEngineState(cb: () => void): () => void {
+  stateListeners.add(cb);
+  return () => stateListeners.delete(cb);
+}
+
+function announceState() {
+  for (const cb of stateListeners) cb();
+}
+
+async function bootEngine(command: "engine_boot" | "engine_restart"): Promise<void> {
+  try {
+    const info = await invoke<BootInfo>(command);
+    // A reloaded page may find the sequencer still running from before: stop it here, before
+    // the engine counts as ready, so a Play pressed during boot always runs after this stop.
+    await invoke("transport_stop").catch(reportError);
+    samplesByName.clear();
+    for (const s of info.samples) samplesByName.set(s.name, s);
+    engine = makeInstance(info);
+    lastError = null;
+  } catch (err) {
+    lastError = `Failed to start audio engine: ${String(err)}`;
+    initPromise = null; // allow retry
+  }
+  announceState();
+}
+
 export async function initEngine(): Promise<void> {
   if (engine) return;
-  if (!initPromise) {
-    initPromise = (async () => {
-      try {
-        const info = await invoke<BootInfo>("engine_boot");
-        // A reloaded page may find the sequencer still running from before: stop it here, before
-        // the engine counts as ready, so a Play pressed during boot always runs after this stop.
-        await invoke("transport_stop").catch(reportError);
-        samplesByName.clear();
-        for (const s of info.samples) samplesByName.set(s.name, s);
-        engine = makeInstance(info);
-        lastError = null;
-      } catch (err) {
-        lastError = `Failed to start audio engine: ${String(err)}`;
-        initPromise = null; // allow retry
-      }
-    })();
-  }
+  if (!initPromise) initPromise = bootEngine("engine_boot");
   await initPromise;
+}
+
+/** Stops the running scsynth and boots a fresh one. Resolves true when the new engine is ready. */
+export async function restartEngine(): Promise<boolean> {
+  engine = null;
+  announceState();
+  initPromise = bootEngine("engine_restart");
+  await initPromise;
+  return engine !== null;
 }
 
 export function getEngineError(): string | null {

@@ -23,6 +23,7 @@ interface ControlBarProps {
   onToStart: () => void;
   onToggleCycle: () => void;
   onToggleMetronome: () => void;
+  onRestartEngine: () => void;
   onBpmChange: (bpm: number) => void;
   onTogglePanel: (p: keyof PanelToggles) => void;
   onExport: () => void;
@@ -120,6 +121,9 @@ export function ControlBar(p: ControlBarProps) {
       <div className="sx-cb-group" title={`Audio engine: ${p.engine}`}>
         <span className={`sx-engine-dot ${p.engine}`} />
         <span className="sx-engine-label">{p.engine === "ready" ? "scsynth" : p.engine}</span>
+        {p.engine === "error" && (
+          <button type="button" className="sx-engine-restart" onClick={p.onRestartEngine}>Restart</button>
+        )}
       </div>
 
       <div className="sx-cb-group">

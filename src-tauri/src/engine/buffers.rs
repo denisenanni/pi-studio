@@ -24,7 +24,7 @@ const NODE_BASE: i32 = 199_950;
 pub const DEAD_AFTER: Duration = Duration::from_secs(60);
 /// While waiting, ask scsynth for `/status` this often — a live server always answers.
 pub const PROBE_EVERY: Duration = Duration::from_secs(2);
-pub const DEAD_MESSAGE: &str = "Audio engine stopped responding, restart PiStudio";
+pub const DEAD_MESSAGE: &str = "Audio engine stopped responding — choose Audio ▸ Restart Audio Engine";
 #[cfg(test)]
 pub const QUICK_DEAD_AFTER: Duration = Duration::from_millis(300);
 pub const ALL_BUSY: &str = "scsynth is still finishing earlier bounces — try again in a moment";

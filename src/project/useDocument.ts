@@ -11,6 +11,7 @@ import type { Action } from "./store";
 import type { Project } from "./types";
 import { FILE_EXT, launchSongAction, makeEmptyProject, openRefusal, parseProject, serializeProject, songNameFromPath, withSongExt } from "./projectFile";
 import { createOpenRequests, type OpenRequests } from "./openRequests";
+import { restartWithMessages } from "../engine/restart";
 import { exportRb } from "./exportRb";
 import { exportMidi, importMidi } from "./midiFile";
 import { bounceBusy, bounceStart } from "../engine/transport";
@@ -250,6 +251,9 @@ export function useDocument(opts: {
 
   // ── Menu + window events ──────────────────────────────────────────────────
 
+  const restartEngineNow = async () => {
+    await restartWithMessages(live.current.project, (text, error) => live.current.onMessage(text, error));
+  };
   const handlers = useRef<Record<string, () => void>>({});
   handlers.current = {
     new: () => void newSong(),
@@ -263,6 +267,7 @@ export function useDocument(opts: {
     close: () => void requestQuit(),
     quit: () => void requestQuit(),
     "recent-clear": () => pushRecent(null),
+    "restart-engine": () => void restartEngineNow(),
     undo: () => live.current.onEditCommand("undo"),
     redo: () => live.current.onEditCommand("redo"),
     "select-all": () => live.current.onEditCommand("select-all"),

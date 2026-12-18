@@ -391,6 +391,16 @@ impl Drop for Engine {
     }
 }
 
+/// Why a restart must wait, if so: a bounce is running. A dead engine never blocks a restart,
+/// because that is exactly when one is needed.
+pub fn restart_refusal(busy: Option<&str>) -> Option<String> {
+    match busy {
+        None => None,
+        Some(buffers::DEAD_MESSAGE) => None,
+        Some(why) => Some(format!("{why} — finish or cancel it first")),
+    }
+}
+
 fn parse_status(args: &[OscType]) -> Result<EngineStatus, String> {
     let int = |i: usize| match args.get(i) { Some(OscType::Int(v)) => *v, _ => 0 };
     let float = |i: usize| match args.get(i) {
@@ -438,5 +448,26 @@ mod engine_tests {
         *engine.buffers.lock().unwrap() = Some(Arc::new(buffers::Registry::new()));
         engine.shutdown();
         assert!(engine.buffers.lock().unwrap().is_none(), "a registry outlived its scsynth");
+    }
+}
+
+#[cfg(test)]
+mod restart_refusal_tests {
+    use super::*;
+
+    #[test]
+    fn an_idle_engine_may_restart() {
+        assert_eq!(restart_refusal(None), None);
+    }
+
+    #[test]
+    fn a_dead_engine_may_restart() {
+        assert_eq!(restart_refusal(Some(buffers::DEAD_MESSAGE)), None);
+    }
+
+    #[test]
+    fn a_running_bounce_blocks_the_restart() {
+        let why = restart_refusal(Some("Bouncing take.wav")).expect("refused");
+        assert!(why.contains("Bouncing take.wav") && why.contains("finish or cancel"), "{why}");
     }
 }

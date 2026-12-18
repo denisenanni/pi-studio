@@ -77,6 +77,11 @@ export function previewSample(project: Project, track: Track, stepParams: Record
 
 let libraryPreviewNode: number | null = null;
 
+/** The engine that owned the library preview is gone: forget its node (never free it on the new server). */
+export function forgetLibraryPreview() {
+  libraryPreviewNode = null;
+}
+
 function playLibraryPreview(build: (id: number, group: number, bus: number) => OscMsg) {
   const e = getEngine();
   const target = previewTarget();

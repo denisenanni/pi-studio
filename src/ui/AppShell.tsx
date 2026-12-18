@@ -22,6 +22,7 @@ import { Tracks, clampZoom, type SnapMode } from "./Tracks";
 import { Editor } from "./Editor";
 import { useResizable } from "./useResizable";
 import { useEngineStatus } from "./useEngineStatus";
+import { restartWithMessages } from "../engine/restart";
 import { useProjectStore } from "../project/store";
 import { usePlayback } from "../project/usePlayback";
 import "./theme.css";
@@ -272,6 +273,7 @@ export function AppShell() {
       <ControlBar
         isPlaying={playing}
         cycleOn={project.cycle.on}
+        onRestartEngine={() => void restartWithMessages(project, showToast)}
         metronomeOn={metronomeOn}
         playhead={playhead}
         bpm={project.bpm}

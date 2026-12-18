@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { getEngine, getEngineError, initEngine } from "../engine/client";
+import { getEngine, getEngineError, initEngine, onEngineState } from "../engine/client";
 
 export type EngineStatusKind = "booting" | "ready" | "error";
 
@@ -11,6 +11,12 @@ export function useEngineStatus(): { kind: EngineStatusKind; error: string | nul
   const [state, setState] = useState<{ kind: EngineStatusKind; error: string | null }>(() =>
     getEngine() ? { kind: "ready", error: null } : { kind: "booting", error: null },
   );
+
+  // Follows every later change too: a restart (booting, then ready) or a failed one (error).
+  useEffect(() => onEngineState(() => {
+    const err = getEngineError();
+    setState(getEngine() ? { kind: "ready", error: null } : err ? { kind: "error", error: err } : { kind: "booting", error: null });
+  }), []);
 
   useEffect(() => {
     let alive = true;

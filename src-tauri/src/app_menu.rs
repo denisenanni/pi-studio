@@ -68,13 +68,17 @@ pub fn build(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
         .item(&item(app, "select-all", "Select All", Some("CmdOrCtrl+A"))?)
         .build()?;
 
+    let audio = SubmenuBuilder::new(app, "Audio")
+        .item(&item(app, "restart-engine", "Restart Audio Engine", None)?)
+        .build()?;
+
     let window = SubmenuBuilder::new(app, "Window")
         .minimize()
         .item(&PredefinedMenuItem::fullscreen(app, None)?)
         .build()?;
 
     app.manage(RecentMenu(Mutex::new(recent)));
-    Menu::with_items(app, &[&app_menu, &file, &edit, &window])
+    Menu::with_items(app, &[&app_menu, &file, &edit, &audio, &window])
 }
 
 /// Forward clicks / shortcuts to the frontend.

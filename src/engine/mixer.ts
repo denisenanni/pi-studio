@@ -62,6 +62,7 @@ const fxSynthName = (key: string) => SYNTH_FX_LIST.find((f) => f.key === key)?.s
 const nodes = new Map<string, TrackNodes>();
 let nextStructId = 31100;
 let ready = false;
+let builtOn: unknown = null; // the engine instance the graph was built on
 let masterAmp = 1;
 let masterPan = 0;
 
@@ -81,8 +82,9 @@ export function isAudible(t: Track, anySolo: boolean): boolean {
 
 /** Build master + container groups. Safe to call again after a webview reload (frees stale nodes). */
 export function initMixer(): boolean {
-  if (ready) return true;
-  if (!getEngine()) return false;
+  const engine = getEngine();
+  if (ready && builtOn === engine) return true; // a new engine instance means a new server: build again
+  if (!engine) return false;
   nodes.clear();
   masterAmp = 1;
   masterPan = 0;
@@ -96,7 +98,14 @@ export function initMixer(): boolean {
     { address: "/s_new", args: ["sonic-pi-amp_stereo_monitor", MASTER_METER, AFTER, MASTER_NODE, "bus", 0] },
   ]);
   ready = true;
+  builtOn = engine;
   return true;
+}
+
+/** Forget every node: the scsynth they lived on is gone. The next syncMixer rebuilds the whole graph. */
+export function resetMixer(): void {
+  nodes.clear();
+  ready = false;
 }
 
 function freeSlot(): number {

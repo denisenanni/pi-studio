@@ -38,6 +38,22 @@ async fn engine_boot(app: AppHandle, engine: State<'_, Engine>) -> Result<BootIn
     engine.boot(&app)
 }
 
+/// Why the audio engine may not restart right now, if so (checked before the UI stops anything).
+#[tauri::command]
+fn engine_restart_refusal(engine: State<'_, Engine>) -> Option<String> {
+    engine::restart_refusal(engine.bounce_busy().as_deref())
+}
+
+/// Stop scsynth and boot a fresh one in place (the UI forgets the old nodes and rebuilds the mixer).
+#[tauri::command]
+async fn engine_restart(app: AppHandle, engine: State<'_, Engine>) -> Result<BootInfo, String> {
+    if let Some(why) = engine::restart_refusal(engine.bounce_busy().as_deref()) {
+        return Err(why);
+    }
+    engine.shutdown();
+    engine.boot(&app)
+}
+
 #[tauri::command]
 async fn engine_status(engine: State<'_, Engine>) -> Result<EngineStatus, String> {
     engine.status()
@@ -211,7 +227,7 @@ pub fn run() {
             }
         })
         .invoke_handler(tauri::generate_handler![
-            engine_boot, engine_status, engine_send, engine_quit,
+            engine_boot, engine_restart, engine_restart_refusal, engine_status, engine_send, engine_quit,
             transport_play, transport_update, transport_stop, bounce_start, bounce_busy, bounce_cancel, save_text_file,
             midi_devices, midi_select, midi_set_target, midi_play,
             read_text_file, save_binary_file, read_binary_file,

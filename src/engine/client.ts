@@ -70,7 +70,10 @@ function announceState() {
   for (const cb of stateListeners) cb();
 }
 
-async function bootEngine(command: "engine_boot" | "engine_restart"): Promise<void> {
+/** How a boot ended. "refused": a restart the backend would not do; the old engine is still running. */
+type BootOutcome = { kind: "ready" } | { kind: "refused"; message: string } | { kind: "failed" };
+
+async function bootEngine(command: "engine_boot" | "engine_restart"): Promise<BootOutcome> {
   try {
     const info = await invoke<BootInfo>(command);
     // A reloaded page may find the sequencer still running from before: stop it here, before
@@ -80,26 +83,55 @@ async function bootEngine(command: "engine_boot" | "engine_restart"): Promise<vo
     for (const s of info.samples) samplesByName.set(s.name, s);
     engine = makeInstance(info);
     lastError = null;
+    announceState();
+    return { kind: "ready" };
   } catch (err) {
-    lastError = `Failed to start audio engine: ${String(err)}`;
+    if (isRefusal(err)) {
+      announceState(); // the old engine is still there; the caller decides what to show
+      return { kind: "refused", message: err.message };
+    }
+    lastError = `Failed to start audio engine: ${reasonOf(err)}`;
     initPromise = null; // allow retry
+    announceState();
+    return { kind: "failed" };
   }
-  announceState();
+}
+
+/** The text of a backend error: a RestartError carries it in `message`, other errors are strings. */
+function reasonOf(err: unknown): string {
+  if (typeof err === "object" && err !== null && typeof (err as { message?: unknown }).message === "string") {
+    return (err as { message: string }).message;
+  }
+  return String(err);
+}
+
+/** The backend refused a restart before stopping anything (see `RestartError` in lib.rs). */
+function isRefusal(err: unknown): err is { kind: "refused"; message: string } {
+  return typeof err === "object" && err !== null && (err as { kind?: unknown }).kind === "refused";
 }
 
 export async function initEngine(): Promise<void> {
   if (engine) return;
-  if (!initPromise) initPromise = bootEngine("engine_boot");
+  if (!initPromise) initPromise = bootEngine("engine_boot").then(() => undefined);
   await initPromise;
 }
 
-/** Stops the running scsynth and boots a fresh one. Resolves true when the new engine is ready. */
-export async function restartEngine(): Promise<boolean> {
-  engine = null;
+/**
+ * Stops the running scsynth and boots a fresh one. Resolves "ready" with the new engine, "refused"
+ * when the backend would not stop the old one (the old engine is kept), or "failed".
+ */
+export async function restartEngine(): Promise<BootOutcome> {
+  const previous = engine;
+  engine = null; // nothing may be sent to the server being replaced
   announceState();
-  initPromise = bootEngine("engine_restart");
-  await initPromise;
-  return engine !== null;
+  const booting = bootEngine("engine_restart");
+  initPromise = booting.then(() => undefined); // Play waits for this boot, as it does for the first one
+  const outcome = await booting;
+  if (outcome.kind === "refused") {
+    engine = previous;
+    announceState();
+  }
+  return outcome;
 }
 
 export function getEngineError(): string | null {

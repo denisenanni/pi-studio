@@ -44,14 +44,23 @@ fn engine_restart_refusal(engine: State<'_, Engine>) -> Option<String> {
     engine::restart_refusal(engine.bounce_busy().as_deref())
 }
 
+/// Why `engine_restart` did not give a new engine. `Refused` means nothing was stopped: the old
+/// engine is still running and the UI keeps it. `Failed` means the old one was stopped and the new
+/// one did not start.
+#[derive(serde::Serialize)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum RestartError {
+    Refused { message: String },
+    Failed { message: String },
+}
+
 /// Stop scsynth and boot a fresh one in place (the UI forgets the old nodes and rebuilds the mixer).
 #[tauri::command]
-async fn engine_restart(app: AppHandle, engine: State<'_, Engine>) -> Result<BootInfo, String> {
-    if let Some(why) = engine::restart_refusal(engine.bounce_busy().as_deref()) {
-        return Err(why);
-    }
+async fn engine_restart(app: AppHandle, engine: State<'_, Engine>) -> Result<BootInfo, RestartError> {
+    // The hold ends the restart when it drops, also if the boot panics.
+    let _hold = engine.begin_restart().map_err(|message| RestartError::Refused { message })?;
     engine.shutdown();
-    engine.boot(&app)
+    engine.boot(&app).map_err(|message| RestartError::Failed { message })
 }
 
 #[tauri::command]

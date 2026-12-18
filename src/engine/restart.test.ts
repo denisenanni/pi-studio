@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { freshEngine, sentMessages } from "../test/engine";
 import { tauri } from "../test/tauri";
 import { note, notePattern, project, region, synthTrack } from "../test/builders";
@@ -134,5 +134,55 @@ describe("audio engine restart", () => {
     expect(r.ok).toBe(false);
     expect(said.at(-1)?.[1]).toBe(true);
     expect(said.at(-1)?.[0]).toContain("sample map missing");
+  });
+
+  it("a restart the backend refuses (a bounce started after the check) keeps the engine, the mixer and the error reason", async () => {
+    const before = eng.client.getEngine();
+    tauri.handlers.engine_restart = () => { throw { kind: "refused", message: "Bounce running — finish or cancel it first" }; };
+    const r = await restart.restartAudioEngine(song());
+    expect(r.ok).toBe(false);
+    expect(r.ok === false && r.error).toContain("Bounce running");
+    expect(eng.client.getEngine()).toBe(before); // the same running engine, not a dead one
+    expect(eng.client.getEngineError()).toBeNull(); // a refusal is not an engine failure
+    expect(eng.mixer.trackNodes("lead")).toBeDefined(); // rebuilt on the engine that is still running
+  });
+
+  it("a restart that fails to boot shows the backend's reason, not an object", async () => {
+    tauri.handlers.engine_restart = () => { throw { kind: "failed", message: "sample map missing" }; };
+    const r = await restart.restartAudioEngine(song());
+    expect(r.ok).toBe(false);
+    expect(eng.client.getEngineError()).toContain("sample map missing");
+    expect(eng.client.getEngineError()).not.toContain("[object Object]");
+  });
+
+  it("Play pressed while the engine restarts waits for the new engine instead of finding none", async () => {
+    const boot = tauri.handlers.engine_boot!;
+    let finishBoot!: () => void;
+    const gate = new Promise<void>((resolve) => { finishBoot = resolve; });
+    tauri.handlers.engine_restart = async (args) => {
+      await gate;
+      return boot(args);
+    };
+    const restarting = restart.restartAudioEngine(song());
+    await vi.waitFor(() => expect(eng.client.getEngine()).toBeNull()); // the restart has taken the engine away
+    const playing = eng.client.initEngine(); // what transport play waits for before it sends
+    let playDone = false;
+    void playing.then(() => { playDone = true; });
+    await new Promise((r) => setTimeout(r, 20));
+    expect(playDone).toBe(false); // still waiting for the new engine, not released early with none
+    finishBoot();
+    await restarting;
+    await playing;
+    expect(eng.client.getEngine()).not.toBeNull();
+  });
+
+  it("a refused restart keeps a library preview that is still sounding, so it can still be stopped", async () => {
+    const preview = await import("../engine/preview");
+    preview.previewLibrarySynth("beep", 60);
+    const nodeId = sentMessages().find((m) => m.address === "/s_new")!.args[1];
+    tauri.handlers.engine_restart = () => { throw { kind: "refused", message: "Bounce running — finish or cancel it first" }; };
+    await restart.restartAudioEngine(song());
+    preview.stopLibraryPreview();
+    expect(sentMessages().filter((m) => m.address === "/n_free" && m.args[0] === nodeId)).toHaveLength(1);
   });
 });

@@ -80,9 +80,28 @@ pub struct Engine {
     /// The bounce buffers as this scsynth reports them; a new one with every boot (nothing of an
     /// old server's state carries over).
     buffers: Mutex<Option<Arc<buffers::Registry>>>,
+    /// True from the moment a restart is allowed until the new engine has booted (or failed). Bounce
+    /// starts are refused meanwhile. Read and written under this lock only, so the check and the flag
+    /// cannot be split by a bounce starting in between.
+    restarting: Mutex<bool>,
 }
 
 impl Engine {
+    /// The restart flag's lock. A panic while it was held must not disable restarts or bounces for
+    /// good, so a poisoned lock is used as it is.
+    fn restart_lock(&self) -> std::sync::MutexGuard<'_, bool> {
+        self.restarting.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// Start a restart: refuses (with the reason) if a bounce runs or another restart is under way;
+    /// otherwise holds the engine until the returned guard is dropped (also when the boot panics).
+    pub fn begin_restart(&self) -> Result<RestartHold<'_>, String> {
+        let mut restarting = self.restart_lock();
+        let busy = self.bounce_busy();
+        begin_restart(&mut restarting, busy.as_deref())?;
+        Ok(RestartHold(self))
+    }
+
     pub fn is_running(&self) -> bool {
         let mut guard = self.child.lock().unwrap();
         match guard.as_mut() {
@@ -298,6 +317,11 @@ impl Engine {
     /// Returns at once (scsynth may take seconds to open the file); everything after — progress,
     /// result, a failed start — arrives as `engine://bounce` events.
     pub fn bounce_start(&self, app: &AppHandle, path: String, from_bar: f64, to_bar: f64, snapshot: Snapshot) -> Result<(), String> {
+        // Held until the bounce is launched, so a restart cannot begin in between.
+        let restarting = self.restart_lock();
+        if let Some(why) = bounce_refusal_while_restarting(*restarting) {
+            return Err(why);
+        }
         if self.sequencer.lock().unwrap().is_none() {
             return Err("engine not running".into());
         }
@@ -391,6 +415,33 @@ impl Drop for Engine {
     }
 }
 
+/// Holds the engine for a restart. Dropping it ends the restart, whatever happened in between.
+pub struct RestartHold<'a>(&'a Engine);
+
+impl Drop for RestartHold<'_> {
+    fn drop(&mut self) {
+        *self.0.restart_lock() = false;
+    }
+}
+
+/// The restart decision, made by the caller under its lock: `Err` with the reason if it may not
+/// stop the engine; otherwise sets `restarting`, which refuses bounce starts until it is cleared.
+pub fn begin_restart(restarting: &mut bool, busy: Option<&str>) -> Result<(), String> {
+    if *restarting {
+        return Err("the audio engine is already restarting".into());
+    }
+    if let Some(why) = restart_refusal(busy) {
+        return Err(why);
+    }
+    *restarting = true;
+    Ok(())
+}
+
+/// Why a bounce may not start while the engine is restarting, if so.
+pub fn bounce_refusal_while_restarting(restarting: bool) -> Option<String> {
+    restarting.then(|| "the audio engine is restarting — try again in a moment".into())
+}
+
 /// Why a restart must wait, if so: a bounce is running. A dead engine never blocks a restart,
 /// because that is exactly when one is needed.
 pub fn restart_refusal(busy: Option<&str>) -> Option<String> {
@@ -471,3 +522,55 @@ mod restart_refusal_tests {
         assert!(why.contains("Bouncing take.wav") && why.contains("finish or cancel"), "{why}");
     }
 }
+
+#[cfg(test)]
+mod restart_guard_tests {
+    use super::*;
+
+    #[test]
+    fn a_restart_begins_only_when_nothing_bounces_and_then_blocks_bounces() {
+        let mut restarting = false;
+        assert_eq!(begin_restart(&mut restarting, None), Ok(()));
+        assert!(restarting, "the restart must hold the engine from now on");
+        assert!(bounce_refusal_while_restarting(restarting).is_some());
+    }
+
+    #[test]
+    fn a_running_bounce_refuses_the_restart_and_leaves_the_flag_alone() {
+        let mut restarting = false;
+        let err = begin_restart(&mut restarting, Some("a bounce is already running")).unwrap_err();
+        assert!(err.contains("finish or cancel it first"));
+        assert!(!restarting);
+    }
+
+    #[test]
+    fn a_second_restart_while_one_runs_is_refused_and_keeps_the_flag() {
+        let mut restarting = false;
+        begin_restart(&mut restarting, None).unwrap();
+        let err = begin_restart(&mut restarting, None).unwrap_err();
+        assert!(err.contains("already restarting"), "{err}");
+        assert!(restarting, "the first restart still holds the engine");
+    }
+
+    /// A panic while the lock is held poisons it; that must not disable restarts or bounces for good.
+    #[test]
+    fn a_poisoned_restart_lock_does_not_disable_restarts() {
+        let engine = std::sync::Arc::new(Engine::default());
+        let held = engine.clone();
+        let _ = std::thread::spawn(move || {
+            let _guard = held.restarting.lock().unwrap();
+            panic!("boom while holding the restart lock");
+        })
+        .join();
+        assert!(engine.restarting.is_poisoned());
+        assert!(engine.begin_restart().is_ok(), "a poisoned lock must not block the restart");
+    }
+
+    #[test]
+    fn a_dead_engine_may_restart_and_no_bounce_is_refused_when_idle() {
+        let mut restarting = false;
+        assert_eq!(begin_restart(&mut restarting, Some(buffers::DEAD_MESSAGE)), Ok(()));
+        assert!(bounce_refusal_while_restarting(false).is_none());
+    }
+}
+

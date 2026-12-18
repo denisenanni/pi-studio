@@ -29,8 +29,14 @@ async function doRestart(project: Project, opts: RestartOptions): Promise<Restar
   opts.beforeRestart?.();
   transportStop(); // nothing plays into the old server
   resetMixer(); // its node ids mean nothing on the new one
-  forgetLibraryPreview();
-  if (!(await restartEngine())) return { ok: false, error: getEngineError() ?? "Audio engine restart failed" };
+  const outcome = await restartEngine();
+  if (outcome.kind === "refused") {
+    // The old engine never stopped: rebuild the mixer on it, the nodes were forgotten above.
+    syncMixer(project);
+    return { ok: false, error: outcome.message };
+  }
+  forgetLibraryPreview(); // its node lived on the server that was just replaced
+  if (outcome.kind === "failed") return { ok: false, error: getEngineError() ?? "Audio engine restart failed" };
   syncMixer(project);
   return { ok: true };
 }

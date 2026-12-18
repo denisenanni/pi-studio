@@ -205,19 +205,29 @@ export function AppShell() {
 
   const selectedTrack = project.tracks.find((t) => t.id === selection.trackId) ?? null;
 
-  // Record-arm (one track) and recording quantise.
-  const [armedId, setArmedId] = useState<string | null>(null);
+  // Record-arm (several tracks: Shift-click adds one) and recording quantise.
+  const [armedIds, setArmedIds] = useState<string[]>([]);
   const [recQuantize, setRecQuantize] = useState<RecQuantize>(() => readStored<RecQuantize>("sx-rec-q", "1/16"));
   const [recMode, setRecMode] = useState<RecMode>(() => readStored<RecMode>("sx-rec-mode", "merge"));
-  const armedTrack = project.tracks.find((t) => t.id === armedId) ?? null;
-  const keyboardTrack = armedTrack ?? selectedTrack;
+  // Armed tracks in project order. A take goes to all of them; with none armed, to the selected one.
+  const armedTracks = project.tracks.filter((t) => armedIds.includes(t.id));
+  const keyboardTrack = armedTracks[0] ?? selectedTrack;
+  const recordTargets = armedTracks.length ? armedTracks : selectedTrack ? [selectedTrack] : [];
   const recorder = useRecorder({
-    project, target: keyboardTrack, quantize: recQuantize, mode: recMode, metronomeOn, playback, dispatch, onMessage: showToast,
+    project, targets: recordTargets, quantize: recQuantize, mode: recMode, metronomeOn, playback, dispatch, onMessage: showToast,
   });
   toggleRecordRef.current = recorder.toggleRecord;
   recorderCancelRef.current = recorder.cancel;
   // A deleted track can't stay armed.
-  useEffect(() => { if (armedId && !armedTrack) setArmedId(null); }, [armedId, armedTrack]);
+  useEffect(() => {
+    const kept = armedIds.filter((id) => project.tracks.some((t) => t.id === id));
+    if (kept.length !== armedIds.length) setArmedIds(kept);
+  }, [armedIds, project.tracks]);
+  // Plain click: arm only this track (click the only armed one again to disarm). Shift-click: add or remove it.
+  const onArm = (trackId: string, extend: boolean) => setArmedIds((ids) => {
+    if (extend) return ids.includes(trackId) ? ids.filter((id) => id !== trackId) : [...ids, trackId];
+    return ids.length === 1 && ids[0] === trackId ? [] : [trackId];
+  });
 
   // The MIDI keyboard plays the armed track, else the selected one (live, straight from Rust).
   const engineReady = engine.kind === "ready";
@@ -352,8 +362,8 @@ export function AppShell() {
             onZoom={zoom}
             onSetPlayhead={locate}
             onOpenEditor={openEditor}
-            armedId={armedId}
-            onArm={setArmedId}
+            armedIds={armedIds}
+            onArm={onArm}
             recQuantize={recQuantize}
             onRecQuantize={(q) => { setRecQuantize(q); store("sx-rec-q", q); }}
             recMode={recMode}
@@ -368,7 +378,7 @@ export function AppShell() {
                 {panels.editor ? (
                   <Editor project={project} region={editRegion} track={editTrack} dispatch={dispatch} playhead={playhead} />
                 ) : panels.keyboard ? (
-                  <KeyboardPanel targetName={keyboardTrack?.name ?? null} armed={!!armedTrack} />
+                  <KeyboardPanel targetName={keyboardTrack?.name ?? null} armed={armedTracks.length > 0} />
                 ) : (
                   <>
                     <div className="sx-panel-header">Mixer</div>

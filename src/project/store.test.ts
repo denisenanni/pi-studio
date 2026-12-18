@@ -144,4 +144,15 @@ describe("song", () => {
   it("setName is not an undo step", () => {
     expect(run(state(), { type: "setName", name: "Song" }).undo).toHaveLength(0);
   });
+
+  it("one take recorded on several tracks adds a region to each and is one undo step", () => {
+    const start = state();
+    const take = { startBar: 6, lengthBars: 2, name: "Take", pattern: notePattern(1, [note(0, 60)]) }; // clear of the base regions
+    const after = reducer(start, { type: "recordTakes", takes: [{ trackId: "lead", take }, { trackId: "bass", take }], mode: "merge" });
+    const onLead = after.project.regions.filter((r) => r.trackId === "lead" && r.name === "Take");
+    const onBass = after.project.regions.filter((r) => r.trackId === "bass" && r.name === "Take");
+    expect(onLead).toHaveLength(1);
+    expect(onBass).toHaveLength(1);
+    expect(after.undo).toHaveLength(start.undo.length + 1);
+  });
 });

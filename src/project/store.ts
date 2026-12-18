@@ -34,7 +34,8 @@ export type Action =
   | { type: "duplicateRegions"; regionIds: string[] }
   | { type: "deleteRegions"; regionIds: string[] }
   | { type: "updatePattern"; regionId: string; pattern: Pattern }
-  | { type: "recordTake"; trackId: string; take: Take; mode: RecMode }
+  /** One take per track, all placed in one undoable edit. */
+  | { type: "recordTakes"; takes: { trackId: string; take: Take }[]; mode: RecMode }
   | { type: "importTracks"; tracks: Track[]; regions: Region[]; bpm?: number | null; timeSignature?: [number, number] | null }
   // song name (follows the file name; not an undoable edit)
   | { type: "setName"; name: string }
@@ -224,10 +225,16 @@ export function reducer(state: StoreState, action: Action): StoreState {
     case "checkpoint":
       return { ...state, undo: [...state.undo.slice(-(MAX_UNDO - 1)), p], redo: [] };
 
-    case "recordTake": {
-      const { remove, add } = placeTake(p.regions, action.trackId, action.take, action.mode);
-      const regions = [...p.regions.filter((r) => !remove.includes(r.id)), add];
-      return commit(state, { ...p, regions }, { trackId: action.trackId, regionIds: [add.id] });
+    case "recordTakes": {
+      let regions = p.regions;
+      const added: string[] = [];
+      for (const { trackId, take } of action.takes) {
+        const { remove, add } = placeTake(regions, trackId, take, action.mode);
+        regions = [...regions.filter((r) => !remove.includes(r.id)), add];
+        added.push(add.id);
+      }
+      const first = action.takes[0]?.trackId ?? null;
+      return commit(state, { ...p, regions }, { trackId: first, regionIds: added });
     }
 
     case "importTracks": {

@@ -480,3 +480,10 @@ Decisions: product name "PiStudio" (short, Dock/menu bar); subtitle "Multi-track
 
 - [x] A restart while a take is recorded finishes the take and keeps it, like Stop (the restart no longer cancels the recorder).
   - Verified 2026-12-18: `src/ui/AppShell.test.tsx` "restarting while a take is recorded finishes the take…" fails with the cancel (the message "Recorded 1 note" never appears) and passes with the fix; the same steps with Stop show the message (positive control). `npm run test:all` passes.
+
+## Record on several armed tracks
+
+- [x] Record-arm several tracks: plain click arms one track, Shift-click adds or removes a track. A take goes to every armed track (one region each) as one undo step; with none armed, to the selected track. The keyboard plays the first armed track.
+  - Verified 2026-12-18: store test "one take recorded on several tracks adds a region to each and is one undo step" (one undo entry); component test "with two tracks armed, one take is recorded on both" fails when only the first track gets the take (mutation confirmed), passes with the fix. `npm run test:all` passes; `tsc` clean.
+  - Not done (planned as later steps): the keyboard plays all armed tracks (needs the Rust MIDI target to take a list); the live drawing while recording shows only the first armed track.
+

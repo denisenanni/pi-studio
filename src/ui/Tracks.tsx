@@ -42,8 +42,9 @@ interface TracksProps {
   onZoom: (barPx: number) => void;
   onSetPlayhead: (bar: number) => void;
   onOpenEditor: () => void;
-  armedId: string | null;
-  onArm: (trackId: string | null) => void;
+  armedIds: string[];
+  /** Plain click arms only this track; `extend` (Shift-click) adds or removes it. */
+  onArm: (trackId: string, extend: boolean) => void;
   recQuantize: RecQuantize;
   onRecQuantize: (q: RecQuantize) => void;
   recMode: RecMode;
@@ -60,7 +61,7 @@ type Drag =
 type DragView = { dxBars: number; dTracks: number; resizeLen?: number; cycle?: { start: number; end: number } };
 
 export function Tracks(props: TracksProps) {
-  const { project, selection, barPx, playhead, snap, dispatch, onSnapChange, onZoom, onSetPlayhead, onOpenEditor, armedId, onArm, recQuantize, onRecQuantize, recMode, onRecMode, recPreview } = props;
+  const { project, selection, barPx, playhead, snap, dispatch, onSnapChange, onZoom, onSetPlayhead, onOpenEditor, armedIds, onArm, recQuantize, onRecQuantize, recMode, onRecMode, recPreview } = props;
   const { tracks, regions, cycle, lengthBars, timeSignature } = project;
   const beatsPerBar = timeSignature[0];
   const grid = gridBars(snap, beatsPerBar);
@@ -379,8 +380,8 @@ export function Tracks(props: TracksProps) {
                 }
               }}
               onStartRename={() => setRenamingId(t.id)}
-              armed={armedId === t.id}
-              onArm={() => onArm(armedId === t.id ? null : t.id)}
+              armed={armedIds.includes(t.id)}
+              onArm={(extend) => onArm(t.id, extend)}
             />
           ))}
           <div style={{ height: 200, flex: "none" }} />
@@ -535,7 +536,7 @@ export const clampZoom = (px: number) => Math.round(Math.min(ZOOM_MAX, Math.max(
 function TrackHeader({ track, selected, dimmed, dispatch, onMenu, renaming, onRename, onStartRename, armed, onArm }: {
   track: Track; selected: boolean; dimmed: boolean; dispatch: (a: Action) => void; onMenu: (x: number, y: number) => void;
   renaming: boolean; onRename: (name: string | null) => void; onStartRename: () => void;
-  armed: boolean; onArm: () => void;
+  armed: boolean; onArm: (extend: boolean) => void;
 }) {
   return (
     <div
@@ -570,9 +571,9 @@ function TrackHeader({ track, selected, dimmed, dispatch, onMenu, renaming, onRe
       <div className="sx-ms">
         <button
           className={`r ${armed ? "on" : ""}`}
-          title="Record-arm: the keyboard plays this track and Record records onto it"
+          title="Record-arm: Record puts the take on every armed track (Shift-click adds this one)"
           onPointerDown={(e) => e.stopPropagation()}
-          onClick={onArm}
+          onClick={(e) => onArm(e.shiftKey)}
         >R</button>
         <button
           className={`m ${track.mute ? "on" : ""}`}

@@ -65,6 +65,27 @@ describe("AppShell", () => {
     expect(await screen.findByText(/Recorded 1 note/, undefined, { timeout: 5000 })).toBeTruthy();
   }, 20000);
 
+  it("with two tracks armed, one take is recorded on both", async () => {
+    answerStartup();
+    fakeEngineBackend();
+    tauri.handlers.engine_restart = tauri.handlers.engine_boot;
+    render(<AppShell />);
+    const arms = await waitFor(() => {
+      const found = screen.getAllByTitle(/^Record-arm/);
+      expect(found.length).toBeGreaterThanOrEqual(4);
+      return found;
+    });
+    fireEvent.click(arms[1]); // Hats: plain click arms it
+    fireEvent.click(arms[3], { shiftKey: true }); // Lead: Shift-click adds it
+    fireEvent.click(screen.getAllByTitle(/^Record \(R\)/)[0]);
+    await waitFor(() => expect(tauri.callsTo("transport_play").length).toBeGreaterThan(0));
+    act(() => tauri.emit("engine://transport", { playing: true, run: 1, unixMs: Date.now(), bar: 0, barMs: 1e9 }));
+    act(() => tauri.emit("engine://midi", { kind: "on", note: 60, velocity: 100, unixMs: Date.now() }));
+    act(() => tauri.emit("engine://midi", { kind: "off", note: 60, velocity: 0, unixMs: Date.now() }));
+    fireEvent.click(screen.getAllByTitle(/^Stop/)[0]);
+    expect(await screen.findByText(/Recorded 1 note on Hats, Lead/, undefined, { timeout: 5000 })).toBeTruthy();
+  }, 20000);
+
   // Keep this last: it leaves a running engine in the client module, which the failure tests above need stopped.
   it("restarting from the menu while playing puts the playhead back at bar 1 before the engine is replaced", async () => {
     answerStartup();

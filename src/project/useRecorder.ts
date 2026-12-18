@@ -72,7 +72,8 @@ export function buildRecordedRegion(
 
 export function useRecorder(opts: {
   project: Project;
-  target: Track | null;
+  /** The armed tracks (or the selected one): each gets the take. */
+  targets: Track[];
   quantize: RecQuantize;
   mode: RecMode;
   metronomeOn: boolean;
@@ -91,14 +92,14 @@ export function useRecorder(opts: {
       ...[...rec.pending.values()].map((p) => ({ note: p.note, start: p.start, end: null })),
     ];
     preview.set({
-      trackId: rec.trackId,
+      trackId: rec.trackIds[0], // the live drawing shows the first track
       start: rec.cycle ? rec.cycle.start : rec.startBar,
       end: rec.cycle ? rec.cycle.end : Math.max(rec.startBar, rec.lastPos),
       notes,
     });
   };
   const recRef = useRef<{
-    trackId: string;
+    trackIds: string[];
     startBar: number;
     cycle: { start: number; end: number } | null;
     taken: Taken[];
@@ -117,13 +118,16 @@ export function useRecorder(opts: {
     // Keys still down at the end are cut at the last position.
     for (const p of rec.pending.values()) rec.taken.push({ ...p, end: Math.max(p.start + 1 / 64, rec.lastPos) });
     const { project, quantize, mode, dispatch, onMessage } = live.current;
-    const track = project.tracks.find((t) => t.id === rec.trackId);
-    if (!track) return;
-    const region = buildRecordedRegion(rec.taken, track, quantize, rec.cycle);
-    if (!region) { onMessage("Nothing recorded"); return; }
-    dispatch({ type: "recordTake", trackId: track.id, take: region, mode });
+    const tracks = rec.trackIds.map((id) => project.tracks.find((t) => t.id === id)).filter((t): t is Track => !!t);
+    const takes = tracks.flatMap((track) => {
+      const take = buildRecordedRegion(rec.taken, track, quantize, rec.cycle);
+      return take ? [{ trackId: track.id, take }] : [];
+    });
+    if (!takes.length) { onMessage("Nothing recorded"); return; }
+    dispatch({ type: "recordTakes", takes, mode });
     const n = rec.taken.length;
-    onMessage(`Recorded ${n} note${n === 1 ? "" : "s"} on ${track.name}${mode === "replace" ? " (replace)" : ""}`);
+    const names = takes.map((t) => project.tracks.find((p) => p.id === t.trackId)?.name ?? "").join(", ");
+    onMessage(`Recorded ${n} note${n === 1 ? "" : "s"} on ${names}${mode === "replace" ? " (replace)" : ""}`);
   }, []);
 
   // Follow the playhead (for notes still held at the end).
@@ -168,14 +172,14 @@ export function useRecorder(opts: {
   }), []);
 
   const startRecording = useCallback(async () => {
-    const { target, project, metronomeOn, onMessage } = live.current;
-    if (!target) { onMessage("Select or arm a track to record on", true); return; }
+    const { targets, project, metronomeOn, onMessage } = live.current;
+    if (!targets.length) { onMessage("Select or arm a track to record on", true); return; }
     const pb = live.current.playback;
     const startBar = pb.playhead.get();
     const { cycle } = project;
     const cycleOn = cycle.on && cycle.endBar > cycle.startBar && startBar < cycle.endBar;
     recRef.current = {
-      trackId: target.id,
+      trackIds: targets.map((t) => t.id),
       startBar, // punch-in when already playing: records from the current position
       cycle: cycleOn ? { start: cycle.startBar, end: cycle.endBar } : null,
       taken: [],

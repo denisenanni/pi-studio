@@ -171,6 +171,24 @@ fn engine_quit(engine: State<'_, Engine>) {
     engine.shutdown();
 }
 
+/// Files macOS handed us (Finder double-click / "Open With") that the UI has not taken yet.
+#[derive(Default)]
+struct PendingOpens(std::sync::Mutex<Vec<String>>);
+
+/// The local path of a `file://` URL, or None for anything else.
+pub fn path_from_file_url(url: &tauri::Url) -> Option<String> {
+    if url.scheme() != "file" {
+        return None;
+    }
+    url.to_file_path().ok()?.to_str().map(str::to_owned)
+}
+
+/// The UI takes (and clears) the files it has been asked to open.
+#[tauri::command]
+fn take_pending_opens(pending: State<'_, PendingOpens>) -> Vec<String> {
+    std::mem::take(&mut *pending.0.lock().unwrap())
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -178,6 +196,7 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .manage(Engine::default())
         .manage(ClosePending::default())
+        .manage(PendingOpens::default())
         .setup(|app| {
             let menu = app_menu::build(app.handle())?;
             app.set_menu(menu)?;
@@ -196,7 +215,7 @@ pub fn run() {
             transport_play, transport_update, transport_stop, bounce_start, bounce_busy, bounce_cancel, save_text_file,
             midi_devices, midi_select, midi_set_target, midi_play,
             read_text_file, save_binary_file, read_binary_file,
-            autosave_write, autosave_read, autosave_clear, set_recent_menu, close_ack, app_exit
+            autosave_write, autosave_read, autosave_clear, set_recent_menu, close_ack, app_exit, take_pending_opens
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application")
@@ -207,6 +226,32 @@ pub fn run() {
                 request_close(app);
             }
             RunEvent::Exit => app.state::<Engine>().shutdown(),
+            // Finder double-click / "Open With": queue the files, then tell the UI to take them.
+            #[cfg(target_os = "macos")]
+            RunEvent::Opened { urls } => {
+                let paths: Vec<String> = urls.iter().filter_map(path_from_file_url).collect();
+                if !paths.is_empty() {
+                    app.state::<PendingOpens>().0.lock().unwrap().extend(paths);
+                    let _ = app.emit("app://open-files", ());
+                }
+            }
             _ => {}
         });
+}
+
+#[cfg(test)]
+mod open_file_tests {
+    use super::*;
+
+    #[test]
+    fn a_file_url_becomes_its_path_with_spaces_decoded() {
+        let url = tauri::Url::parse("file:///Users/me/My%20Song.pistudio").unwrap();
+        assert_eq!(path_from_file_url(&url).as_deref(), Some("/Users/me/My Song.pistudio"));
+    }
+
+    #[test]
+    fn other_urls_are_not_files() {
+        let url = tauri::Url::parse("https://example.com/Song.pistudio").unwrap();
+        assert_eq!(path_from_file_url(&url), None);
+    }
 }

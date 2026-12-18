@@ -10,6 +10,7 @@ import { message, open, save } from "@tauri-apps/plugin-dialog";
 import type { Action } from "./store";
 import type { Project } from "./types";
 import { FILE_EXT, launchSongAction, makeEmptyProject, openRefusal, parseProject, serializeProject, songNameFromPath, withSongExt } from "./projectFile";
+import { createOpenRequests, type OpenRequests } from "./openRequests";
 import { exportRb } from "./exportRb";
 import { exportMidi, importMidi } from "./midiFile";
 import { bounceBusy, bounceStart } from "../engine/transport";
@@ -281,13 +282,33 @@ export function useDocument(opts: {
       void invoke("close_ack");
       void requestQuitRef.current();
     });
-    return () => { unMenu.then((f) => f()); unClose.then((f) => f()); };
+    // Finder double-click while running (or during launch): see openRequests.ts.
+    const unOpen = listen("app://open-files", () => {
+      void openRequestsRef.current?.request();
+    });
+    return () => { unMenu.then((f) => f()); unClose.then((f) => f()); unOpen.then((f) => f()); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   const confirmDiscardRef = useRef(confirmDiscard);
   confirmDiscardRef.current = confirmDiscard;
   const requestQuitRef = useRef(requestQuit);
   requestQuitRef.current = requestQuit;
+  const openPathRef = useRef(openPath);
+  openPathRef.current = openPath;
+
+  // Finder songs: one shared queue for launch and the running app (see openRequests.ts).
+  const openRequestsRef = useRef<OpenRequests | null>(null);
+  if (openRequestsRef.current === null) {
+    openRequestsRef.current = createOpenRequests(
+      () => invoke<string[]>("take_pending_opens"),
+      async (path, skipped) => {
+        if (skipped > 0) {
+          live.current.onMessage(`Only one song opens at a time: opened “${songNameFromPath(path)}”. ${skipped} other file${skipped === 1 ? "" : "s"} not opened.`);
+        }
+        if (await confirmDiscardRef.current()) await openPathRef.current(path);
+      },
+    );
+  }
 
   // ── Launch: recover a crashed session, else reopen the last song ─────────
 
@@ -296,6 +317,8 @@ export function useDocument(opts: {
     if (started.current) return;
     started.current = true;
     void (async () => {
+      const requests = openRequestsRef.current!;
+      let restored = false;
       const raw = await invoke<string | null>("autosave_read").catch(() => null);
       if (raw) {
         try {
@@ -310,13 +333,19 @@ export function useDocument(opts: {
             loadProject(p, a.path);
             savedRef.current = makeEmptyProject(); // not saved yet → shows as unsaved
             force((n) => n + 1);
-            return;
+            restored = true;
           }
         } catch { /* unreadable autosave: ignore */ }
-        await invoke("autosave_clear");
+        if (!restored) await invoke("autosave_clear");
+      }
+      // A file from Finder wins over the last song; after a restore it asks before replacing the restored song.
+      if (restored) {
+        await requests.finishLaunch();
+        return;
       }
       let last: string | null = null;
       try { last = localStorage.getItem(LAST_KEY); } catch { /* ignore */ }
+      if (await requests.finishLaunch()) return;
       const action = launchSongAction(last);
       if (action === "forget") {
         try { localStorage.removeItem(LAST_KEY); } catch { /* ignore */ }

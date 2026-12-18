@@ -1,5 +1,5 @@
-// Restart the audio engine in place: check it may stop, stop playback, boot a fresh scsynth,
-// rebuild the mixer on it. A refusal is decided before anything is stopped or cleared.
+// Restart the audio engine in place. The backend reserves the engine first: a refusal (a bounce
+// running) stops nothing. Then playback stops, the mixer is forgotten, and the engine is replaced.
 // Overlapping requests (a double click) share one restart.
 import { invoke } from "@tauri-apps/api/core";
 import type { Project } from "../project/types";
@@ -10,28 +10,45 @@ import { transportStop } from "./transport";
 
 export type RestartResult = { ok: true } | { ok: false; error: string };
 
-let inFlight: Promise<RestartResult> | null = null;
-
 export type RestartOptions = {
-  /** Puts the playback back at bar 1 (the same reset as loading a song). Runs only once the restart is allowed. */
+  /** Puts the playback back at bar 1 (the same reset as loading a song). Runs only once the restart is reserved. */
   beforeRestart?: () => void;
 };
 
-/** A call made while a restart is running gets that restart's result; its own options are not used (every caller passes the same reset). */
+let inFlight: Promise<RestartResult> | null = null;
+
+/** The same restart, asked for again while it runs, gets the running one's result. */
 export function restartAudioEngine(project: Project, opts: RestartOptions = {}): Promise<RestartResult> {
   if (!inFlight) inFlight = doRestart(project, opts).finally(() => { inFlight = null; });
   return inFlight;
 }
 
+function reasonOf(err: unknown): string {
+  if (typeof err === "object" && err !== null && typeof (err as { message?: unknown }).message === "string") {
+    return (err as { message: string }).message;
+  }
+  return String(err);
+}
+
 async function doRestart(project: Project, opts: RestartOptions): Promise<RestartResult> {
-  const refusal = await invoke<string | null>("engine_restart_refusal").catch(() => null);
-  if (refusal) return { ok: false, error: refusal };
-  opts.beforeRestart?.();
-  transportStop(); // nothing plays into the old server
-  resetMixer(); // its node ids mean nothing on the new one
-  const outcome = await restartEngine();
+  try {
+    await invoke("engine_restart_begin"); // refused: nothing has been touched yet
+  } catch (err) {
+    return { ok: false, error: reasonOf(err) };
+  }
+  let outcome;
+  try {
+    opts.beforeRestart?.();
+    transportStop(); // nothing plays into the old server
+    resetMixer(); // its node ids mean nothing on the new one
+    outcome = await restartEngine();
+  } catch (err) {
+    // The engine was reserved but never replaced: let bounces start again.
+    await invoke("engine_restart_cancel").catch(() => undefined);
+    return { ok: false, error: `Audio engine restart failed: ${reasonOf(err)}` };
+  }
   if (outcome.kind === "refused") {
-    // The old engine never stopped: rebuild the mixer on it, the nodes were forgotten above.
+    // The backend refused after all: the old engine is still running. Rebuild the mixer on it.
     syncMixer(project);
     return { ok: false, error: outcome.message };
   }
@@ -52,7 +69,7 @@ export async function restartWithMessages(
   try {
     r = await restartAudioEngine(project, opts);
   } catch (err) {
-    r = { ok: false, error: `Audio engine restart failed: ${err instanceof Error ? err.message : String(err)}` };
+    r = { ok: false, error: `Audio engine restart failed: ${reasonOf(err)}` };
   }
   if (r.ok) say("Audio engine restarted");
   else say(r.error, true);

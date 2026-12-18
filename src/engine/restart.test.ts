@@ -54,7 +54,7 @@ describe("audio engine restart", () => {
   });
 
   it("a running bounce refuses the restart before anything is stopped or cleared", async () => {
-    tauri.handlers.engine_restart_refusal = () => "Bouncing take.wav — finish or cancel it first";
+    tauri.handlers.engine_restart_begin = () => { throw { kind: "refused", message: "Bouncing take.wav — finish or cancel it first" }; };
     const r = await restart.restartAudioEngine(song());
     expect(r).toEqual({ ok: false, error: "Bouncing take.wav — finish or cancel it first" });
     const cmds = tauri.calls.map((c) => c.cmd);
@@ -121,7 +121,7 @@ describe("audio engine restart", () => {
     expect(order).toEqual(["beforeRestart", "engine_restart"]);
 
     order.length = 0;
-    tauri.handlers.engine_restart_refusal = () => "Bounce running — finish or cancel it first";
+    tauri.handlers.engine_restart_begin = () => { throw { kind: "refused", message: "Bounce running — finish or cancel it first" }; };
     const r = await restart.restartAudioEngine(song(), { beforeRestart: () => order.push("beforeRestart") });
     expect(r.ok).toBe(false);
     expect(order).toEqual([]);
@@ -184,5 +184,22 @@ describe("audio engine restart", () => {
     await restart.restartAudioEngine(song());
     preview.stopLibraryPreview();
     expect(sentMessages().filter((m) => m.address === "/n_free" && m.args[0] === nodeId)).toHaveLength(1);
+  });
+
+  it("a restart refused when it starts stops nothing: playback, mixer and preview stay as they are", async () => {
+    const before = eng.client.getEngine();
+    tauri.handlers.engine_restart_begin = () => { throw { kind: "refused", message: "Bounce running — finish or cancel it first" }; };
+    const r = await restart.restartAudioEngine(song());
+    expect(r.ok).toBe(false);
+    expect(tauri.calls.some((c) => c.cmd === "transport_stop")).toBe(false);
+    expect(tauri.calls.some((c) => c.cmd === "engine_restart")).toBe(false);
+    expect(eng.client.getEngine()).toBe(before);
+    expect(eng.mixer.trackNodes("lead")).toBeDefined();
+  });
+
+  it("a failure after the restart has started releases the reservation so bounces are allowed again", async () => {
+    const r = await restart.restartAudioEngine(song(), { beforeRestart: () => { throw new Error("preview stuck"); } });
+    expect(r.ok).toBe(false);
+    expect(tauri.calls.some((c) => c.cmd === "engine_restart_cancel")).toBe(true);
   });
 });

@@ -93,13 +93,22 @@ impl Engine {
         self.restarting.lock().unwrap_or_else(|e| e.into_inner())
     }
 
-    /// Start a restart: refuses (with the reason) if a bounce runs or another restart is under way;
-    /// otherwise holds the engine until the returned guard is dropped (also when the boot panics).
-    pub fn begin_restart(&self) -> Result<RestartHold<'_>, String> {
+    /// Reserve the engine for a restart: refuses (with the reason) if a bounce runs or another
+    /// restart is under way. Until `end_restart`, bounces cannot start.
+    pub fn begin_restart(&self) -> Result<(), String> {
         let mut restarting = self.restart_lock();
         let busy = self.bounce_busy();
-        begin_restart(&mut restarting, busy.as_deref())?;
-        Ok(RestartHold(self))
+        begin_restart(&mut restarting, busy.as_deref())
+    }
+
+    /// Whether the engine was reserved by `begin_restart`.
+    pub fn check_reserved(&self) -> Result<(), String> {
+        check_reserved(*self.restart_lock())
+    }
+
+    /// Release the reservation (the restart is over, or was given up).
+    pub fn end_restart(&self) {
+        *self.restart_lock() = false;
     }
 
     pub fn is_running(&self) -> bool {
@@ -415,13 +424,9 @@ impl Drop for Engine {
     }
 }
 
-/// Holds the engine for a restart. Dropping it ends the restart, whatever happened in between.
-pub struct RestartHold<'a>(&'a Engine);
-
-impl Drop for RestartHold<'_> {
-    fn drop(&mut self) {
-        *self.0.restart_lock() = false;
-    }
+/// A restart may only stop the engine when it was reserved first (see `engine_restart_begin`).
+pub fn check_reserved(restarting: bool) -> Result<(), String> {
+    if restarting { Ok(()) } else { Err("the audio engine is not restarting".into()) }
 }
 
 /// The restart decision, made by the caller under its lock: `Err` with the reason if it may not
@@ -541,6 +546,12 @@ mod restart_guard_tests {
         let err = begin_restart(&mut restarting, Some("a bounce is already running")).unwrap_err();
         assert!(err.contains("finish or cancel it first"));
         assert!(!restarting);
+    }
+
+    #[test]
+    fn a_restart_must_be_reserved_before_the_engine_is_stopped() {
+        assert!(check_reserved(false).is_err());
+        assert!(check_reserved(true).is_ok());
     }
 
     #[test]

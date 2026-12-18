@@ -32,19 +32,19 @@ describe("AppShell", () => {
     expect(await screen.findByRole("button", { name: "Restart" }, ENGINE_FAILS)).toBeTruthy();
   }, 20000);
 
-  it("clicking Restart checks for a running bounce, then asks the engine to restart", async () => {
+  it("clicking Restart reserves the engine first, then asks it to restart", async () => {
     failingEngine();
     render(<AppShell />);
     fireEvent.click(await screen.findByRole("button", { name: "Restart" }, ENGINE_FAILS));
     await waitFor(() => expect(tauri.calls.some((c) => c.cmd === "engine_restart")).toBe(true));
     const order = tauri.calls.map((c) => c.cmd);
-    expect(order.indexOf("engine_restart_refusal")).toBeGreaterThanOrEqual(0);
-    expect(order.indexOf("engine_restart_refusal")).toBeLessThan(order.indexOf("engine_restart"));
+    expect(order.indexOf("engine_restart_begin")).toBeGreaterThanOrEqual(0);
+    expect(order.indexOf("engine_restart_begin")).toBeLessThan(order.indexOf("engine_restart"));
   }, 20000);
 
   it("a running bounce refuses the restart: the engine is not restarted and the reason is shown", async () => {
     failingEngine();
-    tauri.handlers.engine_restart_refusal = () => "Bounce running — finish or cancel it first";
+    tauri.handlers.engine_restart_begin = () => { throw { kind: "refused", message: "Bounce running — finish or cancel it first" }; };
     render(<AppShell />);
     fireEvent.click(await screen.findByRole("button", { name: "Restart" }, ENGINE_FAILS));
     expect(await screen.findByText(/Bounce running/)).toBeTruthy();

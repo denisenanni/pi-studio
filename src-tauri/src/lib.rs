@@ -38,10 +38,17 @@ async fn engine_boot(app: AppHandle, engine: State<'_, Engine>) -> Result<BootIn
     engine.boot(&app)
 }
 
-/// Why the audio engine may not restart right now, if so (checked before the UI stops anything).
+/// Reserve the engine for a restart. Called before the UI stops anything: a `Refused` error means
+/// nothing was stopped. Bounces cannot start until `engine_restart` or `engine_restart_cancel`.
 #[tauri::command]
-fn engine_restart_refusal(engine: State<'_, Engine>) -> Option<String> {
-    engine::restart_refusal(engine.bounce_busy().as_deref())
+fn engine_restart_begin(engine: State<'_, Engine>) -> Result<(), RestartError> {
+    engine.begin_restart().map_err(|message| RestartError::Refused { message })
+}
+
+/// Give up a reservation made by `engine_restart_begin` (the UI could not finish its part).
+#[tauri::command]
+fn engine_restart_cancel(engine: State<'_, Engine>) {
+    engine.end_restart();
 }
 
 /// Why `engine_restart` did not give a new engine. `Refused` means nothing was stopped: the old
@@ -57,10 +64,17 @@ pub enum RestartError {
 /// Stop scsynth and boot a fresh one in place (the UI forgets the old nodes and rebuilds the mixer).
 #[tauri::command]
 async fn engine_restart(app: AppHandle, engine: State<'_, Engine>) -> Result<BootInfo, RestartError> {
-    // The hold ends the restart when it drops, also if the boot panics.
-    let _hold = engine.begin_restart().map_err(|message| RestartError::Refused { message })?;
-    engine.shutdown();
-    engine.boot(&app).map_err(|message| RestartError::Failed { message })
+    engine.check_reserved().map_err(|message| RestartError::Refused { message })?;
+    // The reservation ends with this call, also when the boot panics.
+    let booted = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        engine.shutdown();
+        engine.boot(&app)
+    }));
+    engine.end_restart();
+    match booted {
+        Ok(result) => result.map_err(|message| RestartError::Failed { message }),
+        Err(_) => Err(RestartError::Failed { message: "the audio engine crashed while restarting".into() }),
+    }
 }
 
 #[tauri::command]
@@ -236,7 +250,7 @@ pub fn run() {
             }
         })
         .invoke_handler(tauri::generate_handler![
-            engine_boot, engine_restart, engine_restart_refusal, engine_status, engine_send, engine_quit,
+            engine_boot, engine_restart, engine_restart_begin, engine_restart_cancel, engine_status, engine_send, engine_quit,
             transport_play, transport_update, transport_stop, bounce_start, bounce_busy, bounce_cancel, save_text_file,
             midi_devices, midi_select, midi_set_target, midi_play,
             read_text_file, save_binary_file, read_binary_file,

@@ -1,0 +1,77 @@
+// @vitest-environment jsdom
+// Component tests: the whole app renders with Tauri mocked. A failed engine start is retried
+// five times, 1.5 s apart, before the status turns to error, so these tests wait for that.
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { tauri } from "../test/tauri";
+import { fakeEngineBackend } from "../test/engine";
+import { AppShell } from "./AppShell";
+
+// The window title is the only window call; jsdom has no Tauri window.
+vi.mock("@tauri-apps/api/window", () => ({ getCurrentWindow: () => ({ setTitle: async () => {} }) }));
+
+const ENGINE_FAILS = { timeout: 15000 };
+
+afterEach(() => { cleanup(); tauri.handlers = {}; tauri.calls.length = 0; tauri.listeners = {}; });
+
+function answerStartup() {
+  tauri.handlers.take_pending_opens = () => [];
+  tauri.handlers.midi_devices = () => [];
+}
+
+function failingEngine() {
+  answerStartup();
+  tauri.handlers.engine_boot = () => { throw "no scsynth"; };
+  tauri.handlers.engine_restart = () => { throw "no scsynth"; };
+}
+
+describe("AppShell", () => {
+  it("shows a Restart button once the audio engine has failed to start", async () => {
+    failingEngine();
+    render(<AppShell />);
+    expect(await screen.findByRole("button", { name: "Restart" }, ENGINE_FAILS)).toBeTruthy();
+  }, 20000);
+
+  it("clicking Restart checks for a running bounce, then asks the engine to restart", async () => {
+    failingEngine();
+    render(<AppShell />);
+    fireEvent.click(await screen.findByRole("button", { name: "Restart" }, ENGINE_FAILS));
+    await waitFor(() => expect(tauri.calls.some((c) => c.cmd === "engine_restart")).toBe(true));
+    const order = tauri.calls.map((c) => c.cmd);
+    expect(order.indexOf("engine_restart_refusal")).toBeGreaterThanOrEqual(0);
+    expect(order.indexOf("engine_restart_refusal")).toBeLessThan(order.indexOf("engine_restart"));
+  }, 20000);
+
+  it("a running bounce refuses the restart: the engine is not restarted and the reason is shown", async () => {
+    failingEngine();
+    tauri.handlers.engine_restart_refusal = () => "Bounce running — finish or cancel it first";
+    render(<AppShell />);
+    fireEvent.click(await screen.findByRole("button", { name: "Restart" }, ENGINE_FAILS));
+    expect(await screen.findByText(/Bounce running/)).toBeTruthy();
+    expect(tauri.callsTo("engine_restart")).toHaveLength(0);
+  }, 20000);
+
+  // Keep this last: it leaves a running engine in the client module, which the failure tests above need stopped.
+  it("restarting from the menu while playing puts the playhead back at bar 1 before the engine is replaced", async () => {
+    answerStartup();
+    fakeEngineBackend();
+    tauri.handlers.engine_restart = tauri.handlers.engine_boot;
+    render(<AppShell />);
+    fireEvent.click(screen.getAllByTitle("Play (Space)")[0]); // the transport bar's button
+    await waitFor(() => expect(tauri.callsTo("transport_play")).toHaveLength(1));
+
+    // The sequencer reports the song at position 2, right now. A very long bar keeps the position from moving on during the test.
+    act(() => tauri.emit("engine://transport", { playing: true, run: 1, unixMs: Date.now(), bar: 2, barMs: 1e9 }));
+    const lcd = screen.getByRole("group", { name: "Position and tempo" });
+    // The display is 1-based: position 2 (bars from zero) shows as bar 3.
+    await waitFor(() => expect(lcd.textContent).toMatch(/^\s*3\s/));
+
+    act(() => tauri.emit("menu", "restart-engine"));
+    await waitFor(() => expect(tauri.callsTo("engine_restart")).toHaveLength(1));
+    await waitFor(() => expect(lcd.textContent).toMatch(/^\s*1\s/));
+    // The old run is stopped before the new engine is up.
+    const order = tauri.calls.map((c) => c.cmd);
+    expect(order.indexOf("transport_stop")).toBeLessThan(order.indexOf("engine_restart"));
+  }, 20000);
+
+});

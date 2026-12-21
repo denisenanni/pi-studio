@@ -1,0 +1,461 @@
+// Evaluates one pass of a code region into timed events (phase 1 of Code regions, TODO.md).
+//
+// Sonic Pi semantics that matter here:
+// - The random draw counter keeps running across passes, like a live_loop: the state (`RunState`)
+//   is carried from one pass to the next. `use_random_seed` sets the seed and restarts the counter.
+// - `sleep` advances time in beats; `play`/`sample` happen at the current beat.
+// - Playing from pass n means running passes 0..n-1 first (`passAt`), so the notes match playing
+//   straight through.
+
+import { parse, CodeError, type Block, type Node, type Pos } from "./parser";
+import type { SpRandom } from "./random";
+
+export type Opts = Record<string, number | string | boolean>;
+export type NoteEvent = { beat: number; kind: "note"; synth: string; note: number; opts: Opts; fx: string[] };
+export type SampleEvent = { beat: number; kind: "sample"; name: string; opts: Opts; fx: string[] };
+export type Event = NoteEvent | SampleEvent;
+
+/** State carried from one pass to the next. */
+export type RunState = { rand: SpRandom; synth: string };
+
+export function newRunState(rand: SpRandom): RunState {
+  return { rand, synth: "beep" };
+}
+
+export type PassError = { message: string; line: number; col: number };
+export type PassResult = { events: Event[]; beats: number; error: PassError | null };
+
+export class Sym {
+  constructor(readonly name: string) {}
+}
+
+/** A Ruby Integer. Floats are plain JavaScript numbers, so integer division (which floors) can be
+ *  told apart from float division. */
+export class RInt {
+  constructor(readonly v: number) {}
+}
+
+/** Most iterations (times, each, map) one pass may run. Stops a runaway loop from freezing the app. */
+export const MAX_ITERATIONS = 100_000;
+
+class Rng {
+  constructor(readonly from: number, readonly to: number, readonly excl: boolean) {}
+  list(at: Pos): RInt[] {
+    if (!Number.isInteger(this.from)) throw new EvalError("can't iterate from Float", at);
+    const end = this.excl ? this.to - 1 : this.to;
+    if (end - this.from + 1 > MAX_ITERATIONS) throw new EvalError(`range too large (limit ${MAX_ITERATIONS} values)`, at);
+    const out: RInt[] = [];
+    for (let i = this.from; i <= end; i++) out.push(new RInt(i));
+    return out;
+  }
+}
+
+type Value = number | RInt | string | boolean | null | Sym | Value[] | Rng | { [key: string]: Value };
+
+/** The number behind an Integer or a Float, or null for anything else. */
+function numOf(v: Value | undefined): number | null {
+  if (v instanceof RInt) return v.v;
+  return typeof v === "number" ? v : null;
+}
+
+function wrap(n: number, asInt: boolean): Value {
+  return asInt ? new RInt(n) : n;
+}
+
+class EvalError extends Error {
+  constructor(message: string, readonly at: Pos) {
+    super(message);
+    this.name = "EvalError";
+  }
+}
+
+const NOTE_PC: Record<string, number> = { c: 0, d: 2, e: 4, f: 5, g: 7, a: 9, b: 11 };
+
+/** Sonic Pi note name to MIDI: :c4 is 60. */
+export function noteFromName(name: string): number | null {
+  const m = /^([a-g])(s|b|#)?(-?\d+)$/.exec(name);
+  if (!m) return null;
+  const acc = m[2] === "s" || m[2] === "#" ? 1 : m[2] === "b" ? -1 : 0;
+  return (Number(m[3]) + 1) * 12 + NOTE_PC[m[1]] + acc;
+}
+
+function truthy(v: Value): boolean {
+  return v !== null && v !== false;
+}
+
+function describe(v: Value): string {
+  if (v === null) return "nil";
+  if (Array.isArray(v)) return "Array";
+  if (v instanceof Rng) return "Range";
+  if (v instanceof Sym) return "Symbol";
+  if (v instanceof RInt) return "Integer";
+  if (typeof v === "number") return "Float";
+  if (typeof v === "string") return "String";
+  if (typeof v === "boolean") return String(v);
+  return "Object";
+}
+
+class Run {
+  beat = 0;
+  readonly events: Event[] = [];
+  private iterations = 0;
+  private readonly fx: string[] = [];
+  private readonly scopes: Map<string, Value>[] = [new Map()];
+
+  constructor(readonly state: RunState) {}
+
+  exec(body: Node[]): Value {
+    let last: Value = null;
+    for (const n of body) last = this.ev(n);
+    return last;
+  }
+
+  /** Counts one iteration of a loop; the limit stops a runaway loop. */
+  private iterate(at: Pos): void {
+    if (++this.iterations > MAX_ITERATIONS) {
+      throw new EvalError(`too many iterations in one pass (limit ${MAX_ITERATIONS})`, at);
+    }
+  }
+
+  private lookup(name: string): { scope: Map<string, Value> } | null {
+    for (let i = this.scopes.length - 1; i >= 0; i--) {
+      if (this.scopes[i].has(name)) return { scope: this.scopes[i] };
+    }
+    return null;
+  }
+
+  ev(n: Node): Value {
+    switch (n.k) {
+      case "num": return n.int ? new RInt(n.v) : n.v;
+      case "str": return n.v;
+      case "sym": return new Sym(n.v);
+      case "bool": return n.v;
+      case "nil": return null;
+      case "arr": return n.items.map((x) => this.ev(x));
+      case "hash": {
+        const h: { [key: string]: Value } = {};
+        for (const [k, v] of n.pairs) h[k] = this.ev(v);
+        return h;
+      }
+      case "range": {
+        const from = numOf(this.ev(n.from)), to = numOf(this.ev(n.to));
+        if (from === null || to === null) throw new EvalError("range bounds must be numbers", n);
+        return new Rng(from, to, n.excl);
+      }
+      case "var": {
+        const hit = this.lookup(n.name);
+        if (!hit) throw new EvalError(`undefined local variable or method '${n.name}'`, n);
+        return hit.scope.get(n.name) ?? null;
+      }
+      case "un": {
+        const v = this.ev(n.e);
+        if (n.op === "!") return !truthy(v);
+        const x = numOf(v);
+        if (x === null) throw new EvalError(`undefined method '-@' for ${describe(v)}`, n);
+        return wrap(-x, v instanceof RInt);
+      }
+      case "logic": {
+        const l = this.ev(n.l);
+        if (n.op === "and") return truthy(l) ? this.ev(n.r) : l;
+        return truthy(l) ? l : this.ev(n.r);
+      }
+      case "bin": return this.binary(n.op, this.ev(n.l), this.ev(n.r), n);
+      case "index": {
+        const recv = this.ev(n.recv), idx = this.ev(n.idx);
+        const k = numOf(idx);
+        if (!Array.isArray(recv) || k === null) throw new EvalError(`undefined method '[]' for ${describe(recv)}`, n);
+        const i = Math.trunc(k);
+        const v = recv[i < 0 ? recv.length + i : i];   // Ruby: negative indices count from the end
+        return v === undefined ? null : v;
+      }
+      case "assign": return this.assign(n);
+      case "if": {
+        if (truthy(this.ev(n.cond))) return this.exec(n.then);
+        return n.els ? this.exec(n.els) : null;
+      }
+      case "call": return this.call(n);
+      default: {
+        const never: never = n;
+        throw new Error(`unhandled node ${JSON.stringify(never)}`);
+      }
+    }
+  }
+
+  private binary(op: string, l: Value, r: Value, at: Pos): Value {
+    if (op === "==") return equal(l, r);
+    if (op === "!=") return !equal(l, r);
+    const a = numOf(l), b = numOf(r);
+    if (a === null || b === null) {
+      throw new EvalError(`undefined method '${op}' for ${describe(l)}`, at);
+    }
+    const bothInt = l instanceof RInt && r instanceof RInt;
+    switch (op) {
+      case "+": return wrap(a + b, bothInt);
+      case "-": return wrap(a - b, bothInt);
+      case "*": return wrap(a * b, bothInt);
+      case "/": {
+        if (bothInt) {
+          if (b === 0) throw new EvalError("divided by 0", at);
+          return new RInt(Math.floor(a / b));   // Ruby: integer division floors
+        }
+        return a / b;
+      }
+      case "%": {
+        if (b === 0) throw new EvalError("divided by 0", at);
+        return wrap(((a % b) + b) % b, bothInt);   // Ruby: the result takes the sign of the divisor
+      }
+      case "<": return a < b;
+      case ">": return a > b;
+      case "<=": return a <= b;
+      case ">=": return a >= b;
+      default: throw new EvalError(`unknown operator ${op}`, at);
+    }
+  }
+
+  private assign(n: Extract<Node, { k: "assign" }>): Value {
+    let value = this.ev(n.value);
+    if (n.op !== "=") {
+      const hit = this.lookup(n.name);
+      if (!hit) throw new EvalError(`undefined local variable or method '${n.name}'`, n);
+      value = this.binary(n.op.slice(0, -1), hit.scope.get(n.name) ?? null, value, n);
+    }
+    const hit = this.lookup(n.name);
+    (hit ? hit.scope : this.scopes[this.scopes.length - 1]).set(n.name, value);
+    return value;
+  }
+
+  private args(nodes: Node[]): Value[] {
+    return nodes.map((a) => this.ev(a));
+  }
+
+  private call(n: Extract<Node, { k: "call" }>): Value {
+    if (n.recv === null) return this.builtin(n, this.args(n.args));
+    const recv = this.ev(n.recv);
+    return this.method(recv, n, this.args(n.args));
+  }
+
+  private builtin(n: Extract<Node, { k: "call" }>, args: Value[]): Value {
+    const st = this.state;
+    switch (n.name) {
+      case "play": {
+        const { note, opts } = this.noteArgs(args, n);
+        if (note === null) return null;   // rest
+        this.events.push({ beat: this.beat, kind: "note", synth: st.synth, note, opts, fx: [...this.fx] });
+        return null;
+      }
+      case "sample": {
+        const name = args[0];
+        if (!(name instanceof Sym) && typeof name !== "string") throw new EvalError("sample expects a name", n);
+        const opts = optsOf(args[1], n);
+        this.events.push({ beat: this.beat, kind: "sample", name: name instanceof Sym ? name.name : name, opts, fx: [...this.fx] });
+        return null;
+      }
+      case "sleep": {
+        const b = numOf(args[0]);
+        if (b === null || !Number.isFinite(b) || b < 0) throw new EvalError("sleep expects a number of beats, zero or more", n);
+        this.beat += b;
+        return null;
+      }
+      case "use_synth": {
+        const name = args[0];
+        if (!(name instanceof Sym)) throw new EvalError("use_synth expects a symbol, such as :prophet", n);
+        st.synth = name.name;
+        return null;
+      }
+      case "use_random_seed": {
+        const seed = numOf(args[0]);
+        if (seed === null || !Number.isInteger(seed) || seed < 0) {
+          throw new EvalError("use_random_seed expects a whole number, zero or more", n);
+        }
+        st.rand.setSeed(seed, 0);   // restarts the draw counter, as Sonic Pi does
+        return null;
+      }
+      case "with_fx": {
+        const name = args[0];
+        if (!(name instanceof Sym)) throw new EvalError("with_fx expects a symbol, such as :reverb", n);
+        if (!n.block) throw new EvalError("with_fx needs a do ... end block", n);
+        this.fx.push(name.name);
+        try {
+          this.callBlock(n.block, []);
+        } finally {
+          this.fx.pop();
+        }
+        return null;
+      }
+      case "rrand": return st.rand.rrand(number(args[0], n), number(args[1], n));
+      case "rrand_i": return new RInt(st.rand.rrandI(number(args[0], n), number(args[1], n)));
+      case "rand": return st.rand.rand(args.length ? number(args[0], n) : 1);
+      case "choose": return st.rand.choose(list(args[0], n));
+      default:
+        throw new EvalError(`undefined local variable or method '${n.name}'`, n);
+    }
+  }
+
+  private method(recv: Value, n: Extract<Node, { k: "call" }>, args: Value[]): Value {
+    const st = this.state;
+    const name = n.name;
+    const count = numOf(recv);
+    if (count !== null && recv instanceof RInt && name === "times") {
+      if (!n.block) throw new EvalError("times needs a do ... end block", n);
+      for (let i = 0; i < count; i++) {
+        this.iterate(n);
+        this.callBlock(n.block, [new RInt(i)]);
+      }
+      return recv;
+    }
+    if (name === "choose" && (Array.isArray(recv) || recv instanceof Rng)) {
+      return st.rand.choose(toList(recv, n));
+    }
+    if (name === "to_a" && recv instanceof Rng) return toList(recv, n);
+    if (Array.isArray(recv)) {
+      if (name === "size" || name === "length") return recv.length;
+      if (name === "first") {
+        if (args.length) return recv.slice(0, Math.max(0, number(args[0], n)));
+        return recv.length ? recv[0] : null;
+      }
+      if (name === "last") {
+        if (args.length) return recv.slice(Math.max(0, recv.length - Math.max(0, number(args[0], n))));
+        return recv.length ? recv[recv.length - 1] : null;
+      }
+      if (name === "each" && n.block) {
+        for (const x of recv) {
+          this.iterate(n);
+          this.callBlock(n.block, [x]);
+        }
+        return recv;
+      }
+      if (name === "map" && n.block) {
+        return recv.map((x) => {
+          this.iterate(n);
+          return this.callBlock(n.block!, [x]);
+        });
+      }
+    }
+    if (recv instanceof Rng && name === "each" && n.block) {
+      for (const x of recv.list(n)) {
+        this.iterate(n);
+        this.callBlock(n.block, [x]);
+      }
+      return recv;
+    }
+    throw new EvalError(`undefined method '${name}' for ${describe(recv)}`, n);
+  }
+
+  private callBlock(b: Block, values: Value[]): Value {
+    const scope = new Map<string, Value>();
+    b.params.forEach((p, i) => scope.set(p, values[i] ?? null));
+    this.scopes.push(scope);
+    try {
+      return this.exec(b.body);
+    } finally {
+      this.scopes.pop();
+    }
+  }
+
+  private noteArgs(args: Value[], n: Pos): { note: number | null; opts: Opts } {
+    let opts: Opts = {};
+    let rest = args;
+    const last = args[args.length - 1];
+    if (args.length > 1 && isHash(last)) {
+      opts = optsOf(last, n);
+      rest = args.slice(0, -1);
+    }
+    if (rest.length !== 1) throw new EvalError("play expects one note", n);
+    const v = rest[0];
+    if (v === null) return { note: null, opts };
+    if (v instanceof Sym) {
+      if (v.name === "r" || v.name === "rest") return { note: null, opts };
+      const midi = noteFromName(v.name);
+      if (midi === null) throw new EvalError(`unknown note :${v.name}`, n);
+      return { note: midi, opts };
+    }
+    const midi = numOf(v);
+    if (midi !== null) return { note: midi, opts };
+    throw new EvalError(`play expects a note, got ${describe(v)}`, n);
+  }
+}
+
+function isHash(v: Value): v is { [key: string]: Value } {
+  return typeof v === "object" && v !== null && !Array.isArray(v) && !(v instanceof Sym) && !(v instanceof Rng) && !(v instanceof RInt);
+}
+
+function optsOf(v: Value | undefined, at: Pos): Opts {
+  if (v === undefined) return {};
+  if (!isHash(v)) throw new EvalError(`expected options such as amp: 0.5, got ${describe(v)}`, at);
+  const out: Opts = {};
+  for (const [k, x] of Object.entries(v)) {
+    const num = numOf(x);
+    if (x instanceof Sym) out[k] = x.name;
+    else if (num !== null) out[k] = num;
+    else if (typeof x === "string" || typeof x === "boolean") out[k] = x;
+    else throw new EvalError(`option ${k} must be a number, string or boolean`, at);
+  }
+  return out;
+}
+
+function number(v: Value | undefined, at: Pos): number {
+  const x = numOf(v ?? null);
+  if (x === null) throw new EvalError(`expected a number, got ${describe(v ?? null)}`, at);
+  return x;
+}
+
+function list(v: Value | undefined, at: Pos): Value[] {
+  if (Array.isArray(v)) return v;
+  if (v instanceof Rng) return toList(v, at);
+  throw new EvalError(`choose expects a list or range, got ${describe(v ?? null)}`, at);
+}
+
+function toList(v: Value[] | Rng, at: Pos): Value[] {
+  return Array.isArray(v) ? v : v.list(at);
+}
+
+function equal(a: Value, b: Value): boolean {
+  if (a instanceof Sym && b instanceof Sym) return a.name === b.name;
+  const x = numOf(a), y = numOf(b);
+  if (x !== null && y !== null) return x === y;
+  return a === b;
+}
+
+// ── public API ──────────────────────────────────────────────────────────────────────────────────
+
+/** Parse a region's code. Throws CodeError with the position of the problem. */
+export function compile(code: string): Node[] {
+  return parse(code);
+}
+
+/** Run one pass. Random draws and `use_synth` persist in `state` for the next pass. A runtime
+ *  error silences this pass only; the error is returned with its position. */
+export function runPass(program: Node[], state: RunState): PassResult {
+  const run = new Run(state);
+  try {
+    run.exec(program);
+    return { events: run.events, beats: run.beat, error: null };
+  } catch (e) {
+    if (e instanceof EvalError) {
+      return { events: [], beats: run.beat, error: { message: e.message, line: e.at.line, col: e.at.col } };
+    }
+    if (e instanceof CodeError) {
+      return { events: [], beats: run.beat, error: { message: e.message, line: e.line, col: e.col } };
+    }
+    throw e;
+  }
+}
+
+/** Run passes 0..count-1 and return them, sharing one state (so the draws carry over). */
+export function runPasses(program: Node[], state: RunState, count: number): PassResult[] {
+  const out: PassResult[] = [];
+  for (let i = 0; i < count; i++) out.push(runPass(program, state));
+  return out;
+}
+
+/** Pass `index` for a fresh region: passes 0..index-1 are run first, as playing from there does. */
+export function passAt(program: Node[], state: RunState, index: number): PassResult {
+  runPasses(program, state, index);
+  return runPass(program, state);
+}
+
+/** A warning when a pass does not fill the region (its sleeps must add up to the region length). */
+export function passLengthWarning(beats: number, regionBeats: number): string | null {
+  if (Math.abs(beats - regionBeats) < 1e-9) return null;
+  return `pass lasts ${beats} beats but the region is ${regionBeats} beats`;
+}

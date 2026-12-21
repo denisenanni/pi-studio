@@ -15,11 +15,11 @@ export type NoteEvent = { beat: number; kind: "note"; synth: string; note: numbe
 export type SampleEvent = { beat: number; kind: "sample"; name: string; opts: Opts; fx: string[] };
 export type Event = NoteEvent | SampleEvent;
 
-/** State carried from one pass to the next. */
-export type RunState = { rand: SpRandom; synth: string };
+/** State carried from one pass to the next. `ticks` holds the last value of each tick key (core.rb:273-310). */
+export type RunState = { rand: SpRandom; synth: string; ticks: Map<string, number> };
 
 export function newRunState(rand: SpRandom): RunState {
-  return { rand, synth: "beep" };
+  return { rand, synth: "beep", ticks: new Map() };
 }
 
 export type PassError = { message: string; line: number; col: number };
@@ -50,7 +50,17 @@ class Rng {
   }
 }
 
-type Value = number | RInt | string | boolean | null | Sym | Value[] | Rng | { [key: string]: Value };
+/** A Ruby RingVector (core.rb:888). Indices wrap: the index is taken modulo the size (core.rb:889-893). */
+export class Ring {
+  constructor(readonly items: Value[]) {}
+  at(i: number): Value {
+    if (this.items.length === 0 || !Number.isFinite(i)) return null;
+    const k = Math.floor(i);
+    return this.items[((k % this.items.length) + this.items.length) % this.items.length];
+  }
+}
+
+type Value = number | RInt | string | boolean | null | Sym | Value[] | Rng | Ring | { [key: string]: Value };
 
 /** The number behind an Integer or a Float, or null for anything else. */
 function numOf(v: Value | undefined): number | null {
@@ -89,6 +99,7 @@ function describe(v: Value): string {
   if (v instanceof Rng) return "Range";
   if (v instanceof Sym) return "Symbol";
   if (v instanceof RInt) return "Integer";
+  if (v instanceof Ring) return "Ring";
   if (typeof v === "number") return "Float";
   if (typeof v === "string") return "String";
   if (typeof v === "boolean") return String(v);
@@ -163,6 +174,10 @@ class Run {
       case "index": {
         const recv = this.ev(n.recv), idx = this.ev(n.idx);
         const k = numOf(idx);
+        if (recv instanceof Ring && k !== null) {
+          if (!Number.isFinite(k)) throw new EvalError("index must be a finite number", n);   // Ruby: FloatDomainError
+          return recv.at(k);
+        }
         if (!Array.isArray(recv) || k === null) throw new EvalError(`undefined method '[]' for ${describe(recv)}`, n);
         const i = Math.trunc(k);
         const v = recv[i < 0 ? recv.length + i : i];   // Ruby: negative indices count from the end
@@ -282,6 +297,9 @@ class Run {
         }
         return null;
       }
+      case "ring": return new Ring(args);   // lang/core.rb:2022-2023
+      case "tick": return new RInt(this.tickValue(args, n));   // lang/core.rb:1362
+      case "look": return new RInt(this.lookValue(args, n));   // lang/core.rb:1468
       case "rrand": return st.rand.rrand(number(args[0], n), number(args[1], n));
       case "rrand_i": return new RInt(st.rand.rrandI(number(args[0], n), number(args[1], n)));
       case "rand": return st.rand.rand(args.length ? number(args[0], n) : 1);
@@ -291,9 +309,55 @@ class Run {
     }
   }
 
+  /** The tick key and its step and offset: `tick`, `tick :k`, `tick step: 2`, `tick :k, offset: 1`. */
+  private counter(args: Value[], at: Pos): { key: string; step: number; offset: number } {
+    let key = "default";
+    let rest = args;
+    if (args[0] instanceof Sym) { key = args[0].name; rest = args.slice(1); }
+    if (rest.length > 1) throw new EvalError("tick takes a key and options, such as tick :x, step: 2", at);
+    const opts = rest[0] === undefined ? {} : rest[0];
+    if (!isHash(opts)) throw new EvalError("tick options must be key: value pairs, such as step: 2", at);
+    const step = opts.step === undefined ? 1 : numOf(opts.step);
+    const offset = opts.offset === undefined ? 0 : numOf(opts.offset);
+    if (step === null || offset === null || !Number.isFinite(step) || !Number.isFinite(offset)) {
+      throw new EvalError("tick step and offset must be finite numbers", at);
+    }
+    return { key, step, offset };
+  }
+
+  /** ThreadLocalCounter.tick (core.rb:273-295): the stored value moves by the step, starting from step - 1;
+   *  the offset is added only to the value returned. */
+  private tickValue(args: Value[], at: Pos): number {
+    const { key, step, offset } = this.counter(args, at);
+    const prev = this.state.ticks.get(key) ?? -1;
+    this.state.ticks.set(key, prev + step);
+    return prev + step + offset;
+  }
+
+  /** ThreadLocalCounter.look (core.rb:297-310): the stored value, 0 if never ticked; nothing moves. */
+  private lookValue(args: Value[], at: Pos): number {
+    const { key, offset } = this.counter(args, at);
+    return (this.state.ticks.get(key) ?? 0) + offset;
+  }
+
   private method(recv: Value, n: Extract<Node, { k: "call" }>, args: Value[]): Value {
     const st = this.state;
     const name = n.name;
+    // Array#ring and Range#ring (core.rb:1029, 1159) make a ring; tick and look on a list use it.
+    // Only these names build the ring: any other method keeps its own error and never builds a huge range.
+    if (name === "ring" || name === "tick" || name === "look") {
+      if (recv instanceof Ring || Array.isArray(recv) || recv instanceof Rng) {
+        const ring = recv instanceof Ring ? recv : new Ring(toList(recv as Value[] | Rng, n));
+        if (name === "ring") return ring;
+        if (name === "tick") return ring.at(this.tickValue(args, n));
+        return ring.at(this.lookValue(args, n));
+      }
+    }
+    if (recv instanceof Ring) {
+      if (name === "size" || name === "length") return recv.items.length;
+      if (name === "to_a") return [...recv.items];
+      if (name === "choose") return st.rand.choose(recv.items);
+    }
     const count = numOf(recv);
     if (count !== null && recv instanceof RInt && name === "times") {
       if (!n.block) throw new EvalError("times needs a do ... end block", n);
@@ -376,7 +440,7 @@ class Run {
 }
 
 function isHash(v: Value): v is { [key: string]: Value } {
-  return typeof v === "object" && v !== null && !Array.isArray(v) && !(v instanceof Sym) && !(v instanceof Rng) && !(v instanceof RInt);
+  return typeof v === "object" && v !== null && !Array.isArray(v) && !(v instanceof Sym) && !(v instanceof Rng) && !(v instanceof RInt) && !(v instanceof Ring);
 }
 
 function optsOf(v: Value | undefined, at: Pos): Opts {

@@ -234,6 +234,99 @@ describe("review fix (2026-12-21, third round)", () => {
   });
 });
 
+// Expected lists below are written by hand from Sonic Pi 4.6.0's source (server/ruby/core.rb and
+// lib/sonicpi/lang/core.rb, cited per test). Its doc examples are cited where they show the same thing.
+describe("ring, tick and look", () => {
+  // core.rb:2022-2023 (ring(*args) -> RingVector.new(args)); core.rb:562 and 889-893 (index % size).
+  it("ring indexes modulo its size, negative indices included", () => {
+    expect(notes(play("play ring(60, 62, 64)[4]"))).toEqual([[0, 62]]);
+    expect(notes(play("play ring(60, 62, 64)[-1]"))).toEqual([[0, 64]]);
+  });
+
+  // Ruby raises FloatDomainError for a NaN index; so do we, rather than silently playing nothing.
+  it("indexing a ring with NaN is an error, as in Ruby", () => {
+    expect(runPass(compile("play ring(60, 62)[0.0/0]"), fresh()).error?.message).toMatch(/index must be a finite number/);
+  });
+
+  // core.rb:246-249 (tick -> ring[idx]) and core.rb:1029 (Array#ring). The lang doc at lang/core.rb:1429
+  // says a list returns nil at the end, but the code wraps; the test follows the code.
+  it("tick on a list plays its elements in turn and wraps round", () => {
+    const es = play("4.times do\n  play [60, 62, 64].tick\n  sleep 1\nend");
+    expect(notes(es)).toEqual([[0, 60], [1, 62], [2, 64], [3, 60]]);
+  });
+
+  // core.rb:273-295 (ThreadLocalCounter.tick: the first value is step - 1 = 0, then 1, 2, ...);
+  // lang/core.rb:1382 doc: "puts tick #=> 0 ... 3".
+  it("bare tick counts 0, 1, 2 from the start", () => {
+    expect(notes(play("play tick\nplay tick\nplay tick"))).toEqual([[0, 0], [0, 1], [0, 2]]);
+  });
+
+  // lang/core.rb:1382: "puts tick(:foo) #=> 0 # named ticks have their own counts".
+  it("named ticks have their own counts", () => {
+    expect(notes(play("play tick(:foo)\nplay tick(:foo)\nplay tick(:bar)"))).toEqual([[0, 0], [0, 1], [0, 0]]);
+  });
+
+  // core.rb:297-310 (look reads the stored value, 0 if unset, and does not advance it);
+  // lang/core.rb:1318 doc: "puts look #=> 2 (default tick is now 2)".
+  it("look reads the tick without advancing it", () => {
+    expect(notes(play("play look\ntick\ntick\ntick\nplay look\nplay look"))).toEqual([[0, 0], [0, 2], [0, 2]]);
+    expect(notes(play("play look(:foo)"))).toEqual([[0, 0]]);
+  });
+
+  // lang/core.rb:1388 doc, step: "tick ... puts tick #=> 2; tick(step: 2) #=> 4; tick(step: 2) #=> 6;
+  // tick(step: 10) #=> 16; tick #=> 17".
+  it("tick with step: moves by the step, as the doc example shows", () => {
+    const es = play("tick\ntick\ntick\nplay tick(step: 2)\nplay tick(step: 2)\nplay tick(step: 10)\nplay tick");
+    expect(notes(es)).toEqual([[0, 4], [0, 6], [0, 16], [0, 17]]);
+  });
+
+  // lang/core.rb tick opts doc: offset "to add to index returned". core.rb:273-295 adds it to the
+  // returned index only, so the counter itself is not changed: the second tick is value 1 -> 62.
+  it("tick offset shifts the index returned, not the counter", () => {
+    expect(notes(play("play [60, 62, 64].tick(offset: 1)\nplay [60, 62, 64].tick"))).toEqual([[0, 62], [0, 62]]);
+  });
+
+  // core.rb:273 (the default key is shared by every tick without a key): bare tick takes 0, so the
+  // ring's tick takes 1 -> 62.
+  it("bare tick and a ring's tick share the default counter", () => {
+    expect(notes(play("tick\nplay [60, 62, 64].tick"))).toEqual([[0, 62]]);
+  });
+
+  // lang/core.rb:1362-1374 doc: ticks are "live_loop local", so they carry from one pass to the next.
+  it("ticks carry across passes, as in live_loop", () => {
+    const program = compile("play tick");
+    const rs = runPasses(program, fresh(), 3);
+    expect(rs.map((r) => notes(r.events))).toEqual([[[0, 0]], [[0, 1]], [[0, 2]]]);
+  });
+
+  // The same rule as the draw counter: playing from pass 3 must give the notes of playing through to it.
+  it("locating to pass 3 gives the same ticks as playing through", () => {
+    const program = compile("play [60, 62, 64].tick\nplay tick(:x)\nplay look\nsleep 1");
+    const through = runPasses(program, fresh(), 4)[3];
+    expect(through.error).toBeNull();          // an error would silence the pass and make this vacuous
+    expect(through.events.length).toBeGreaterThan(0);
+    expect(passAt(program, fresh(), 3).events).toEqual(through.events);
+  });
+
+  // Only ring, tick and look build a ring from a list or range; other methods must keep their own
+  // errors, and a huge range must not be built for them.
+  it("methods other than ring, tick and look do not build the list first", () => {
+    const t = Date.now();
+    expect(runPass(compile("(1.5..3).nosuch"), fresh()).error?.message).toMatch(/undefined method 'nosuch'/);
+    expect(runPass(compile("(1..1_000_000_000).sum"), fresh()).error?.message).toMatch(/undefined method 'sum'/);
+    expect(Date.now() - t).toBeLessThan(2000);
+  });
+
+  // A non-finite step or offset must be refused, not reach the ring as NaN (which indexes nothing).
+  it("tick refuses a NaN step", () => {
+    expect(runPass(compile("play [60, 62].tick(step: 0.0/0)"), fresh()).error?.message).toMatch(/tick step and offset must be finite/);
+  });
+
+  it("look on a ring shows the element at the current tick", () => {
+    expect(notes(play("tick\ntick\nplay [60, 62, 64].look"))).toEqual([[0, 62]]);
+  });
+});
+
 describe("pass length", () => {
   it("warns when a pass does not fill the region", () => {
     expect(passLengthWarning(4, 4)).toBeNull();

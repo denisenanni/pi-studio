@@ -107,8 +107,9 @@ impl Engine {
     }
 
     /// Give up a bounce still held by a dead engine, so the restart can replace the server under it.
-    pub fn abandon_bounce(&self) {
-        self.bounce.abandon();
+    /// The closing event for the UI, if there was a bounce (the restart sends it once).
+    pub fn abandon_bounce(&self) -> Option<bounce::BounceEvent> {
+        self.bounce.abandon()
     }
 
     /// Whether the engine was reserved by `begin_restart`.
@@ -348,13 +349,15 @@ impl Engine {
         let target = path.clone();
         bounce::launch(&self.bounce, &reg, &target, |cancel, ids, temp| {
             let (out, rx) = self.with_link(|l| Ok((l.sender()?, l.subscribe())))?;
-            let finished_cancel = cancel.clone(); // the finished bounce frees only its own slot
+            let (finished_cancel, held_cancel) = (cancel.clone(), cancel.clone()); // the bounce frees and reports only while it holds the slot
             let job = bounce::Job { out, rx, reg: reg.clone(), ids, target: path, temp, cancel, late: self.late.clone(), timeout: bounce::REPLY_TIMEOUT };
-            let (app, done_app) = (app.clone(), app.clone());
+            let (app, held_app, done_app) = (app.clone(), app.clone(), app.clone());
+            let owner = bounce::Ownership {
+                held: Box::new(move || held_app.state::<Engine>().bounce.holds(&held_cancel)),
+                finished: Box::new(move || done_app.state::<Engine>().bounce.free_if(&finished_cancel)),
+            };
             bounce::spawn(job, self.sequencer.clone(), from_bar, to_bar, snapshot,
-                move |e| { let _ = app.emit(EVENT_BOUNCE, e); },
-                move || done_app.state::<Engine>().bounce.free_if(&finished_cancel),
-            )
+                move |e| { let _ = app.emit(EVENT_BOUNCE, e); }, owner)
         })
     }
 

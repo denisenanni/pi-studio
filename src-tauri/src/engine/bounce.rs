@@ -244,7 +244,7 @@ impl Slot {
     /// slot again. On success it stays taken until `free` (the bounce thread has ended).
     pub fn launch(&self, launch: impl FnOnce(Arc<AtomicBool>) -> Result<(), String>) -> Result<(), String> {
         let cancel = {
-            let mut active = self.0.lock().unwrap();
+            let mut active = self.held();
             if active.is_some() {
                 return Err("a bounce is already running".into());
             }
@@ -252,36 +252,60 @@ impl Slot {
             *active = Some(cancel.clone());
             cancel
         };
-        let r = launch(cancel);
+        let r = launch(cancel.clone());
         if r.is_err() {
-            self.free();
+            self.free_if(&cancel); // only if still ours: launch may have abandoned us and taken over
         }
         r
     }
+    /// Free whatever holds the slot. Tests only: the code frees with `free_if`, which never frees a
+    /// slot another bounce has taken over.
+    #[cfg(test)]
     pub fn free(&self) {
-        self.0.lock().unwrap().take();
+        self.held().take();
     }
-    /// Free the slot only if `cancel` is still the bounce that holds it. A bounce that ends after
-    /// being abandoned must not free the slot of the bounce that replaced it.
-    pub fn free_if(&self, cancel: &Arc<AtomicBool>) {
-        let mut active = self.0.lock().unwrap_or_else(|e| e.into_inner());
-        if active.as_ref().is_some_and(|held| Arc::ptr_eq(held, cancel)) {
+    /// Free the slot only if `cancel` is still the bounce that holds it. Says whether it did: a
+    /// bounce that was abandoned (no longer its own) then reports nothing.
+    pub fn free_if(&self, cancel: &Arc<AtomicBool>) -> bool {
+        let mut active = self.held();
+        if self.holds_locked(&active, cancel) {
             *active = None;
+            return true;
         }
+        false
+    }
+    /// The slot's state. A thread that panicked while holding the lock must not stop the others:
+    /// the state is a plain Option, so it is read as it is.
+    fn held(&self) -> std::sync::MutexGuard<'_, Option<Arc<AtomicBool>>> {
+        self.0.lock().unwrap_or_else(|e| e.into_inner())
+    }
+    /// Whether `cancel` is still the bounce that holds the slot.
+    pub fn holds(&self, cancel: &Arc<AtomicBool>) -> bool {
+        self.holds_locked(&self.held(), cancel)
+    }
+    fn holds_locked(&self, active: &Option<Arc<AtomicBool>>, cancel: &Arc<AtomicBool>) -> bool {
+        active.as_ref().is_some_and(|held| Arc::ptr_eq(held, cancel))
     }
     /// Give up the bounce for a restart of a dead engine: stop it and free the slot at once. Its
     /// thread ends on its own (its replies can no longer come).
-    pub fn abandon(&self) {
-        if let Some(held) = self.0.lock().unwrap_or_else(|e| e.into_inner()).take() {
-            held.store(true, Ordering::SeqCst);
-        }
+    /// Give up the bounce that holds the slot (if any): stop it and free the slot. Returns how the
+    /// UI should hear it end: `Cancelled` if the user had already cancelled it, else the restart as
+    /// the reason.
+    pub fn abandon(&self) -> Option<BounceEvent> {
+        let held = self.held().take()?;
+        let was_cancelled = held.swap(true, Ordering::SeqCst);
+        Some(if was_cancelled {
+            BounceEvent::Cancelled
+        } else {
+            BounceEvent::Error { message: RESTARTED_MESSAGE.into() }
+        })
     }
     /// Why a new bounce can't start now (asked before the save dialog), or `None`.
     pub fn busy(&self) -> Option<String> {
-        self.0.lock().unwrap().as_ref().map(|_| "a bounce is already running".into())
+        self.held().as_ref().map(|_| "a bounce is already running".into())
     }
     pub fn cancel(&self) {
-        if let Some(flag) = self.0.lock().unwrap().as_ref() {
+        if let Some(flag) = self.held().as_ref() {
             flag.store(true, Ordering::SeqCst);
         }
     }
@@ -300,23 +324,39 @@ pub fn launch(
     })
 }
 
+/// Why a bounce given up by a restart ended (the UI shows it as a failure).
+pub const RESTARTED_MESSAGE: &str = "the audio engine was restarted";
+
+/// Who still owns a bounce's slot: `held` says whether it does, `finished` frees it (and says
+/// whether it was still ours to free).
+pub struct Ownership {
+    pub held: Box<dyn Fn() -> bool + Send>,
+    pub finished: Box<dyn FnOnce() -> bool + Send>,
+}
+
 /// Run a whole bounce on its own thread: open the file, play, watch the tail, close, rename.
 /// Returns at once — scsynth can take seconds to answer, and the caller (the UI) must not wait
 /// for it. Progress arrives through `emit`; at the end `finished` runs first (the slot is free
 /// again) and then the final event — so the UI never hears "done" while the slot is still taken.
+/// A bounce that was given up (no longer held) reports nothing more.
 pub fn spawn(
     j: Job, seq: Arc<Mutex<Option<Sequencer>>>, from_bar: f64, to_bar: f64, snapshot: Snapshot,
-    emit: impl Fn(BounceEvent) + Send + 'static, finished: impl FnOnce() + Send + 'static,
+    emit: impl Fn(BounceEvent) + Send + 'static, owner: Ownership,
 ) -> Result<(), String> {
     std::thread::Builder::new()
         .name("pistudio-bounce".into())
         .spawn(move || {
+            // A bounce given up by a restart (no longer held) says nothing more: the restart has
+            // already closed it for the UI, and a late event would hit a bounce started after it.
+            let Ownership { held, finished } = owner;
             let last = match start(j, &seq, from_bar, to_bar, snapshot) {
-                Ok(w) => watch(w, &emit),
+                Ok(w) => watch(w, |e| if held() { emit(e) }),
                 Err(e) => e,
             };
-            finished();
-            emit(last);
+            // Free the slot first, so the UI never hears the end while the slot is still taken.
+            if finished() {
+                emit(last);
+            }
         })
         .map(|_| ())
         .map_err(|e| e.to_string())
@@ -492,10 +532,12 @@ mod tests {
     /// its delay, `/fail` for `fails`, and `never` stalls that command and everything queued behind
     /// it. It creates the file when it confirms `/b_write`. Logs every packet: addresses, timetag
     /// (unix ms; None = immediately), arrival (ms since start).
-    struct Fake { delays: Vec<(&'static str, u64)>, fails: Vec<&'static str>, never: Vec<&'static str>, silent: bool }
+    struct Fake { delays: Vec<(&'static str, u64)>, fails: Vec<&'static str>, never: Vec<&'static str>, silent: bool, twice: Vec<&'static str> }
 
     impl Fake {
-        fn new() -> Self { Fake { delays: vec![], fails: vec![], never: vec![], silent: false } }
+        fn new() -> Self { Fake { delays: vec![], fails: vec![], never: vec![], silent: false, twice: vec![] } }
+        /// Answers this command twice (a duplicate reply).
+        fn twice(mut self, cmd: &'static str) -> Self { self.twice.push(cmd); self }
         fn delay(mut self, cmd: &'static str, ms: u64) -> Self { self.delays.push((cmd, ms)); self }
         fn fail(mut self, cmd: &'static str) -> Self { self.fails.push(cmd); self }
         fn never(mut self, cmd: &'static str) -> Self { self.never.push(cmd); self }
@@ -560,7 +602,9 @@ mod tests {
                         }
                         let delay = self.delays.iter().find(|(c, _)| *c == m.addr).map_or(0, |(_, d)| *d);
                         let file = match (m.addr.as_str(), m.args.get(1)) { ("/b_write", Some(OscType::String(f))) => Some(f.clone()), _ => None };
-                        let _ = work.send((Some(msg("/done", vec![OscType::String(m.addr.clone()), bufnum])), delay, file, from));
+                        let reply = (Some(msg("/done", vec![OscType::String(m.addr.clone()), bufnum])), delay, file, from);
+                        if self.twice.contains(&m.addr.as_str()) { let _ = work.send(reply.clone()); }
+                        let _ = work.send(reply);
                     }
                 }
             });
@@ -834,7 +878,8 @@ mod tests {
         cancel_after(&j.cancel, 500);
         let (tx, events) = std::sync::mpsc::channel();
         let t = Instant::now();
-        spawn(j, seq_for(&link), 0.0, 2.0, demo(), move |e| { let _ = tx.send(e); }, || {}).unwrap();
+        spawn(j, seq_for(&link), 0.0, 2.0, demo(), move |e| { let _ = tx.send(e); },
+            Ownership { held: Box::new(|| true), finished: Box::new(|| true) }).unwrap();
         assert!(t.elapsed() < Duration::from_millis(100), "start blocked for {:?}", t.elapsed());
         let e = events.recv_timeout(Duration::from_secs(2)).expect("no event after cancel");
         assert!(matches!(e, BounceEvent::Cancelled), "got {e:?}");
@@ -848,14 +893,126 @@ mod tests {
         let (tx, events) = std::sync::mpsc::channel();
         let (s2, s3) = (slot.clone(), slot.clone());
         launch(&slot, &reg, &target, |cancel, ids, temp| {
+            let (held_c, done_c) = (cancel.clone(), cancel.clone());
+            let s5 = slot.clone();
             let j = Job { out: link.sender().unwrap(), rx: link.subscribe(), reg: reg.clone(), ids, target: target.clone(), temp, cancel, late: Arc::default(), timeout: REPLY_TIMEOUT };
             spawn(j, seq_for(&link), 0.0, 0.01, demo(),
                 move |e| { if !matches!(e, BounceEvent::Progress { .. }) { let _ = tx.send((e, s3.busy())); } },
-                move || s2.free())
+                Ownership { held: Box::new(move || s5.holds(&held_c)), finished: Box::new(move || s2.free_if(&done_c)) })
         }).unwrap();
         let (e, busy) = events.recv_timeout(Duration::from_secs(20)).expect("no final event");
         assert!(matches!(e, BounceEvent::Done { .. }), "got {e:?}");
         assert_eq!(busy, None, "the UI heard Done while the slot was still taken");
+    }
+
+    /// A bounce abandoned by a restart reports nothing to the UI: the restart already told it, and
+    /// a late "cancelled" here would close the overlay of a bounce started after the restart.
+    #[test]
+    fn an_abandoned_bounce_reports_nothing_to_the_ui() {
+        let (link, reg, _) = Fake::new().delay("/b_alloc", 300).start();
+        let (target, _) = target("abandoned-quiet", false);
+        let slot = Arc::new(Slot::default());
+        let (tx, events) = std::sync::mpsc::channel();
+        let s2 = slot.clone();
+        launch(&slot, &reg, &target, |cancel, ids, temp| {
+            let j = Job { out: link.sender().unwrap(), rx: link.subscribe(), reg: reg.clone(), ids, target: target.clone(), temp, cancel: cancel.clone(), late: Arc::default(), timeout: REPLY_TIMEOUT };
+            let (held_c, done_c) = (cancel.clone(), cancel.clone());
+            let s3 = s2.clone();
+            spawn(j, seq_for(&link), 0.0, 2.0, demo(), move |e| { let _ = tx.send(e); },
+                Ownership { held: Box::new(move || s3.holds(&held_c)), finished: Box::new(move || s2.free_if(&done_c)) })
+        }).unwrap();
+        std::thread::sleep(Duration::from_millis(50));
+        slot.abandon(); // the restart gives the bounce up while scsynth is still slow
+        // Wait until the thread has ended (its sender is dropped), then look at what it said.
+        let mut said = Vec::new();
+        loop {
+            match events.recv_timeout(Duration::from_secs(20)) {
+                Ok(e) => said.push(e),
+                Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => break,
+                Err(std::sync::mpsc::RecvTimeoutError::Timeout) => panic!("the abandoned bounce never ended"),
+            }
+        }
+        assert!(said.is_empty(), "an abandoned bounce reported to the UI: {said:?}");
+    }
+
+    /// Start a two-bar bounce on `fake`, give it up after 300 ms (mid-start or mid-recording, as the
+    /// fake leaves it), then take the slot for a newer bounce. Returns what the abandoned bounce
+    /// reported after that (final events; progress from before the give-up is not counted), how
+    /// long its thread took to end, and the slot with the newer bounce's flag.
+    fn abandon_after_300_ms(fake: Fake) -> (Vec<BounceEvent>, Duration, Arc<Slot>, Arc<AtomicBool>) {
+        let (link, reg, _) = fake.start();
+        let (target, _) = target("abandon-mid", false);
+        let slot = Arc::new(Slot::default());
+        let (tx, events) = std::sync::mpsc::channel();
+        let s2 = slot.clone();
+        launch(&slot, &reg, &target, |cancel, ids, temp| {
+            let (held_c, done_c, s3) = (cancel.clone(), cancel.clone(), s2.clone());
+            let j = Job { out: link.sender().unwrap(), rx: link.subscribe(), reg: reg.clone(), ids, target: target.clone(), temp, cancel, late: Arc::default(), timeout: REPLY_TIMEOUT };
+            spawn(j, seq_for(&link), 0.0, 2.0, demo(), move |e| { let _ = tx.send(e); },
+                Ownership { held: Box::new(move || s3.holds(&held_c)), finished: Box::new(move || s2.free_if(&done_c)) })
+        }).unwrap();
+        std::thread::sleep(Duration::from_millis(300));
+        let before: Vec<BounceEvent> = events.try_iter().collect();
+        assert!(before.iter().all(|e| matches!(e, BounceEvent::Progress { .. })), "the bounce ended before the restart: {before:?}");
+        let gave_up = Instant::now();
+        assert!(slot.abandon().is_some(), "there was a bounce to give up");
+        let mut newer = None;
+        slot.launch(|c| { newer = Some(c); Ok(()) }).unwrap(); // a newer bounce takes the slot
+        let newer = newer.unwrap();
+        // The abandoned thread must end soon: a bounce still running (2 bars) would take seconds.
+        let mut after = Vec::new();
+        loop {
+            let left = Duration::from_secs(2).saturating_sub(gave_up.elapsed());
+            match events.recv_timeout(left) {
+                Ok(e) => after.push(e),
+                Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => break,
+                Err(std::sync::mpsc::RecvTimeoutError::Timeout) => panic!("the abandoned bounce did not end within 2 s"),
+            }
+        }
+        (after, gave_up.elapsed(), slot, newer)
+    }
+
+    fn final_events(es: &[BounceEvent]) -> Vec<&BounceEvent> {
+        es.iter().filter(|e| !matches!(e, BounceEvent::Progress { .. })).collect()
+    }
+
+    /// scsynth never answers the close (it stalls): the abandoned bounce still ends at once, says
+    /// nothing, and leaves the newer bounce's slot alone.
+    #[test]
+    fn an_abandoned_bounce_ends_when_scsynth_never_answers_the_close() {
+        let (after, ended, slot, newer) = abandon_after_300_ms(Fake::new().never("/b_close"));
+        assert!(final_events(&after).is_empty(), "reported after the give-up: {after:?}");
+        assert!(ended < Duration::from_secs(2), "ended after {ended:?}");
+        assert!(slot.holds(&newer), "the newer bounce lost its slot");
+    }
+
+    /// A dead scsynth (answers nothing, not even /status): the bounce is still waiting to start.
+    #[test]
+    fn an_abandoned_bounce_ends_when_scsynth_is_dead() {
+        let (after, ended, slot, newer) = abandon_after_300_ms(Fake::new().silent());
+        assert!(final_events(&after).is_empty(), "reported after the give-up: {after:?}");
+        assert!(ended < Duration::from_secs(2), "ended after {ended:?}");
+        assert!(slot.holds(&newer), "the newer bounce lost its slot");
+    }
+
+    /// scsynth answers the close only after the give-up: the late reply changes nothing for the
+    /// newer bounce, and the old thread reports nothing.
+    #[test]
+    fn an_abandoned_bounce_ignores_a_close_that_is_answered_late() {
+        let (after, ended, slot, newer) = abandon_after_300_ms(Fake::new().delay("/b_close", 800));
+        assert!(final_events(&after).is_empty(), "reported after the give-up: {after:?}");
+        assert!(ended < Duration::from_secs(2), "ended after {ended:?}");
+        std::thread::sleep(Duration::from_millis(1000)); // let the late close reply arrive
+        assert!(slot.holds(&newer), "a late reply took the newer bounce's slot");
+    }
+
+    /// scsynth answers each buffer command twice: the duplicate must not stop the give-up.
+    #[test]
+    fn an_abandoned_bounce_ends_when_scsynth_answers_twice() {
+        let (after, ended, slot, newer) = abandon_after_300_ms(Fake::new().twice("/b_alloc").twice("/b_write"));
+        assert!(final_events(&after).is_empty(), "reported after the give-up: {after:?}");
+        assert!(ended < Duration::from_secs(2), "ended after {ended:?}");
+        assert!(slot.holds(&newer), "the newer bounce lost its slot");
     }
 
     #[test]
@@ -969,6 +1126,67 @@ mod slot_tests {
         slot.free_if(&first);
         assert!(slot.busy().is_some(), "the newer bounce still holds the slot");
         let _ = second;
+    }
+
+    /// A launch that fails after its bounce was abandoned (and replaced) must not clear the slot of
+    /// the bounce that replaced it.
+    #[test]
+    fn a_failed_launch_after_an_abandon_keeps_the_newer_bounces_slot() {
+        let slot = Slot::default();
+        let r = slot.launch(|_| {
+            slot.abandon();
+            slot.launch(|_| Ok(())).expect("the replacement bounce takes the free slot");
+            Err("scsynth went away".into())
+        });
+        assert_eq!(r, Err("scsynth went away".into()));
+        assert!(slot.busy().is_some(), "the failed launch freed the replacement bounce's slot");
+    }
+
+    /// A thread that panicked while holding the slot's lock must not stop later bounces or a
+    /// restart: every use of the slot reads a poisoned lock as it is.
+    #[test]
+    fn a_poisoned_slot_lock_does_not_stop_bounces() {
+        let slot = Arc::new(Slot::default());
+        let s = slot.clone();
+        let _ = std::thread::spawn(move || {
+            let _held = s.0.lock().unwrap();
+            panic!("a bounce thread panicked while holding the slot");
+        }).join();
+        assert!(slot.0.is_poisoned(), "the test did not poison the lock");
+        assert_eq!(slot.busy(), None);
+        slot.cancel();
+        slot.launch(|_| Ok(())).expect("a bounce can start after the poison");
+        assert!(slot.busy().is_some());
+        slot.abandon();
+        assert!(slot.busy().is_none());
+    }
+
+    /// The restart tells the UI how the abandoned bounce ended: a bounce the user had already
+    /// cancelled stays cancelled; a running one is given up with the restart as the reason.
+    #[test]
+    fn abandon_says_how_the_bounce_ended() {
+        let slot = Slot::default();
+        assert!(slot.abandon().is_none(), "nothing to give up");
+        slot.launch(|_| Ok(())).unwrap();
+        assert!(matches!(slot.abandon(), Some(BounceEvent::Error { message }) if message == "the audio engine was restarted"));
+        let slot = Slot::default();
+        slot.launch(|_| Ok(())).unwrap();
+        slot.cancel();
+        assert!(matches!(slot.abandon(), Some(BounceEvent::Cancelled)), "a cancelled bounce was reported as failed by the restart");
+    }
+
+    /// Once abandoned, a bounce holds nothing and frees nothing; abandon says whether it gave one up.
+    #[test]
+    fn an_abandoned_bounce_no_longer_holds_or_frees_the_slot() {
+        let slot = Slot::default();
+        let mut flag = None;
+        slot.launch(|c| { flag = Some(c); Ok(()) }).unwrap();
+        let flag = flag.unwrap();
+        assert!(slot.holds(&flag));
+        assert!(slot.abandon().is_some(), "abandon says it gave a bounce up");
+        assert!(!slot.holds(&flag));
+        assert!(!slot.free_if(&flag), "the abandoned bounce freed something");
+        assert!(slot.abandon().is_none(), "there was nothing left to give up");
     }
 
     /// Abandoning a bounce cancels it and frees the slot at once, for a restart of a dead engine.

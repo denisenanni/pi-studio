@@ -127,16 +127,17 @@ export function AppShell() {
   // The song as a file: menu bar commands, Save prompts, autosave, reopen on launch.
   // Loading another song stops the transport (and drops a take in progress), playhead to bar 1.
   const recorderCancelRef = useRef<() => void>(() => {});
+  // Stop the playback and put the playhead at bar 1 (the same for a load and a restart).
+  const stopAndRewind = useCallback(() => {
+    if (playback.isPlaying()) stop();
+    locate(0);
+  }, [playback, stop, locate]);
+  // A load also drops a take in progress. A restart does not: it is like Stop, which finishes and keeps the take.
   const onBeforeLoad = useCallback(() => {
     recorderCancelRef.current();
-    if (playback.isPlaying()) stop();
-    locate(0);
-  }, [playback, stop, locate]);
-  // A restart is like Stop: a take in progress is finished and kept, then the playhead goes to bar 1.
-  const onBeforeRestart = useCallback(() => {
-    if (playback.isPlaying()) stop();
-    locate(0);
-  }, [playback, stop, locate]);
+    stopAndRewind();
+  }, [stopAndRewind]);
+  const onBeforeRestart = stopAndRewind;
   const onBeforeBounce = useCallback(() => {
     recorderCancelRef.current();
     if (playback.isPlaying()) stop();

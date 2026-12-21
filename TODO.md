@@ -26,11 +26,6 @@ Rules:
 
 ## Now
 
-- [ ] (1) Cancel during the close wait sends `/b_free` at once while the timetagged close (≤ 100 ms ahead) hasn't run → buffer freed under the running recorder; a quick new bounce could get its file closed by the stale close — plan with (3)
-  - Plan approved 2026-12-01: Cancelled emitted at once; the bounce thread then waits (bounded) for scsynth's pending /done, frees the buffer, deletes the file; the slot is freed only when the thread ends (`finished`); a launch meanwhile says "still closing".
-  - Status 2026-12-21: the cancel behaviour is probably already fixed. Mutation check: its test did not cancel during the ring-out (the tail ended first), so it passed with `/b_free` removed from the give-up bundle. Test fixed to ring out until Cancel; now it fails with `left: Freeing, right: Free` under that mutant and passes on the code. Still needs a live cancel, then tick (or drop).
-- [ ] (3) Cancel while "Preparing…" with a slow scsynth: the file is deleted before the queued `/b_write` creates it → empty WAV left — plan with (1): show Cancelled at once, keep the slot reserved until scsynth confirms the close, then free + delete
-  - Status 2026-12-21: probably already fixed. Mutation check: `cancel_while_preparing_keeps_the_users_file_and_leaves_no_temp_file` fails (`left behind: .take.wav.pistudio-bounce-…wav`) when the buffer registry removes the temp file at abandon instead of waiting for the free; passes on the code. Still needs a live cancel, then tick (or drop).
 - [ ] Spike: third-party plugins via the VSTPlugin SuperCollider extension (VST3 first) — load one free VST3 instrument and one effect on a track, open the plugin's editor window on macOS, save/restore its state in .pistudio; check stability (a plugin crash kills scsynth) and licensing (GPL / VST3 terms) — needs the bundled app (Phase 5) — verify: instrument + effect heard in the bundled app, editor opens, state survives save/reopen; findings written here
 - [ ] Code regions: a region that is a Sonic Pi `live_loop` on the timeline, next to normal regions (generative / random patterns, `rrand`, `choose`) — verify: a code region plays in time and varies each pass
 

@@ -475,3 +475,12 @@ Decisions: product name "PiStudio" (short, Dock/menu bar); subtitle "Multi-track
   - Verified 2026-12-21: `AppShell.test.tsx` "while recording on two armed tracks…" fails with 1 take on screen before the change, passes with 2 after; mutation (first track only) → fails.
 - [x] K4: Slow and failing conditions: the note path does not wait for replies; a server that is not there does not hold the keys.
   - Verified 2026-12-21: `keys_do_not_wait_for_a_server_that_is_not_there` (50 keys on two targets to a port nobody listens on, under 2 s, nothing left held) passes. Scope: UDP sends never wait for a reply, and the sender is shared by all targets, so a per-target failure can't be simulated.
+
+## Bounce cancel (ticked 2026-12-21)
+- [x] (1) Cancel during the close wait sends `/b_free` at once while the timetagged close (≤ 100 ms ahead) hasn't run → buffer freed under the running recorder; a quick new bounce could get its file closed by the stale close — plan with (3)
+  - Plan approved 2026-12-01: Cancelled emitted at once; the bounce thread then waits (bounded) for scsynth's pending /done, frees the buffer, deletes the file; the slot is freed only when the thread ends (`finished`); a launch meanwhile says "still closing".
+  - Status 2026-12-21: the ring-out test did not cancel during the ring-out (the tail ended first), so it passed with `/b_free` removed. Test fixed to ring out until Cancel; it fails with `left: Freeing, right: Free` under that mutant and passes on the code.
+  - Verified by test + mutation check; live cancel not run.
+- [x] (3) Cancel while "Preparing…" with a slow scsynth: the file is deleted before the queued `/b_write` creates it → empty WAV left — plan with (1): show Cancelled at once, keep the slot reserved until scsynth confirms the close, then free + delete
+  - Status 2026-12-21: `cancel_while_preparing_keeps_the_users_file_and_leaves_no_temp_file` fails (`left behind: .take.wav.pistudio-bounce-…wav`) when the buffer registry removes the temp file at abandon instead of waiting for the free; passes on the code.
+  - Verified by test + mutation check; live cancel not run.

@@ -805,7 +805,11 @@ mod tests {
         let (ids, cancel) = (j.ids, j.cancel.clone());
         cancel_after(&cancel, 50);
         let t = Instant::now();
-        let e = watch(finished_watch(j, 4), |_| {});
+        // Still ringing out when Cancel comes at 50 ms: the tail must not end the bounce first (a
+        // past end time would let the normal close run, and Cancel would only be seen after it).
+        let mut w = finished_watch(j, 4);
+        w.end_ms = now_ms() + 60_000.0;
+        let e = watch(w, |_| {});
         assert_eq!(format!("{e:?}"), "Cancelled");
         assert!(t.elapsed() < Duration::from_millis(200), "Cancel took {:?}", t.elapsed());
         assert_ne!(reg.state(ids), BufState::Free, "freed before scsynth confirmed");

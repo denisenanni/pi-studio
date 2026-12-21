@@ -37,6 +37,10 @@ export function usePlayback(project: Project, engineReady: boolean, metronomeOn 
   const minRunRef = useRef(0);   // first run number that belongs to the current Play
 
   const setPlayingBoth = (v: boolean) => { playingRef.current = v; setPlaying(v); };
+  // Timers that stop playback at a song's natural end. Cleared on unmount: one left running would
+  // fire after the window is gone.
+  const endTimers = useRef(new Set<number>());
+  useEffect(() => () => { endTimers.current.forEach((id) => window.clearTimeout(id)); }, []);
 
   // Position / state events from Rust.
   useEffect(() => onTransport((e) => {
@@ -54,11 +58,13 @@ export function usePlayback(project: Project, engineReady: boolean, metronomeOn 
     } else {
       // Natural end of the song (or stop): fire when that moment arrives.
       const wait = Math.max(0, e.unixMs - Date.now());
-      window.setTimeout(() => {
+      const id = window.setTimeout(() => {
+        endTimers.current.delete(id);
         if (runRef.current !== e.run) return;
         anchorsRef.current = [];
         setPlayingBoth(false);
       }, wait);
+      endTimers.current.add(id);
     }
   }), []);
 

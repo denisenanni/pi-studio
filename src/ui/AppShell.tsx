@@ -95,10 +95,18 @@ export function AppShell() {
 
   // Bottom-of-window messages.
   const [toast, setToast] = useState<{ text: string; error?: boolean } | null>(null);
+  // The timer that hides the toast. Kept so a new toast replaces it and unmounting clears it: a
+  // timer left running would fire after the window is gone.
+  const toastTimer = useRef<number | undefined>(undefined);
   const showToast = useCallback((text: string, error = false, ms = 4000) => {
     setToast({ text, error });
-    window.setTimeout(() => setToast((t) => (t?.text === text ? null : t)), ms);
+    window.clearTimeout(toastTimer.current);
+    toastTimer.current = window.setTimeout(() => {
+      toastTimer.current = undefined;
+      setToast((t) => (t?.text === text ? null : t));
+    }, ms);
   }, []);
+  useEffect(() => () => window.clearTimeout(toastTimer.current), []);
 
   // Bounce in progress (realtime): overlay + result messages.
   const [bounce, setBounce] = useState<BounceOverlayState>(null);

@@ -51,6 +51,31 @@ describe("AppShell", () => {
     expect(tauri.callsTo("engine_restart")).toHaveLength(0);
   }, 20000);
 
+  // This test must come before the tests that use fakeEngineBackend: the engine client keeps the
+  // engine in a module-level variable, so after one of those has booted it, a failing boot never happens.
+  // Reproduces the intermittent "window is not defined" error: a toast's 4 s timer outlived the
+  // test (its unmount left it running), and fired after jsdom was torn down.
+  it("a toast's timer is cleared when the app unmounts, so it cannot fire after the window is gone", async () => {
+    failingEngine();
+    tauri.handlers.engine_restart_begin = () => { throw { kind: "refused", message: "Bounce running — finish or cancel it first" }; };
+    const set = vi.spyOn(window, "setTimeout");
+    const clear = vi.spyOn(window, "clearTimeout");
+    try {
+      const { unmount } = render(<AppShell />);
+      fireEvent.click(await screen.findByRole("button", { name: "Restart" }, ENGINE_FAILS));
+      await screen.findByText(/Bounce running/);
+      const toastTimers = set.mock.calls
+        .map((args, i) => ({ delay: args[1], id: set.mock.results[i].value }))
+        .filter((t) => t.delay === 4000);
+      expect(toastTimers.length).toBeGreaterThan(0);
+      unmount();
+      for (const t of toastTimers) expect(clear.mock.calls.map((c) => c[0])).toContain(t.id);
+    } finally {
+      set.mockRestore();
+      clear.mockRestore();
+    }
+  }, 20000);
+
   it("restarting while a take is recorded finishes the take, as Stop does, instead of dropping it", async () => {
     answerStartup();
     fakeEngineBackend();

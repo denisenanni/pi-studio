@@ -24,7 +24,8 @@ export function MidiIndicator({ engineReady }: { engineReady: boolean }) {
       window.clearTimeout(timer.current);
       timer.current = window.setTimeout(() => setLit(false), 120);
     });
-    return () => { offDev(); offMidi(); };
+    // Clear the pending flash too: a timer left running fires after the component (and window) is gone.
+    return () => { offDev(); offMidi(); window.clearTimeout(timer.current); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [engineReady]);
 

@@ -26,25 +26,29 @@ export function midiSelect(id: string | null) {
   invoke("midi_select", { id }).catch(report);
 }
 
-/** Make the keyboard play `track` (null = nothing). */
-export function midiSetTarget(project: Project, track: Track | null) {
-  let target = null;
-  if (track) {
-    syncMixer(project);
-    const nodes = trackNodes(track.id);
-    const sample = track.kind === "sample" ? getSample(track.sample) : undefined;
-    if (nodes && (track.kind === "synth" || sample)) {
-      target = {
-        group: nodes.synthGroup,
-        bus: nodes.bus,
-        synthdef: sample ? samplePlayerFor(sample) : `sonic-pi-${track.synth}`,
-        bufnum: sample ? sample.bufnum : null,
-        params: track.params,
-        bpm: project.bpm,
-      };
-    }
-  }
-  invoke("midi_set_target", { target }).catch(report);
+/** Make the keyboard play `tracks`: one synth per track, so a key sounds on all of them (none = silent). */
+export function midiSetTarget(project: Project, tracks: Track[]) {
+  if (tracks.length) syncMixer(project);
+  const targets = tracks.flatMap((track) => {
+    const target = liveTargetOf(project, track);
+    return target ? [target] : [];
+  });
+  invoke("midi_set_target", { targets }).catch(report);
+}
+
+/** What the live player needs to play one track, or null if the track can't be played now. */
+function liveTargetOf(project: Project, track: Track) {
+  const nodes = trackNodes(track.id);
+  const sample = track.kind === "sample" ? getSample(track.sample) : undefined;
+  if (!nodes || !(track.kind === "synth" || sample)) return null;
+  return {
+    group: nodes.synthGroup,
+    bus: nodes.bus,
+    synthdef: sample ? samplePlayerFor(sample) : `sonic-pi-${track.synth}`,
+    bufnum: sample ? sample.bufnum : null,
+    params: track.params,
+    bpm: project.bpm,
+  };
 }
 
 export function onMidi(cb: (e: MidiEvent) => void): () => void {

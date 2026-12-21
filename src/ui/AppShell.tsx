@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ControlBar, type PanelToggles } from "./ControlBar";
 import { Library } from "./Library";
 import { ChannelStrip, type DragPhase } from "./ChannelStrip";
@@ -212,8 +212,11 @@ export function AppShell() {
   const [recMode, setRecMode] = useState<RecMode>(() => readStored<RecMode>("sx-rec-mode", "merge"));
   // Armed tracks in project order. A take goes to all of them; with none armed, to the selected one.
   const armedTracks = project.tracks.filter((t) => armedIds.includes(t.id));
-  const keyboardTrack = armedTracks[0] ?? selectedTrack;
-  const recordTargets = armedTracks.length ? armedTracks : selectedTrack ? [selectedTrack] : [];
+  // The tracks a take goes to, and that the MIDI keyboard plays. Memoised: the MIDI target is re-sent when this changes.
+  const recordTargets = useMemo(() => {
+    const armed = project.tracks.filter((t) => armedIds.includes(t.id));
+    return armed.length ? armed : selectedTrack ? [selectedTrack] : [];
+  }, [project.tracks, armedIds, selectedTrack]);
   const recorder = useRecorder({
     project, targets: recordTargets, quantize: recQuantize, mode: recMode, metronomeOn, playback, dispatch, onMessage: showToast,
   });
@@ -230,14 +233,14 @@ export function AppShell() {
     return ids.length === 1 && ids[0] === trackId ? [] : [trackId];
   });
 
-  // The MIDI keyboard plays the armed track, else the selected one (live, straight from Rust).
+  // The MIDI keyboard plays every armed track, else the selected one (live, straight from Rust).
   const engineReady = engine.kind === "ready";
   useEffect(() => {
     // The MIDI keyboard is silent during a bounce (it would be recorded).
-    if (engineReady) midiSetTarget(project, bounce ? null : keyboardTrack);
-    // Re-send when that track (instrument, params, mixer nodes) or the tempo changes.
+    if (engineReady) midiSetTarget(project, bounce ? [] : recordTargets);
+    // Re-send when those tracks (instrument, params, mixer nodes) or the tempo change.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [keyboardTrack, project.bpm, engineReady, bounce !== null]);
+  }, [recordTargets, project.bpm, engineReady, bounce !== null]);
   const bottomOpen = panels.editor || panels.mixer || panels.keyboard;
 
   // Channel strips: a drag's first event makes one undo step; the rest update live without undo.
@@ -379,7 +382,7 @@ export function AppShell() {
                 {panels.editor ? (
                   <Editor project={project} region={editRegion} track={editTrack} dispatch={dispatch} playhead={playhead} />
                 ) : panels.keyboard ? (
-                  <KeyboardPanel targetName={keyboardTrack?.name ?? null} armed={armedTracks.length > 0} />
+                  <KeyboardPanel targetName={recordTargets.map((t) => t.name).join(", ") || null} armed={armedTracks.length > 0} />
                 ) : (
                   <>
                     <div className="sx-panel-header">Mixer</div>

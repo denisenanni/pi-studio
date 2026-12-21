@@ -391,9 +391,9 @@ impl Engine {
         }
     }
 
-    pub fn midi_set_target(&self, target: Option<LiveTarget>) {
+    pub fn midi_set_target(&self, targets: Vec<LiveTarget>) {
         if let Some(m) = self.midi.lock().unwrap().as_ref() {
-            m.set_target(target);
+            m.set_target(targets);
         }
     }
 

@@ -509,4 +509,19 @@ Decisions: product name "PiStudio" (short, Dock/menu bar); subtitle "Multi-track
 - [x] /code-review of the fixes above (2026-12-21, medium): important: none. Nits fixed: `spawn`'s doc sat on the wrong item and `free_if` had a duplicated doc (fixed). One real bug, fixed with a test first: a bounce the user had already cancelled was reported as "Bounce failed: the audio engine was restarted" when the restart gave it up. `Slot::abandon` now returns the closing event (`Cancelled` for a cancelled bounce).
   - Verified 2026-12-21: `abandon_says_how_the_bounce_ended` fails with the restart error for a cancelled bounce (mutation confirmed), passes with the fix; `npm run test:all` exit 0.
   - Left as is: the `emit` in `engine_restart` (`lib.rs`) has no test. It only forwards the event that `Slot::abandon` returns, which is tested; a test needs an app handle.
-- [ ] Review 7 (keyboard plays only the first armed track): open, not in this batch. It is the next task (keyboard to all armed tracks), so it is ticked there, not here.
+- [x] /code-review of the keyboard change (2026-12-21, medium): no important findings. Fixed, each with a test first where it was a behaviour change: a change of output bus alone did not release held notes (test `a_changed_output_bus_releases_held_notes` failed before the fix); the MIDI callback copied the target list on each key (now a shared Arc, no copy); the `midi_set_target` doc comment said `null`; sample-track and skipped-track branches had no test (added, the buffer mutation fails).
+  - Verified 2026-12-21: `cargo test` (6 MIDI tests) and `npm run test:all` exit 0 (166 TS + Rust).
+  - Left as is (nits): (a) the keyboard panel names every armed track, including one that is skipped because it is not ready yet (the MIDI target is right; the label is not). (b) the MIDI target is re-sent on any track edit, not only on played tracks; one IPC call and a mixer sync per edit, not measured. (c) K4's test checks the note path's timing and bookkeeping, not a slow or failing send, because UDP sends never wait and the sender is shared by all targets.
+- [x] Review 7 (keyboard plays only the first armed track): done by K1 to K4 below (keyboard to all armed tracks).
+  - Verified 2026-12-21: see K1 to K4; `npm run test:all` exit 0.
+
+## Keyboard to all armed tracks (approved 2026-12-21)
+
+- [x] K1: Rust live target is a list. `midi_set_target` takes `Vec<LiveTarget>`; `note_on` starts one synth per target; `note_off` releases every node of the key; a change of the list (not just of the first track) releases held notes.
+  - Verified 2026-12-21: 5 tests in `engine::midi::tests` pass. Before the change they did not compile (the player had one target), which is the red state. Mutation: `note_on` plays only the first target → 2 tests fail; retarget without releasing held notes → the changed-list test fails. Each target keeps its own release time (own test).
+- [x] K2: TypeScript sends the armed tracks. `midiSetTarget(project, tracks)`; the bounce sends an empty list; the keyboard panel says which tracks it plays.
+  - Verified 2026-12-21: `src/engine/midi.test.ts` 2 tests fail before the change (`targets` undefined), pass after; mutation (only the first track) → test fails. AppShell sends the armed tracks; during a bounce it sends none.
+- [x] K3: The live drawing while recording shows every armed track, not only the first.
+  - Verified 2026-12-21: `AppShell.test.tsx` "while recording on two armed tracks…" fails with 1 take on screen before the change, passes with 2 after; mutation (first track only) → fails.
+- [x] K4: Slow and failing conditions: the note path does not wait for replies; a server that is not there does not hold the keys.
+  - Verified 2026-12-21: `keys_do_not_wait_for_a_server_that_is_not_there` (50 keys on two targets to a port nobody listens on, under 2 s, nothing left held) passes. Scope: UDP sends never wait for a reply, and the sender is shared by all targets, so a per-target failure can't be simulated.

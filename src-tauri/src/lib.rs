@@ -140,10 +140,10 @@ fn midi_select(engine: State<'_, Engine>, id: Option<String>) {
     engine.midi_select(id);
 }
 
-/// What the MIDI keyboard plays (the armed / selected track), or `null` for nothing.
+/// What the MIDI keyboard plays: the tracks it sounds (one synth each). An empty list is silent.
 #[tauri::command]
-fn midi_set_target(engine: State<'_, Engine>, target: Option<LiveTarget>) {
-    engine.midi_set_target(target);
+fn midi_set_target(engine: State<'_, Engine>, targets: Vec<LiveTarget>) {
+    engine.midi_set_target(targets);
 }
 
 /// Note on/off from the on-screen keyboard or musical typing (velocity 0 = off).

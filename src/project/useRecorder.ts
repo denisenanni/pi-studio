@@ -11,7 +11,7 @@ import { emptyPattern, newId, type Note, type Pattern, type Project, type Track 
 
 /** What's been recorded so far (drawn live on the track while recording). */
 export type RecPreview = {
-  trackId: string;
+  trackIds: string[];            // every track the take goes to (the live drawing shows each)
   start: number;                 // bars
   end: number;                   // grows with the playhead (cycle: the cycle end)
   notes: { note: number; start: number; end: number | null }[]; // end null = still held
@@ -92,7 +92,7 @@ export function useRecorder(opts: {
       ...[...rec.pending.values()].map((p) => ({ note: p.note, start: p.start, end: null })),
     ];
     preview.set({
-      trackId: rec.trackIds[0], // the live drawing shows the first track
+      trackIds: rec.trackIds,
       start: rec.cycle ? rec.cycle.start : rec.startBar,
       end: rec.cycle ? rec.cycle.end : Math.max(rec.startBar, rec.lastPos),
       notes,

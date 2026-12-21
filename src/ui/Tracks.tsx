@@ -473,8 +473,14 @@ export function Tracks(props: TracksProps) {
 function RecordingOverlay({ preview, tracks, barPx }: { preview: Live<RecPreview | null>; tracks: Track[]; barPx: number }) {
   const rec = useLive(preview);
   if (!rec) return null;
-  const row = tracks.findIndex((t) => t.id === rec.trackId);
-  if (row < 0) return null;
+  return (
+    <>
+      {tracks.map((t, row) => (rec.trackIds.includes(t.id) ? <RecordingTake key={t.id} rec={rec} row={row} barPx={barPx} /> : null))}
+    </>
+  );
+}
+
+function RecordingTake({ rec, row, barPx }: { rec: RecPreview; row: number; barPx: number }) {
   const width = Math.max(4, (rec.end - rec.start) * barPx);
   const pitches = rec.notes.map((n) => n.note);
   const lo = pitches.length ? Math.min(...pitches) : 60;

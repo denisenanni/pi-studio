@@ -30,3 +30,6 @@ yarn-error.log*
 src-tauri/resources/engine/
 src-tauri/resources/engine.tmp/
 .engine-cache/
+
+# VSTPlugin build cache (scripts/fetch-vstplugin.sh)
+.vstplugin-cache/

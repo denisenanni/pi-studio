@@ -1,6 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
-import { exportWithWarning } from "./exportFlows";
+import { exportRbFlow, exportWithWarning } from "./exportFlows";
+import { STREAM_LENGTH } from "../code/random";
 import { notePattern, project, region, synthTrack } from "../test/builders";
+import type { TableState } from "../code/randomTable";
+import type { Project } from "./types";
 
 const withCode = project([synthTrack("t1")], [region("c", "t1", 0, 1, notePattern(1, []), { name: "Lead", code: { source: "play 60", valid: "play 60", seed: 1 } })]);
 const plain = project([synthTrack("t1")], [region("r", "t1", 0, 1, notePattern(1, []))]);
@@ -46,6 +49,54 @@ describe("exportWithWarning", () => {
   it("a failed write says why", async () => {
     const d = flow({ project: plain, write: vi.fn(async () => { throw new Error("disk full"); }) });
     await exportWithWarning(d);
+    expect(d.onMessage).toHaveBeenCalledWith(expect.stringMatching(/Export failed: .*disk full/), true);
+  });
+});
+
+describe("exportRbFlow: Sonic Pi code", () => {
+  const TABLE = new Float64Array(STREAM_LENGTH).map((_, i) => ((i * 2654435761) % 1000003) / 1000003);
+  const codeProject = (source: string) => project([synthTrack("t1", { synth: "prophet" })],
+    [region("c", "t1", 0, 1, notePattern(1, []), { name: "Lead", code: { source, valid: source, seed: 7 } })]);
+  const deps = (p: Project, table: TableState, ask: ReturnType<typeof vi.fn>) => ({
+    project: p, table, ask, pickPath: vi.fn(async () => "/x/song.rb"), write: vi.fn(async () => {}), onMessage: vi.fn(),
+  });
+
+  it("a refusal says why, and nothing is saved: no save dialog, no file", async () => {
+    const ask = vi.fn(async () => "OK");
+    const d = deps(codeProject("play rrand_i(60, 72)"), { status: "idle" }, ask);
+    await exportRbFlow(d);
+    expect(ask).toHaveBeenCalledWith(expect.stringMatching(/Lead \(bar 1\): the random table is not loaded yet/), expect.anything());
+    expect(d.pickPath).not.toHaveBeenCalled();
+    expect(d.write).not.toHaveBeenCalled();
+  });
+
+  it("a warning asks Continue or Cancel; Cancel saves nothing", async () => {
+    const ask = vi.fn(async () => "Cancel");
+    const d = deps(codeProject("sleep 2\nplay 60, sustain: 3\nsleep 2"), { status: "ready", table: TABLE }, ask);
+    await exportRbFlow(d);
+    expect(ask).toHaveBeenCalledWith(expect.stringContaining("holds past the region end"), expect.anything());
+    expect(d.pickPath).not.toHaveBeenCalled();
+    expect(d.write).not.toHaveBeenCalled();
+  });
+
+  it("a warning continued by the user writes the file with the code in it", async () => {
+    const ask = vi.fn(async () => "Continue");
+    const d = deps(codeProject("sleep 2\nplay 60, sustain: 3\nsleep 2"), { status: "ready", table: TABLE }, ask);
+    await exportRbFlow(d);
+    expect(d.write).toHaveBeenCalledWith("/x/song.rb", expect.stringContaining("play 60, sustain: 3"));
+  });
+
+  it("a clean song asks nothing and writes the file", async () => {
+    const ask = vi.fn(async () => "Continue");
+    const d = deps(codeProject("play 60\nsleep 1"), { status: "idle" }, ask);
+    await exportRbFlow(d);
+    expect(ask).not.toHaveBeenCalled();
+    expect(d.write).toHaveBeenCalledWith("/x/song.rb", expect.stringContaining("use_random_seed 7"));
+  });
+
+  it("a failed write is reported", async () => {
+    const d = { ...deps(codeProject("play 60\nsleep 1"), { status: "idle" }, vi.fn()), write: vi.fn(async () => { throw new Error("disk full"); }) };
+    await exportRbFlow(d);
     expect(d.onMessage).toHaveBeenCalledWith(expect.stringMatching(/Export failed: .*disk full/), true);
   });
 });

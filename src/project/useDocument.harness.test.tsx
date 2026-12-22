@@ -65,10 +65,10 @@ function Harness({ api }: { api: Api }) {
 }
 
 /** Mount, then type the text: it is pending (the 300 ms timer has not run). */
-async function typeNow(): Promise<Api> {
+async function typeNow(text = TYPED): Promise<Api> {
   const api: Api = { current: null };
   render(<Harness api={api} />);
-  fireEvent.change(screen.getByLabelText("Code"), { target: { value: TYPED } });
+  fireEvent.change(screen.getByLabelText("Code"), { target: { value: text } });
   await act(async () => {});
   return api;
 }
@@ -103,20 +103,26 @@ describe("hooks send the text typed less than 300 ms before", () => {
 
   it("export as Sonic Pi code (.rb) sees the typed code", async () => {
     await typeNow();
-    vi.mocked(message).mockResolvedValue("Continue");   // the .rb warning: code regions are left out (until task 9)
     vi.mocked(save).mockResolvedValue("/work/song.rb");
     await menu("export-rb");
     const seen = vi.mocked(exportRb).mock.calls.at(-1)![0] as Project;
     expect(seen.regions[0].code!.source).toBe(TYPED);
   });
 
-  it("export as Sonic Pi code asks first when code regions are left out, and Cancel writes nothing", async () => {
-    await typeNow();
+  it("export as Sonic Pi code: a warning that Cancel stops writes nothing", async () => {
+    await typeNow("sleep 2\nplay 60, sustain: 3\nsleep 2");   // a note held past the region end
     vi.mocked(message).mockResolvedValue("Cancel");
     await menu("export-rb");
     expect(vi.mocked(message)).toHaveBeenCalledTimes(1);
     expect(vi.mocked(save)).not.toHaveBeenCalled();
     expect(tauri.callsTo("save_text_file")).toHaveLength(0);
+  });
+
+  it("export as Sonic Pi code: a refusal (the random table is not loaded) writes nothing", async () => {
+    await typeNow("play rrand_i(60, 72)");
+    await menu("export-rb");
+    expect(vi.mocked(message)).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(save)).not.toHaveBeenCalled();
   });
 
   it("export as MIDI sees the typed code", async () => {

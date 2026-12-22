@@ -12,6 +12,8 @@
 import { noteEnvelope } from "../engine/preview";
 import { dbToAmp, isAudible } from "../engine/mixer";
 import { stretchBeats, stretchEnabled } from "./stretch";
+import { codeRbForSong, type CodeRbResult } from "./codeRb";
+import type { TableState } from "../code/randomTable";
 import type { Note, Pattern, Project, Region, RrandRange, Track, TrackFx } from "./types";
 
 const NOTE_NAMES = ["c", "cs", "d", "ds", "e", "f", "fs", "g", "gs", "a", "as", "b"];
@@ -163,7 +165,7 @@ const barLabel = (r: Region) => {
   return Number.isInteger(r.lengthBars) && r.lengthBars === 1 ? `bar ${num(a)}` : `bars ${num(a)}–${num(b)}`;
 };
 
-function trackBlock(t: Track, project: Project): string[] {
+function trackBlock(t: Track, project: Project, results: Map<string, CodeRbResult>): string[] {
   const beatsPerBar = project.timeSignature[0];
   const regions = project.regions.filter((r) => r.trackId === t.id).sort((a, b) => a.startBar - b.startBar);
   const instrument = t.kind === "synth" ? `synth :${t.synth}` : `sample :${t.sample}`;
@@ -172,7 +174,19 @@ function trackBlock(t: Track, project: Project): string[] {
 
   let body: string[] = [];
   for (const r of regions) {
-    const lines = regionLines(t, r, project);
+    let lines: string[];
+    if (r.code) {
+      // A code region is written as its code. One that cannot be written is left out with its reason (the
+      // export flow refuses before this point, so a comment here only marks a region the check missed).
+      const res = results.get(r.id) ?? { lines: [], refusals: ["it was not checked"], warnings: [] };
+      if (res.refusals.length) {
+        body.push(`# NOT EXPORTED: ${comment(r.name)} · ${barLabel(r)}: ${comment(res.refusals.join("; "))}`);
+        continue;
+      }
+      lines = res.lines;
+    } else {
+      lines = regionLines(t, r, project);
+    }
     if (!lines.length) continue;
     const start = r.startBar * beatsPerBar;
     body.push(
@@ -195,14 +209,34 @@ function trackBlock(t: Track, project: Project): string[] {
   return [...out, ...body, ""];
 }
 
-export function exportRb(project: Project): string {
+const audibleTracks = (project: Project) => {
   const anySolo = project.tracks.some((t) => t.solo);
-  const audible = project.tracks.filter((t) => isAudible(t, anySolo));
-  const silent = project.tracks.filter((t) => !isAudible(t, anySolo));
+  return {
+    audible: project.tracks.filter((t) => isAudible(t, anySolo)),
+    silent: project.tracks.filter((t) => !isAudible(t, anySolo)),
+  };
+};
+
+/** Every code region the export writes (on audible tracks): the reasons it refuses, and its warnings. */
+export function checkCodeForRb(project: Project, table: TableState): { refusals: string[]; warnings: string[] } {
+  const refusals: string[] = [];
+  const warnings: string[] = [];
+  for (const [id, res] of codeRbForSong(project, table)) {
+    const r = project.regions.find((x) => x.id === id)!;
+    for (const m of res.refusals) refusals.push(`${r.name} (${barLabel(r)}): ${m}`);
+    warnings.push(...res.warnings);
+  }
+  return { refusals, warnings };
+}
+
+/** The Sonic Pi program for the song. `table` is the random table's state (code that draws numbers needs it). */
+export function exportRb(project: Project, table: TableState = { status: "idle" }): string {
+  const { audible, silent } = audibleTracks(project);
   const endBar = Math.max(0, ...project.regions.filter((r) => audible.some((t) => t.id === r.trackId)).map((r) => r.startBar + r.lengthBars));
+  const results = codeRbForSong(project, table);
 
   let body: string[] = [];
-  for (const t of audible) body.push(...trackBlock(t, project));
+  for (const t of audible) body.push(...trackBlock(t, project, results));
   while (body.length && body[body.length - 1] === "") body.pop();
 
   const masterDb = project.masterDb ?? 0;

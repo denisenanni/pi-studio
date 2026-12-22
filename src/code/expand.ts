@@ -19,6 +19,10 @@ import { CATALOG } from "../data/synthCatalog";
 export const MAX_REGION_EVENTS = 8_000;
 /** Most evaluation steps one region may take over all its passes. */
 export const MAX_REGION_STEPS = 1_000_000;
+
+/** The whole song's budget for code regions (shared by playback and the .rb export): notes and steps. */
+export const MAX_SONG_EVENTS = 16_000;
+export const MAX_SONG_STEPS = 1_000_000;
 const TOL = 1e-6;
 
 /** A note placed on the region's timeline: `beat` counts from the region's start. */
@@ -78,7 +82,7 @@ export function expandRegion(input: ExpandInput): Expansion {
 }
 
 /** The catalogue's default for every parameter of a synth (Sonic Pi's defaults for play). */
-function defaultsOf(synth: string): Record<string, number> | null {
+export function defaultsOf(synth: string): Record<string, number> | null {
   const s = CATALOG.find((c) => c.name === synth);
   if (!s) return null;
   return Object.fromEntries(s.params.map((p) => [p.key, p.default]));

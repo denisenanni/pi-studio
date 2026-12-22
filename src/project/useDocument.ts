@@ -12,11 +12,11 @@ import type { Project } from "./types";
 import { FILE_EXT, launchSongAction, makeEmptyProject, openRefusal, parseProject, serializeProject, songNameFromPath, withSongExt } from "./projectFile";
 import { createOpenRequests, type OpenRequests } from "./openRequests";
 import { restartWithMessages } from "../engine/restart";
-import { exportRb } from "./exportRb";
 import { exportMidi, importMidi } from "./midiFile";
 import { bounceBusy, bounceNotices, bounceStart } from "../engine/transport";
 import { confirmContinue } from "./warnings";
-import { exportWithWarning } from "./exportFlows";
+import { exportRbFlow, exportWithWarning } from "./exportFlows";
+import { randomTable } from "../code/randomTable";
 import { flushPendingEdits } from "./pendingEdits";
 import { exportAudio as runExportAudio } from "./bounce";
 
@@ -178,15 +178,17 @@ export function useDocument(opts: {
 
   const baseName = () => (live.current.project.name.replace(/[^\w\- ]+/g, "").trim() || "song");
 
-  const exportCode = useCallback(() => { flushPendingEdits(); return exportWithWarning({
-    project: live.current.project,
-    ask: message,
-    title: "Export as Sonic Pi Code",
-    sentence: (n) => (n === 1 ? "The Sonic Pi export does not include this code region yet" : "The Sonic Pi export does not include these code regions yet"),
-    pickPath: () => save({ title: "Export as Sonic Pi Code", defaultPath: `${baseName()}.rb`, filters: [{ name: "Sonic Pi code", extensions: ["rb"] }] }),
-    write: (target) => invoke("save_text_file", { path: target, contents: exportRb(live.current.project) }),
-    onMessage: (text, error) => live.current.onMessage(text, error),
-  }); }, []);
+  const exportCode = useCallback(() => {
+    flushPendingEdits();
+    return exportRbFlow({
+      project: live.current.project,
+      table: randomTable.current,
+      ask: message,
+      pickPath: () => save({ title: "Export as Sonic Pi Code", defaultPath: `${baseName()}.rb`, filters: [{ name: "Sonic Pi code", extensions: ["rb"] }] }),
+      write: (target, text) => invoke("save_text_file", { path: target, contents: text }),
+      onMessage: (text, error) => live.current.onMessage(text, error),
+    });
+  }, []);
 
   const exportMid = useCallback(() => { flushPendingEdits(); return exportWithWarning({
     project: live.current.project,

@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { exportRb } from "./exportRb";
+import { checkCodeForRb, exportRb } from "./exportRb";
+import { STREAM_LENGTH } from "../code/random";
+import type { TableState } from "../code/randomTable";
 import { makeDemoProject } from "./demo";
 import { stretchBeats, stretchEnabled, stretchRate } from "./stretch";
 import { hitPattern, note, notePattern, project, region, sampleTrack, synthTrack } from "../test/builders";
@@ -80,5 +82,63 @@ describe("loop stretching", () => {
     expect(stretchRate(1, oneBar, p)).toBe(0.5);
     expect(stretchRate(2, oneBar, { ...p, bpm: 60 })).toBe(0.5);
     expect(stretchBeats(hitPattern(2, []), p)).toBe(8);
+  });
+});
+
+// ── Code regions (task 9) ───────────────────────────────────────────────────
+
+const TABLE = (() => {
+  const t = new Float64Array(STREAM_LENGTH);
+  for (let i = 0; i < STREAM_LENGTH; i++) t[i] = ((i * 2654435761) % 1000003) / 1000003;
+  return t;
+})();
+const READY: TableState = { status: "ready", table: TABLE };
+const codeOf = (source: string, seed = 42) => ({ source, valid: source, seed });
+const codeProject = (source: string, over: { muted?: boolean } = {}) => project(
+  [synthTrack("lead", { synth: "prophet", mute: over.muted ?? false })],
+  [region("c", "lead", 0, 1, notePattern(1, []), { name: "Lead", code: codeOf(source) })],
+);
+
+describe("exportRb: a code region is its code, in its track's thread", () => {
+  it("the thread holds the synth, the code's seed, the code, and the pad to the end of the pass", () => {
+    const rb = exportRb(codeProject("play 60\nsleep 1"));
+    const lines = rb.split("\n").map((l) => l.trim());
+    const at = lines.indexOf("in_thread do # Lead · bar 1");
+    expect(at).toBeGreaterThan(-1);
+    expect(lines.slice(at, at + 7)).toEqual([
+      "in_thread do # Lead · bar 1", "use_synth :prophet", "use_random_seed 42", "play 60", "sleep 1", "sleep 3", "end",
+    ]);
+  });
+
+  it("a region that cannot be written is left out with its reason, as a comment", () => {
+    const rb = exportRb(codeProject("sample :bd_haus\nsleep 4"), READY);
+    expect(rb).toMatch(/# NOT EXPORTED: Lead · bar 1: pass 1:/);
+    expect(rb).not.toMatch(/use_random_seed/);
+  });
+
+  it("the random table's state reaches the code: code that draws is left out while the table loads", () => {
+    const rb = exportRb(codeProject("play rrand_i(60, 72)"), { status: "loading" });
+    expect(rb).toMatch(/# NOT EXPORTED: Lead · bar 1: .*not loaded yet/);
+    expect(exportRb(codeProject("play rrand_i(60, 72)"), READY)).toMatch(/use_random_seed 42/);
+  });
+});
+
+describe("checkCodeForRb: what the export flow asks about", () => {
+  it("names each refusal with its region, and collects the warnings", () => {
+    const p = codeProject("play rrand_i(60, 72)");
+    const c = checkCodeForRb(p, { status: "idle" });
+    expect(c.refusals).toEqual([expect.stringMatching(/^Lead \(bar 1\): the random table is not loaded yet/)]);
+    expect(c.warnings).toEqual([]);
+  });
+
+  it("a muted track's code region is not written, so it is not checked", () => {
+    const c = checkCodeForRb(codeProject("play rrand_i(60, 72)", { muted: true }), { status: "idle" });
+    expect(c).toEqual({ refusals: [], warnings: [] });
+  });
+
+  it("a note held past the region end is a warning, not a refusal", () => {
+    const c = checkCodeForRb(codeProject("sleep 2\nplay 60, sustain: 3\nsleep 2"), READY);
+    expect(c.refusals).toEqual([]);
+    expect(c.warnings).toHaveLength(1);
   });
 });

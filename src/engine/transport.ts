@@ -16,8 +16,8 @@ import { setPlaybackNotice } from "./notice";
 export const TABLE_WAIT_MS = 10_000;
 
 /** Notes and evaluation steps for the whole song, shared by its audible code regions in track order, then region order. */
-export const MAX_SONG_EVENTS = 16_000;
-export const MAX_SONG_STEPS = 1_000_000;
+import { MAX_SONG_EVENTS, MAX_SONG_STEPS } from "../code/expand";
+export { MAX_SONG_EVENTS, MAX_SONG_STEPS };
 
 // ── Snapshot (mirrors the Rust `Snapshot` struct, camelCase) ────────────────
 

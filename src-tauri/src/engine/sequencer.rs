@@ -8,6 +8,7 @@
 //! inside scsynth (their `/s_new` targets a group that no longer exists).
 
 use std::collections::HashMap;
+use std::sync::Arc;
 use std::sync::mpsc::{self, RecvTimeoutError, Sender};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -107,6 +108,21 @@ pub struct SnapRegion {
     /// Sample tracks: extra params for every hit in this region (e.g. a stretch `rate`).
     #[serde(default)]
     pub hit_params: HashMap<String, f64>,
+    /// Code regions: the notes the code makes, each at its own bar (see `SnapTimed`).
+    #[serde(default)]
+    pub timed: Vec<SnapTimed>,
+}
+
+/// A note made by a code region. `offset_bars` counts from the region's start; the params are
+/// complete (envelope in beats, as the frontend's expansion gives them) and are sent as they are.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SnapTimed {
+    pub offset_bars: f64,
+    pub synthdef: String,
+    pub note: f64,
+    #[serde(default)]
+    pub params: HashMap<String, f64>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -216,7 +232,8 @@ struct State {
     out: Box<dyn BundleSink>,
     clock: Clock,
     emit: Box<dyn Fn(TransportEvent) + Send>,
-    snap: Option<Snapshot>,
+    /// Shared, so a tick copies a pointer rather than the whole song (code regions can hold many notes).
+    snap: Option<Arc<Snapshot>>,
     playing: bool,
     run: u64,
     cursor_bar: f64,
@@ -325,7 +342,7 @@ impl State {
 
     fn play(&mut self, from_bar: f64, count_in: f64, snapshot: Snapshot, start_at: Option<f64>) {
         self.stop_silently();
-        self.snap = Some(snapshot);
+        self.snap = Some(Arc::new(snapshot));
         self.run = next_run();
         self.playing = true;
         self.silent_until = from_bar.max(0.0);
@@ -338,7 +355,7 @@ impl State {
 
     fn update(&mut self, snapshot: Snapshot) {
         let tempo_changed = self.snap.as_ref().map(|s| (Self::bar_ms(s) - Self::bar_ms(&snapshot)).abs() > 1e-6).unwrap_or(false);
-        self.snap = Some(snapshot);
+        self.snap = Some(Arc::new(snapshot));
         if self.playing {
             self.ensure_run_groups();
             if tempo_changed {
@@ -364,7 +381,7 @@ impl State {
     }
 
     fn emit_position(&self, unix_ms: f64, bar: f64) {
-        let bar_ms = self.snap.as_ref().map(Self::bar_ms).unwrap_or(2000.0);
+        let bar_ms = self.snap.as_deref().map(Self::bar_ms).unwrap_or(2000.0);
         (self.emit)(TransportEvent { playing: true, run: self.run, unix_ms, bar, bar_ms });
     }
 
@@ -439,6 +456,22 @@ impl State {
             let Some(&(_, group)) = self.run_groups.get(&t.id) else { continue };
             for r in &t.regions {
                 let r_end = r.start_bar + r.length_bars;
+                // Timed notes: each fires in the window that holds its bar. The windows of one song
+                // partition time (each starts where the last ended), so a note on a boundary fires once,
+                // and a late tick, which just covers a longer window, neither drops nor repeats one.
+                // Synth tracks only: a sample track has no synth to play a note with.
+                for e in r.timed.iter().filter(|_| t.bufnum.is_none()) {
+                    let at_bar = r.start_bar + e.offset_bars;
+                    if at_bar < from_bar || at_bar >= to_bar || at_bar < r.start_bar || at_bar >= r_end {
+                        continue;
+                    }
+                    if at_bar < self.silent_until - EPS {
+                        continue;
+                    }
+                    let at = from_ms + (at_bar - from_bar) * bar_ms;
+                    let m = self.timed_msg(t, e, beat_sec, group);
+                    out.push((at, m));
+                }
                 let lo = from_bar.max(r.start_bar);
                 let hi = to_bar.min(r_end);
                 if hi <= lo + EPS / 2.0 || r.steps == 0 || r.pattern_bars <= 0.0 {
@@ -540,6 +573,25 @@ impl State {
             OscType::Float(n.note as f32),
             OscType::String("amp".into()),
             OscType::Float(amp as f32),
+            OscType::String("out_bus".into()),
+            OscType::Int(t.bus),
+        ];
+        push_params(&mut args, &params, beat_sec);
+        msg("/s_new", args)
+    }
+
+    fn timed_msg(&mut self, t: &SnapTrack, e: &SnapTimed, beat_sec: f64, group: i32) -> OscMessage {
+        let mut params = self.resolve(&[&e.params], &[]);
+        params.remove("note");
+        params.remove("out_bus");
+        let id = self.alloc_node();
+        let mut args = vec![
+            OscType::String(e.synthdef.clone()),
+            OscType::Int(id),
+            OscType::Int(0),
+            OscType::Int(group),
+            OscType::String("note".into()),
+            OscType::Float(e.note as f32),
             OscType::String("out_bus".into()),
             OscType::Int(t.bus),
         ];
@@ -905,4 +957,119 @@ pub(crate) mod tests {
         assert!(piano.iter().all(|n| n.p("cutoff") == 42.0), "the new cutoff didn't reach the notes");
     }
 
+    // ── Timed notes of code regions (M1.5) ──────────────────────────────────
+
+    fn timed(offset: f64, synthdef: &str, note: f64) -> SnapTimed {
+        SnapTimed { offset_bars: offset, synthdef: synthdef.into(), note, params: HashMap::from([("release".into(), 1.0), ("amp".into(), 1.0)]) }
+    }
+
+    /// The demo song with its regions replaced by one synth region of `length` bars holding `events`.
+    fn timed_song(events: Vec<SnapTimed>, length: f64) -> Snapshot {
+        let mut snap = demo();
+        snap.cycle = None;
+        snap.metronome = None;
+        snap.length_bars = length;
+        for t in snap.tracks.iter_mut() { t.regions.clear(); }
+        let track = snap.tracks.iter_mut().find(|t| t.bufnum.is_none()).expect("the demo has a synth track");
+        track.audible = true;
+        track.regions.push(SnapRegion {
+            start_bar: 0.0, length_bars: length, pattern_offset: 0.0, pattern_bars: 1.0, steps: 16,
+            notes: vec![], hits: vec![], hit_params: HashMap::new(), timed: events,
+        });
+        snap
+    }
+
+    /// (ms from T0, note) of every timed note that was sent, in time order.
+    fn timed_notes(h: &Harness) -> Vec<(i64, i64)> {
+        h.notes().iter().filter(|n| !n.is_click()).map(|n| ((n.at - T0).round() as i64, n.p("note") as i64)).collect()
+    }
+
+    #[test]
+    fn timed_notes_play_at_their_bar_with_their_own_synthdef() {
+        let snap = timed_song(vec![timed(0.0, "sonic-pi-prophet", 60.0), timed(0.5, "sonic-pi-beep", 64.0)], 1.0);
+        let mut h = Harness::new(1);
+        h.play(snap, 0.0, 0.0, T0);
+        h.run_until(T0 + 2_000.0);
+        let got: Vec<(i64, String, i64)> = h.notes().iter().filter(|n| !n.is_click())
+            .map(|n| ((n.at - T0).round() as i64, n.synthdef.clone(), n.p("note") as i64)).collect();
+        // 120 BPM: a bar is 2000 ms, so offset 0.5 is 1000 ms.
+        assert_eq!(got, vec![(0, "sonic-pi-prophet".into(), 60), (1000, "sonic-pi-beep".into(), 64)]);
+    }
+
+    #[test]
+    fn a_note_on_a_bar_boundary_plays_once() {
+        let snap = timed_song(vec![timed(0.0, "sonic-pi-beep", 60.0), timed(1.0, "sonic-pi-beep", 61.0), timed(2.0, "sonic-pi-beep", 62.0)], 3.0);
+        let mut h = Harness::new(1);
+        h.play(snap, 0.0, 0.0, T0);
+        h.run_until(T0 + 7_000.0);
+        assert_eq!(timed_notes(&h), vec![(0, 60), (2_000, 61), (4_000, 62)]);
+    }
+
+    #[test]
+    fn a_late_tick_neither_loses_nor_repeats_a_timed_note() {
+        let song = || timed_song(vec![timed(0.0, "sonic-pi-beep", 60.0), timed(0.25, "sonic-pi-beep", 62.0), timed(1.0, "sonic-pi-beep", 64.0)], 4.0);
+        let mut on_time = Harness::new(1);
+        on_time.play(song(), 0.0, 0.0, T0);
+        on_time.run_until(T0 + 6_000.0);
+
+        let mut late = Harness::new(1);
+        late.play(song(), 0.0, 0.0, T0);
+        late.run_until(T0 + 100.0);
+        // The thread stalls for 2.5 s: the one tick that follows must collect the windows it skipped.
+        *late.now.lock().unwrap() = T0 + 2_500.0;
+        late.st.tick();
+        late.run_until(T0 + 6_000.0);
+
+        assert_eq!(timed_notes(&late), timed_notes(&on_time));
+        assert_eq!(timed_notes(&on_time), vec![(0, 60), (500, 62), (2_000, 64)]);
+    }
+
+    #[test]
+    fn two_bounces_of_the_same_song_send_the_same_timed_notes() {
+        let run = || {
+            let mut h = Harness::new(7);
+            h.play(timed_song(vec![timed(0.0, "sonic-pi-beep", 60.0), timed(0.75, "sonic-pi-beep", 67.0)], 2.0), 0.0, 0.0, T0);
+            h.run_until(T0 + 4_000.0);
+            timed_notes(&h)
+        };
+        assert_eq!(run(), run());
+    }
+
+    #[test]
+    fn timed_notes_parse_from_the_snapshot_json() {
+        let r: SnapRegion = serde_json::from_str(r#"{"startBar":0,"lengthBars":1,"patternBars":1,"steps":16,"timed":[{"offsetBars":0.5,"synthdef":"sonic-pi-beep","note":60,"params":{"release":1}}]}"#).unwrap();
+        assert_eq!(r.timed.len(), 1);
+        assert_eq!(r.timed[0].offset_bars, 0.5);
+        // Regions from before code regions have no `timed` key at all.
+        let plain: SnapRegion = serde_json::from_str(r#"{"startBar":0,"lengthBars":1,"patternBars":1,"steps":16}"#).unwrap();
+        assert!(plain.timed.is_empty());
+    }
+
+    #[test]
+    fn a_note_on_the_edge_of_two_windows_fires_once() {
+        // Real ticks rarely end a window exactly on a note's bar, so drive the collector with two
+        // adjacent windows [0, 1) and [1, 2) that meet on the note at bar 1.
+        let snap = timed_song(vec![timed(1.0, "sonic-pi-beep", 61.0)], 2.0);
+        let mut h = Harness::new(1);
+        h.play(snap.clone(), 0.0, 0.0, T0);
+        let mut out = Vec::new();
+        h.st.collect(&snap, 0.0, 1.0, T0, 2_000.0, &mut out);
+        h.st.collect(&snap, 1.0, 2.0, T0 + 2_000.0, 2_000.0, &mut out);
+        let played: Vec<(i64, i64)> = out.iter().map(|(at, m)| {
+            let p = Played::from(*at, m);
+            ((p.at - T0).round() as i64, p.p("note") as i64)
+        }).collect();
+        assert_eq!(played, vec![(2_000, 61)]);
+    }
+
+    #[test]
+    fn timed_notes_on_a_sample_track_are_not_sent_as_synths() {
+        let mut snap = timed_song(vec![timed(0.0, "sonic-pi-beep", 60.0)], 1.0);
+        let track = snap.tracks.iter_mut().find(|t| !t.regions.is_empty()).unwrap();
+        track.bufnum = Some(1);   // a sample track: a code region must not make a synth on its bus
+        let mut h = Harness::new(1);
+        h.play(snap, 0.0, 0.0, T0);
+        h.run_until(T0 + 2_000.0);
+        assert!(h.notes().is_empty(), "a timed note reached a sample track: {:?}", h.notes());
+    }
 }

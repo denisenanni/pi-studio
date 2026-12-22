@@ -341,10 +341,21 @@ describe("pass limits and overruns (M1.1)", () => {
     expect(r.error).toBeNull();
   });
 
-  it("a sleep past the pass end is an overrun, reported with both lengths, and silences the pass", () => {
-    const r = runPass(compile("play 60\nsleep 5"), fresh(), 4);
+  it("an overrun reports both lengths, plays the events that fit and drops the ones past the end", () => {
+    const r = runPass(compile("play 60\nsleep 3\nplay 62\nsleep 2\nplay 64"), fresh(), 4);
     expect(r.error?.message).toBe("code lasts 5 beats, pass is 4 beats");
-    expect(r.events).toEqual([]);
+    expect(notes(r.events)).toEqual([[0, 60], [3, 62]]);
+  });
+
+  it("an overrun is evaluated to the end: the full length is reported and the draws stay in order", () => {
+    const code = "sleep 3\nx = rrand_i(0, 1000)\nsleep 4\nx = rrand_i(0, 1000)\nsleep 2";
+    const a = fresh(5);
+    const r = runPass(compile(code), a, 4);
+    expect(r.error?.message).toBe("code lasts 9 beats, pass is 4 beats");
+    const b = fresh(5);
+    runPass(compile(code), b);   // no pass length: the same draws, with no error
+    expect(notes(runPass(compile("play rrand_i(0, 1000)"), a, 4).events))
+      .toEqual(notes(runPass(compile("play rrand_i(0, 1000)"), b).events));
   });
 
   it("a note at the exact pass end is carried into the next pass and plays once", () => {
@@ -423,18 +434,28 @@ describe("pass length through the multi-pass helpers (review finding, M1.1)", ()
   });
 });
 
+describe("carried notes and the per-pass cap (review, M1.1)", () => {
+  it("notes carried in from the previous pass do not count against this pass's cap", () => {
+    const state = fresh();
+    expect(runPass(compile("sleep 4\n3999.times do\n  play 60\nend"), state, 4).error).toBeNull();
+    const r = runPass(compile("play 60\nplay 61"), state, 4);
+    expect(r.error).toBeNull();
+    expect(r.events).toHaveLength(4001);
+  });
+});
+
 describe("review nits (M1.1)", () => {
   it("an overrun is reported at the sleep that crossed the pass end", () => {
     const r = passAt(compile("play 60\n\nsleep 2\nsleep 3"), fresh(), 0, 4);
     expect(r.error).toMatchObject({ line: 4, col: 1 });
   });
 
-  it("a note carried into a pass that then errors is dropped with that pass (pinned)", () => {
+  it("a note carried from a good pass still plays when the next pass has a runtime error", () => {
     const state = fresh();
     runPass(compile("play 60\nsleep 4\nplay 62"), state, 4);
-    const bad = runPass(compile("x = 1 / 0"), state, 4);
+    const bad = runPass(compile("play 64\nx = 1 / 0"), state, 4);
     expect(bad.error).not.toBeNull();
-    expect(bad.events).toEqual([]);
+    expect(notes(bad.events)).toEqual([[0, 62]]);   // the failing pass's own note (64) is silent
     expect(notes(runPass(compile("sleep 4"), state, 4).events)).toEqual([]);
   });
 });

@@ -16,8 +16,9 @@ export type SampleEvent = { beat: number; kind: "sample"; name: string; opts: Op
 export type Event = NoteEvent | SampleEvent;
 
 /** State carried from one pass to the next. `ticks` holds the last value of each tick key (core.rb:273-310).
- *  `spill` holds notes that fall exactly on the end of the last pass: they play at the start of the next
- *  one (Sonic Pi's live_loop runs a trailing sleep as the start of the next iteration), once. */
+ *  `spill` holds notes within TOLERANCE of the end of the last pass: they play at the start of the next
+ *  one (Sonic Pi's live_loop runs a trailing sleep as the start of the next iteration), once. An overrun
+ *  pass spills them too. */
 export type RunState = { rand: SpRandom; synth: string; ticks: Map<string, number>; spill: Event[] };
 
 export function newRunState(rand: SpRandom): RunState {
@@ -506,36 +507,41 @@ export function compile(code: string): Node[] {
 }
 
 /** Run one pass of `passBeats` beats (Infinity: no fixed length). Random draws, ticks and `use_synth`
- *  persist in `state` for the next pass, also after an error. A runtime error, or a pass whose sleeps
- *  run past its end (an overrun), silences this pass only; the error is returned. Notes exactly at the
- *  end of the pass move to the next pass (`state.spill`), so they play once. Notes carried in from the
- *  previous pass are dropped if this pass errors: the pass is silent, and that is pinned by a test. */
+ *  persist in `state` for the next pass, also after an error. Evaluation always runs to the end of the
+ *  pass, so an overrun reports the full length and the draws stay in order. Events inside the pass play;
+ *  events past its end are dropped; an event exactly at the end moves to the next pass (`state.spill`),
+ *  so it plays once. A runtime error silences the pass's own events, but notes carried in from the
+ *  previous pass still play. */
 export function runPass(program: Node[], state: RunState, passBeats = Infinity): PassResult {
   const run = new Run(state);
   const carried = state.spill;
   state.spill = [];
-  run.events.push(...carried);   // beats are already relative to this pass's start
+  let error: PassError | null = null;
   try {
     run.exec(program);
     if (run.beat > passBeats + TOLERANCE) {
       const at = run.lastSleep;
-      return { events: [], beats: run.beat, error: { message: `code lasts ${num(run.beat)} beats, pass is ${num(passBeats)} beats`, line: at.line, col: at.col } };
+      error = { message: `code lasts ${num(run.beat)} beats, pass is ${num(passBeats)} beats`, line: at.line, col: at.col };
     }
-    const own: Event[] = [];
-    for (const e of run.events) {
-      if (e.beat >= passBeats - TOLERANCE) state.spill.push({ ...e, beat: Math.max(0, e.beat - passBeats) });
-      else own.push(e);
-    }
-    return { events: own, beats: run.beat, error: null };
   } catch (e) {
-    if (e instanceof EvalError) {
-      return { events: [], beats: run.beat, error: { message: e.message, line: e.at.line, col: e.at.col } };
-    }
-    if (e instanceof CodeError) {
-      return { events: [], beats: run.beat, error: { message: e.message, line: e.line, col: e.col } };
-    }
-    throw e;
+    const err = passError(e);
+    if (!err) throw e;
+    return { events: carried, beats: run.beat, error: err };
   }
+  // Carried notes join after evaluation, so they don't count against this pass's note cap.
+  const own: Event[] = [];
+  for (const e of [...carried, ...run.events]) {
+    if (e.beat > passBeats + TOLERANCE) continue;   // past the end of the pass: dropped
+    if (e.beat >= passBeats - TOLERANCE) state.spill.push({ ...e, beat: Math.max(0, e.beat - passBeats) });
+    else own.push(e);
+  }
+  return { events: own, beats: run.beat, error };
+}
+
+function passError(e: unknown): PassError | null {
+  if (e instanceof EvalError) return { message: e.message, line: e.at.line, col: e.at.col };
+  if (e instanceof CodeError) return { message: e.message, line: e.line, col: e.col };
+  return null;
 }
 
 /** Shortest form of a beat count for a message: 5 and 2.5, not 5.000000001. */

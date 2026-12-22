@@ -14,7 +14,8 @@ import { createOpenRequests, type OpenRequests } from "./openRequests";
 import { restartWithMessages } from "../engine/restart";
 import { exportRb } from "./exportRb";
 import { exportMidi, importMidi } from "./midiFile";
-import { bounceBusy, bounceStart } from "../engine/transport";
+import { bounceBusy, bounceNotices, bounceStart } from "../engine/transport";
+import { confirmContinue } from "./warnings";
 import { exportAudio as runExportAudio } from "./bounce";
 
 const RECENT_KEY = "sx-recent";
@@ -201,6 +202,8 @@ export function useDocument(opts: {
     },
     pickPath: () => save({ title: "Bounce Song", defaultPath: `${baseName()}.wav`, filters: [{ name: "WAV audio", extensions: ["wav"] }] }),
     beforeBounce: () => live.current.onBeforeBounce?.(),
+    codeNotices: bounceNotices,
+    confirmNotices: (notices) => confirmContinue(message, "Bounce Song", `These code regions will not play in full:\n\n${notices.join("\n")}\n\nBounce anyway?`),
     start: bounceStart,
     onStarted: (name) => live.current.onBounceStarted?.(name),
     onStartFailed: () => live.current.onBounceStartFailed?.(),

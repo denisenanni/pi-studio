@@ -39,10 +39,40 @@ function deps(over: Partial<ExportAudioDeps> = {}) {
     onStarted: vi.fn(() => { calls.push("started"); }),
     onStartFailed: vi.fn(() => { calls.push("failed"); }),
     onMessage: vi.fn(),
+    codeNotices: vi.fn(async () => []),
+    confirmNotices: vi.fn(async () => true),
     ...over,
   };
   return { d, calls };
 }
+
+describe("exportAudio: code regions that will not play in full", () => {
+  it("asks first, and stops before the save dialog when the user cancels", async () => {
+    const { d, calls } = deps({ codeNotices: vi.fn(async () => ["c1, pass 2: boom"]), confirmNotices: vi.fn(async () => false) });
+    await exportAudio(d);
+    expect(d.confirmNotices).toHaveBeenCalledWith(["c1, pass 2: boom"]);
+    expect(calls).toEqual([]);   // no save dialog, nothing started
+  });
+
+  it("records anyway when the user continues", async () => {
+    const { d, calls } = deps({ codeNotices: vi.fn(async () => ["c1, pass 2: boom"]), confirmNotices: vi.fn(async () => true) });
+    await exportAudio(d);
+    expect(calls).toEqual(["dialog", "before", "started", "start"]);
+  });
+
+  it("asks nothing when no code region has a problem", async () => {
+    const { d } = deps();
+    await exportAudio(d);
+    expect(d.confirmNotices).not.toHaveBeenCalled();
+  });
+
+  it("a table that cannot load stops the export with its message", async () => {
+    const { d, calls } = deps({ codeNotices: vi.fn(async () => { throw new Error("random table missing"); }) });
+    await exportAudio(d);
+    expect(d.onMessage).toHaveBeenCalledWith(expect.stringMatching(/Bounce failed: random table missing/), true);
+    expect(calls).toEqual([]);
+  });
+});
 
 describe("exportAudio", () => {
   it("dialog → stop transport → overlay → start, with the range and a .wav path", async () => {
@@ -82,6 +112,7 @@ describe("exportAudio", () => {
     const first = exportAudio(d);
     const second = exportAudio(d); // menu + shortcut firing together
     await second;
+    await vi.waitFor(() => expect(d.pickPath).toHaveBeenCalled()); // the first flow reaches its dialog after a few steps
     pick("/Users/me/Desktop/take");
     await first;
     expect(calls).toEqual(["dialog", "before", "started", "start"]);

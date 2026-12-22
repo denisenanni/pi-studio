@@ -176,3 +176,42 @@ describe("the wait for the table is bounded (review of M1.4 round 3)", () => {
     expect(notices.join(" ")).not.toMatch(/-\d/);
   });
 });
+
+describe("bounceNotices (the bounce dialog's list)", () => {
+  it("lists what a failing code region drops, after the table has loaded", async () => {
+    const { transport } = await freshEngine();
+    tauri.handlers.random_table = table;
+    const notices = await transport.bounceNotices(song("play 60\nsleep 1\nif tick == 1\n  x = 1 / 0\nend"));
+    expect(notices).toEqual([expect.stringMatching(/^c1, pass 2: /)]);
+  });
+
+  it("is empty for a song without code regions, and never asks for the table", async () => {
+    const { transport } = await freshEngine();
+    const plain = project([synthTrack("t1")], [region("r1", "t1", 0, 1, notePattern(1, []))]);
+    expect(await transport.bounceNotices(plain)).toEqual([]);
+    expect(tauri.callsTo("random_table")).toHaveLength(0);
+  });
+
+  it("fails with the table's message when the table cannot load", async () => {
+    const { transport } = await freshEngine();
+    tauri.handlers.random_table = () => Promise.reject(new Error("random table missing (x)"));
+    await expect(transport.bounceNotices(song("play rrand_i(40, 80)"))).rejects.toThrow(/random table missing/);
+  });
+});
+
+describe("bounceNotices waits in a bounded way", () => {
+  it("a table that never answers makes the dialog's check fail after the wait", async () => {
+    const { transport } = await freshEngine();
+    const { vi } = await import("vitest");
+    tauri.handlers.random_table = () => new Promise<number[]>(() => {});
+    vi.useFakeTimers();
+    try {
+      const check = transport.bounceNotices(song("play rrand_i(40, 80)"));
+      const failed = expect(check).rejects.toThrow(/did not load in time/);
+      await vi.advanceTimersByTimeAsync(transport.TABLE_WAIT_MS);
+      await failed;
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});

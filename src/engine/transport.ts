@@ -213,6 +213,16 @@ export type BounceEvent =
   | { state: "cancelled" }
   | { state: "error"; message: string };
 
+/** What the song's code regions will not play in full, after the random table has loaded (a bounce
+ *  waits for it the same way). Empty when the song has no code regions. */
+export async function bounceNotices(project: Project): Promise<string[]> {
+  if (!hasCodeRegion(project)) return [];
+  await withTimeout(randomTable.load(), TABLE_WAIT_MS, "the random table did not load in time");
+  const s = randomTable.current;
+  if (s.status !== "ready") throw new Error(s.status === "error" ? s.message : "the random table is still loading");
+  return buildSnapshotWithNotices(project, { metronome: false }).notices;
+}
+
 /** Start recording bars `fromBar..toBar` (plus the effect tail) to `path`. The metronome is never included.
  *  A song with code regions waits for the random table; if it cannot load, the bounce fails with its message. */
 export async function bounceStart(path: string, fromBar: number, toBar: number, project: Project): Promise<void> {

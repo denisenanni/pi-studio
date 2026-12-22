@@ -26,6 +26,10 @@ export type ExportAudioDeps = {
   pickPath: () => Promise<string | null>;
   /** Stop playback / recording before the bounce takes over the engine. */
   beforeBounce: () => void;
+  /** What the code regions will not play in full (their pass errors, caps, a missing table). Waits for the table. */
+  codeNotices: (project: Project) => Promise<string[]>;
+  /** Ask whether to record anyway; false cancels before the save dialog. */
+  confirmNotices: (notices: string[]) => Promise<boolean>;
   start: (path: string, fromBar: number, toBar: number, project: Project) => Promise<void>;
   onStarted: (fileName: string) => void;
   /** The start call was rejected (nothing runs): close the overlay `onStarted` opened. */
@@ -63,6 +67,14 @@ async function exportAudioOnce(d: ExportAudioDeps): Promise<void> {
   if (busy) { d.onMessage(busy); return; }
   const range = bounceRange(d.project);
   if (!range) { d.onMessage("Nothing to bounce: the song has no regions"); return; }
+  let notices: string[];
+  try {
+    notices = await d.codeNotices(d.project);
+  } catch (err) {
+    d.onMessage(`Bounce failed: ${String(err).replace(/^Error: /, "")}`, true);
+    return;
+  }
+  if (notices.length && !(await d.confirmNotices(notices))) return;
   const target = await d.pickPath();
   if (!target) return;
   const path = wavPath(target);

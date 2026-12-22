@@ -2,9 +2,11 @@ mod app_menu;
 mod engine;
 
 use engine::midi::{LiveTarget, MidiDevice};
+use engine::rand_table;
 use engine::sequencer::Snapshot;
 use engine::{BootInfo, Engine, EngineStatus, JsonMsg};
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -220,6 +222,16 @@ fn engine_quit(engine: State<'_, Engine>) {
 struct PendingOpens(std::sync::Mutex<Vec<String>>);
 
 /// The local path of a `file://` URL, or None for anything else.
+/// Sonic Pi's random table for dev playback (debug builds only; see engine/rand_table.rs).
+#[tauri::command]
+async fn random_table() -> Result<Vec<f64>, String> {
+    let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    tauri::async_runtime::spawn_blocking(move || rand_table::load_dev(&dir))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+/// The local path of a file:// URL (for files opened from Finder).
 pub fn path_from_file_url(url: &tauri::Url) -> Option<String> {
     if url.scheme() != "file" {
         return None;
@@ -257,7 +269,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             engine_boot, engine_restart, engine_restart_begin, engine_restart_cancel, engine_status, engine_send, engine_quit,
             transport_play, transport_update, transport_stop, bounce_start, bounce_busy, bounce_cancel, save_text_file,
-            midi_devices, midi_select, midi_set_target, midi_play,
+            midi_devices, midi_select, midi_set_target, midi_play, random_table,
             read_text_file, save_binary_file, read_binary_file,
             autosave_write, autosave_read, autosave_clear, set_recent_menu, close_ack, app_exit, take_pending_opens
         ])

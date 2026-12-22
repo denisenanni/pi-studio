@@ -11,6 +11,7 @@ mod testaudio;
 pub mod osc;
 pub mod midi;
 pub mod process;
+pub mod rand_table;
 pub mod sequencer;
 pub mod wav;
 

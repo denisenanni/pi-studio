@@ -221,7 +221,6 @@ fn engine_quit(engine: State<'_, Engine>) {
 #[derive(Default)]
 struct PendingOpens(std::sync::Mutex<Vec<String>>);
 
-/// The local path of a `file://` URL, or None for anything else.
 /// Sonic Pi's random table for dev playback (debug builds only; see engine/rand_table.rs).
 #[tauri::command]
 async fn random_table() -> Result<Vec<f64>, String> {
@@ -231,7 +230,7 @@ async fn random_table() -> Result<Vec<f64>, String> {
         .map_err(|e| e.to_string())?
 }
 
-/// The local path of a file:// URL (for files opened from Finder).
+/// The local path of a file:// URL (for files opened from Finder), or None for anything else.
 pub fn path_from_file_url(url: &tauri::Url) -> Option<String> {
     if url.scheme() != "file" {
         return None;

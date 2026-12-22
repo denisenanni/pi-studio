@@ -92,7 +92,7 @@ function compute(i: ExpandInput): Expansion {
   const passes = Math.max(1, Math.ceil(i.regionBeats / i.passBeats - TOL));
 
   for (let k = 0; k < passes; k++) {
-    if (out.steps > stepBudget) {
+    if (out.steps >= stepBudget) {   // >=: with no budget left, no pass runs
       out.error = `expansion stopped at the step budget (${stepBudget} steps); later passes are silent`;
       break;
     }

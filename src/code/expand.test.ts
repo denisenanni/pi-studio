@@ -177,3 +177,12 @@ describe("expansion: messages about the song's budget (review of M1.4 round 3)",
     expect(r.events).toEqual([]);
   });
 });
+
+describe("expansion: a region with no step budget left (review of M1.4 round 4)", () => {
+  it("plays no pass at all, and says why", () => {
+    const r = run({ valid: "play 60", passBeats: 4, regionBeats: 4, stepBudget: 0 });
+    expect(r.events).toEqual([]);
+    expect(r.steps).toBe(0);
+    expect(r.error).toMatch(/step budget \(0 steps\)/);
+  });
+});

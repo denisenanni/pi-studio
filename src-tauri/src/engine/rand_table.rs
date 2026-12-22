@@ -91,7 +91,9 @@ pub fn table_copies_in(dirs: &[&Path]) -> Vec<PathBuf> {
             let Ok(kind) = e.file_type() else { continue };
             if kind.is_dir() {
                 todo.push(path);
-            } else if kind.is_file() && is_table_copy(&path) {
+            } else if (kind.is_file() || kind.is_symlink()) && is_table_copy(&path) {
+                // A symlink counts by what it points to (`is_table_copy` follows it). Links to folders
+                // are not entered, so a link loop cannot hang the scan.
                 found.push(path);
             }
         }
@@ -188,6 +190,19 @@ mod tests {
         std::os::unix::fs::symlink(&root, root.join("back")).unwrap();
         std::fs::write(root.join(FILE_NAME), b"x").unwrap();
         assert_eq!(table_copies_in(&[&root]), vec![root.join(FILE_NAME)]);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_symlink_to_the_table_in_a_bundled_folder_is_a_copy() {
+        // The table itself sits outside the bundled folder; the folder only holds a link to it.
+        let outside = unique_dir("link-target");
+        let target = outside.join("table.wav");
+        std::fs::write(&target, vec![0u8; TABLE_BYTES]).unwrap();
+        let root = unique_dir("link");
+        std::os::unix::fs::symlink(&target, root.join("pick.wav")).unwrap();
+        std::os::unix::fs::symlink(&target, root.join(FILE_NAME)).unwrap();
+        assert_eq!(table_copies_in(&[&root]), vec![root.join("pick.wav"), root.join(FILE_NAME)]);
     }
 
     #[test]

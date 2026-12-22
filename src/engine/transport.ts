@@ -6,8 +6,18 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getSample, samplePlayerFor } from "./client";
 import { isAudible, previewTarget, syncMixer, trackNodes } from "./mixer";
-import type { Project, RrandRange } from "../project/types";
+import type { Project, Region, RrandRange, Track } from "../project/types";
 import { stretchEnabled, stretchRate } from "../project/stretch";
+import { expandRegion } from "../code/expand";
+import { randomTable } from "../code/randomTable";
+import { setPlaybackNotice } from "./notice";
+
+/** How long a bounce waits for the random table before it fails. */
+export const TABLE_WAIT_MS = 10_000;
+
+/** Notes and evaluation steps for the whole song, shared by its audible code regions in track order, then region order. */
+export const MAX_SONG_EVENTS = 16_000;
+export const MAX_SONG_STEPS = 1_000_000;
 
 // ── Snapshot (mirrors the Rust `Snapshot` struct, camelCase) ────────────────
 
@@ -16,9 +26,13 @@ type Rrand = Record<string, RrandRange>;
 
 export type SnapNote = { step: number; note: number; duration: number; velocity: number; params: Params; rrand: Rrand };
 export type SnapHit = { step: number; params: Params; rrand: Rrand };
+/** A note of a code region, at `offsetBars` from the region's start. */
+export type SnapTimed = { offsetBars: number; synthdef: string; note: number; params: Params };
 export type SnapRegion = {
   startBar: number; lengthBars: number; patternOffset: number; patternBars: number; steps: number;
   notes: SnapNote[]; hits: SnapHit[]; hitParams: Params;
+  /** Code regions only: the notes their code makes (absent for other regions). */
+  timed?: SnapTimed[];
 };
 export type SnapTrack = {
   id: string; audible: boolean; group: number; bus: number; synthdef: string; bufnum: number | null;
@@ -43,9 +57,41 @@ function metronomeSnap(on: boolean | undefined): SnapMetronome | null {
   return { group: target.group, bus: target.bus, synthdef: samplePlayerFor(s), bufnum: s.bufnum };
 }
 
+/** What the song's code regions may still use, and the messages about what they could not play. */
+type CodeBudget = { events: number; steps: number; notices: string[] };
+
+/** The notes a code region makes, from pass 0 with its seed. Silent for passes that wait on the table. */
+function codeTimed(r: Region, t: Track, project: Project, budget: CodeBudget): SnapTimed[] {
+  const bpb = project.timeSignature[0];
+  const code = r.code;
+  if (!code) return [];
+  const exp = expandRegion({
+    valid: code.valid, seed: code.seed, passBeats: r.pattern.bars * bpb, regionBeats: r.lengthBars * bpb,
+    synth: t.synth, table: randomTable.table(), eventBudget: budget.events, stepBudget: budget.steps,
+  });
+  budget.events = Math.max(0, budget.events - exp.events.length);
+  budget.steps = Math.max(0, budget.steps - exp.steps);
+  if (exp.error) budget.notices.push(`${r.name}: ${exp.error}`);
+  for (const p of exp.passErrors) budget.notices.push(`${r.name}, pass ${p.pass + 1}: ${p.message}`);
+  return exp.events.map((e) => ({ offsetBars: e.beat / bpb, synthdef: `sonic-pi-${e.synth}`, note: e.note, params: e.params }));
+}
+
+export function hasCodeRegion(project: Project): boolean {
+  return project.regions.some((r) => r.code !== undefined);
+}
+
 /** Build the sequencer snapshot. Makes sure the mixer graph exists so every track has a group/bus. */
 export function buildSnapshot(project: Project, opts: SnapshotOptions = {}): Snapshot {
+  return buildSnapshotWithNotices(project, opts).snapshot;
+}
+
+/** The snapshot, and the messages for what its code regions could not play (empty when all is well). */
+export function buildSnapshotWithNotices(project: Project, opts: SnapshotOptions = {}): { snapshot: Snapshot; notices: string[] } {
   syncMixer(project);
+  const budget: CodeBudget = { events: MAX_SONG_EVENTS, steps: MAX_SONG_STEPS, notices: [] };
+  if (hasCodeRegion(project) && randomTable.current.status === "error") {
+    budget.notices.push(`the random table could not load (${randomTable.current.message}); code that draws random numbers is silent`);
+  }
   const anySolo = project.tracks.some((t) => t.solo);
   const tracks: SnapTrack[] = [];
 
@@ -75,6 +121,8 @@ export function buildSnapshot(project: Project, opts: SnapshotOptions = {}): Sna
           hitParams: (sample && stretchEnabled(t)
             ? { rate: stretchRate(sample.frames / sample.sample_rate, p, project) }
             : {}) as Params,
+          // A muted or silenced track makes no sound, so its code region spends none of the song's budget.
+          ...(r.code && t.kind === "synth" && isAudible(t, anySolo) ? { timed: codeTimed(r, t, project, budget) } : {}),
         };
       });
 
@@ -92,7 +140,7 @@ export function buildSnapshot(project: Project, opts: SnapshotOptions = {}): Sna
   }
 
   const { cycle } = project;
-  return {
+  const snapshot: Snapshot = {
     bpm: project.bpm,
     beatsPerBar: project.timeSignature[0],
     lengthBars: project.lengthBars,
@@ -100,23 +148,52 @@ export function buildSnapshot(project: Project, opts: SnapshotOptions = {}): Sna
     tracks,
     metronome: metronomeSnap(opts.metronome),
   };
+  return { snapshot, notices: budget.notices };
 }
 
 // ── Commands ────────────────────────────────────────────────────────────────
 
 const report = (err: unknown) => console.error("[transport]", err);
 
+/** The song and options last sent while playing: re-sent once the random table arrives. */
+let live: { project: Project; opts: SnapshotOptions } | null = null;
+
+/** `p`, or a failure with `message` if it has not settled within `ms`. */
+function withTimeout<T>(p: Promise<T>, ms: number, message: string): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error(message)), ms); });
+  return Promise.race([p, late]).finally(() => clearTimeout(timer));
+}
+
+/** Build the snapshot for playback and show its notices (one line; null when there are none). */
+function sendSnapshot(project: Project, opts: SnapshotOptions): Snapshot {
+  const { snapshot, notices } = buildSnapshotWithNotices(project, opts);
+  setPlaybackNotice(notices.length ? notices.join("; ") : null);
+  return snapshot;
+}
+
 export function transportPlay(fromBar: number, project: Project, opts: SnapshotOptions = {}, countIn = 0) {
-  invoke("transport_play", { fromBar, countIn, snapshot: buildSnapshot(project, opts) }).catch(report);
+  live = { project, opts };
+  if (hasCodeRegion(project)) void randomTable.load();
+  invoke("transport_play", { fromBar, countIn, snapshot: sendSnapshot(project, opts) }).catch(report);
 }
 
 export function transportUpdate(project: Project, opts: SnapshotOptions = {}) {
-  invoke("transport_update", { snapshot: buildSnapshot(project, opts) }).catch(report);
+  live = { project, opts };
+  invoke("transport_update", { snapshot: sendSnapshot(project, opts) }).catch(report);
 }
 
 export function transportStop() {
+  live = null;
+  setPlaybackNotice(null);
   invoke("transport_stop").catch(report);
 }
+
+// While playing, the song is sent again once the random table settles (loaded, or failed, which sets the
+// notice that says why). Until then, code that draws random numbers is silent.
+randomTable.subscribe((s) => {
+  if ((s.status === "ready" || s.status === "error") && live) transportUpdate(live.project, live.opts);
+});
 
 // ── Position events ─────────────────────────────────────────────────────────
 
@@ -136,9 +213,17 @@ export type BounceEvent =
   | { state: "cancelled" }
   | { state: "error"; message: string };
 
-/** Start recording bars `fromBar..toBar` (plus the effect tail) to `path`. The metronome is never included. */
-export function bounceStart(path: string, fromBar: number, toBar: number, project: Project): Promise<void> {
-  return invoke("bounce_start", { path, fromBar, toBar, snapshot: buildSnapshot(project, { metronome: false }) });
+/** Start recording bars `fromBar..toBar` (plus the effect tail) to `path`. The metronome is never included.
+ *  A song with code regions waits for the random table; if it cannot load, the bounce fails with its message. */
+export async function bounceStart(path: string, fromBar: number, toBar: number, project: Project): Promise<void> {
+  if (hasCodeRegion(project)) {
+    await withTimeout(randomTable.load(), TABLE_WAIT_MS, "the random table did not load in time");
+    const s = randomTable.current;
+    if (s.status !== "ready") throw new Error(s.status === "error" ? s.message : "the random table is still loading");
+  }
+  const { snapshot, notices } = buildSnapshotWithNotices(project, { metronome: false });
+  setPlaybackNotice(notices.length ? notices.join("; ") : null);
+  return invoke("bounce_start", { path, fromBar, toBar, snapshot });
 }
 
 /** Why a bounce can't start right now (one running, or a cancelled one still closing its file), or null. */

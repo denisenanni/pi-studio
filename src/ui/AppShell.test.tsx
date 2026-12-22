@@ -26,6 +26,14 @@ function failingEngine() {
 }
 
 describe("AppShell", () => {
+  it("shows a playback notice as an error toast", async () => {
+    answerStartup();
+    const { setPlaybackNotice } = await import("../engine/notice");
+    render(<AppShell />);
+    await act(async () => setPlaybackNotice("c1: expansion stopped at the step budget"));
+    expect(await screen.findByText(/expansion stopped at the step budget/)).toBeTruthy();
+  });
+
   it("shows a Restart button once the audio engine has failed to start", async () => {
     failingEngine();
     render(<AppShell />);

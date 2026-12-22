@@ -8,7 +8,7 @@
 //   straight through.
 
 import { parse, CodeError, type Block, type Node, type Pos } from "./parser";
-import type { SpRandom } from "./random";
+import { RandomTableMissing, type SpRandom } from "./random";
 
 export type Opts = Record<string, number | string | boolean>;
 export type NoteEvent = { beat: number; kind: "note"; synth: string; note: number; opts: Opts; fx: string[] };
@@ -26,7 +26,8 @@ export function newRunState(rand: SpRandom): RunState {
 }
 
 export type PassError = { message: string; line: number; col: number };
-export type PassResult = { events: Event[]; beats: number; error: PassError | null };
+/** `steps`: evaluation steps the pass took. `needsTable`: a draw found the random table not loaded. */
+export type PassResult = { events: Event[]; beats: number; error: PassError | null; steps: number; needsTable: boolean };
 
 export class Sym {
   constructor(readonly name: string) {}
@@ -120,7 +121,7 @@ class Run {
   lastSleep: Pos = { line: 1, col: 1 };
   readonly events: Event[] = [];
   private iterations = 0;
-  private steps = 0;
+  steps = 0;
   private readonly fx: string[] = [];
   private readonly scopes: Map<string, Value>[] = [new Map()];
 
@@ -524,9 +525,12 @@ export function runPass(program: Node[], state: RunState, passBeats = Infinity):
       error = { message: `code lasts ${num(run.beat)} beats, pass is ${num(passBeats)} beats`, line: at.line, col: at.col };
     }
   } catch (e) {
+    if (e instanceof RandomTableMissing) {
+      return { events: carried, beats: run.beat, error: { message: e.message, line: 1, col: 1 }, steps: run.steps, needsTable: true };
+    }
     const err = passError(e);
     if (!err) throw e;
-    return { events: carried, beats: run.beat, error: err };
+    return { events: carried, beats: run.beat, error: err, steps: run.steps, needsTable: false };
   }
   // Carried notes join after evaluation, so they don't count against this pass's note cap.
   const own: Event[] = [];
@@ -535,7 +539,7 @@ export function runPass(program: Node[], state: RunState, passBeats = Infinity):
     if (e.beat >= passBeats - TOLERANCE) state.spill.push({ ...e, beat: Math.max(0, e.beat - passBeats) });
     else own.push(e);
   }
-  return { events: own, beats: run.beat, error };
+  return { events: own, beats: run.beat, error, steps: run.steps, needsTable: false };
 }
 
 function passError(e: unknown): PassError | null {

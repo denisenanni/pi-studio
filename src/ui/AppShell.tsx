@@ -25,6 +25,7 @@ import { useEngineStatus } from "./useEngineStatus";
 import { restartWithMessages } from "../engine/restart";
 import { useProjectStore } from "../project/store";
 import { usePlayback } from "../project/usePlayback";
+import { subscribePlaybackNotice } from "../engine/notice";
 import "./theme.css";
 
 const MAIN_COLOR = "#b9bbc1";
@@ -116,6 +117,10 @@ export function AppShell() {
     setBounce((b) => applyBounceEvent(b, e).overlay);
     const { toast } = applyBounceEvent(null, e); // the message doesn't depend on the overlay
     if (toast) showToast(toast.text, toast.error, toast.ms);
+  }), [showToast]);
+  // Playback notices (a code region that could not play, the random table) show as an error toast.
+  useEffect(() => subscribePlaybackNotice((text) => {
+    if (text) showToast(text, true, 8000);
   }), [showToast]);
   // Edit menu → undo / redo / select all (text fields keep their own behaviour).
   const onEditCommand = useCallback((id: "undo" | "redo" | "select-all") => {

@@ -36,10 +36,10 @@ export class RandomTable {
   load(): Promise<void> {
     if (this.state.status === "ready") return Promise.resolve();
     if (this.pending) return this.pending;
-    this.set({ status: "loading" });
     // A fetch that throws at once becomes an error too, not a load that never ends.
     this.pending = new Promise<number[]>((res) => res(this.fetchValues()))
       .then((values) => {
+        this.pending = null;   // before the listeners hear the state: one of them may ask to load again
         if (!Array.isArray(values) || values.length !== STREAM_LENGTH) {
           const n = Array.isArray(values) ? values.length : 0;
           this.set({ status: "error", message: `random table has ${n} values, expected ${STREAM_LENGTH}` });
@@ -47,9 +47,11 @@ export class RandomTable {
           this.set({ status: "ready", table: Float64Array.from(values) });
         }
       }, (e: unknown) => {
+        this.pending = null;
         this.set({ status: "error", message: e instanceof Error ? e.message : String(e) });
-      })
-      .finally(() => { this.pending = null; });
+      });
+    // After `pending` is set: a listener that calls load() in reply to "loading" joins this request.
+    this.set({ status: "loading" });
     return this.pending;
   }
 
@@ -66,3 +68,6 @@ export class RandomTable {
 export function createRandomTable(): RandomTable {
   return new RandomTable(() => invoke<number[]>("random_table"));
 }
+
+/** The one table the app uses. */
+export const randomTable = createRandomTable();

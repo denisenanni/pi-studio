@@ -81,3 +81,35 @@ describe("the random table loader", () => {
     delete tauri.handlers.random_table;
   });
 });
+
+describe("random table: a listener's retry (review of M1.4)", () => {
+  it("a listener that calls load() after an error starts a new request", async () => {
+    let calls = 0;
+    const table = new RandomTable(async () => {
+      calls++;
+      if (calls === 1) throw new Error("first fetch fails");
+      return new Array<number>(STREAM_LENGTH).fill(0.5);
+    });
+    table.subscribe((s) => { if (s.status === "error" && calls === 1) void table.load(); });
+    await table.load();
+    await new Promise((r) => setTimeout(r, 0));
+    expect(calls).toBe(2);
+    expect(table.current.status).toBe("ready");
+  });
+});
+
+describe("random table: a listener that reacts to loading (review of M1.4 round 3)", () => {
+  it("a listener that calls load() while loading joins the one request", async () => {
+    let calls = 0;
+    let finish!: (v: number[]) => void;
+    const table = new RandomTable(() => {
+      calls++;
+      return new Promise<number[]>((res) => { finish = res; });
+    });
+    table.subscribe((s) => { if (s.status === "loading") void table.load(); });
+    const p = table.load();
+    finish(new Array<number>(STREAM_LENGTH).fill(0.5));
+    await p;
+    expect(calls).toBe(1);
+  });
+});

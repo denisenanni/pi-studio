@@ -11,13 +11,27 @@
 
 export const STREAM_LENGTH = 441000;
 
+/** Thrown by a draw while the table is not loaded. Nothing is drawn or substituted in its place. */
+export class RandomTableMissing extends Error {
+  constructor() {
+    super("needs the random table, which is still loading");
+    this.name = "RandomTableMissing";
+  }
+}
+
 export class SpRandom {
   private idx = 0;
 
-  constructor(private readonly table: ArrayLike<number>, private seed = 0) {
-    if (table.length !== STREAM_LENGTH) {
+  /** `table` is null while the table loads: every draw then throws RandomTableMissing, before any state changes. */
+  constructor(private readonly table: ArrayLike<number> | null, private seed = 0) {
+    if (table !== null && table.length !== STREAM_LENGTH) {
       throw new Error(`random table must have ${STREAM_LENGTH} values, got ${table.length}`);
     }
+  }
+
+  private loaded(): ArrayLike<number> {
+    if (this.table === null) throw new RandomTableMissing();
+    return this.table;
   }
 
   /** Start a stream: `use_random_seed seed` (and the draw counter `idx`, 0 by default). */
@@ -28,12 +42,14 @@ export class SpRandom {
 
   /** `rand_peek`: the value for `idx` (default: the next draw) scaled by `max`. Does not advance. */
   peek(max = 1, idx = this.idx, seed = this.seed): number {
+    const table = this.loaded();
     const i = (((seed + idx + 1) % STREAM_LENGTH) + STREAM_LENGTH) % STREAM_LENGTH;
-    return this.table[i] * max;
+    return table[i] * max;
   }
 
   /** `rand!`: a draw in [0, max). Each call advances the stream by one. */
   rand(max = 1): number {
+    this.loaded();
     const at = this.idx;
     this.idx += 1;
     return this.peek(max, at);

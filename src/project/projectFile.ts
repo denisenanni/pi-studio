@@ -1,10 +1,10 @@
 // `.pistudio` project files: versioned JSON around the in-memory Project. Small, readable, and
 // every sound is a built-in Sonic Pi synth/sample referenced by name, so nothing else is needed.
 
-import { newId, TRACK_COLORS, type Project, type Region, type Track } from "./types";
+import { newId, TRACK_COLORS, type CodeRegion, type Project, type Region, type Track } from "./types";
 
 export const FILE_FORMAT = "pistudio";
-export const FILE_VERSION = 1;
+export const FILE_VERSION = 2;   // 2: code regions (`region.code`). Version 1 builds refuse it as newer.
 export const FILE_EXT = "pistudio";
 
 /** The extension of a file name (lowercase), or "" when it has none. A bare ".name" has no extension. */
@@ -30,10 +30,10 @@ export function launchSongAction(last: string | null): "none" | "forget" | "open
   return openRefusal(last) ? "forget" : "open";
 }
 
-type FileV1 = { format: typeof FILE_FORMAT; version: number; savedAt: string; project: Project };
+type SongFile = { format: typeof FILE_FORMAT; version: number; savedAt: string; project: Project };
 
 export function serializeProject(project: Project): string {
-  const file: FileV1 = { format: FILE_FORMAT, version: FILE_VERSION, savedAt: new Date().toISOString(), project };
+  const file: SongFile = { format: FILE_FORMAT, version: FILE_VERSION, savedAt: new Date().toISOString(), project };
   return JSON.stringify(file, null, 2) + "\n";
 }
 
@@ -49,12 +49,20 @@ const RENAMED_SYNTHS: Record<string, string> = { bass: "bass_foundation" };
 const renamedSynth = (name: string): string =>
   Object.prototype.hasOwnProperty.call(RENAMED_SYNTHS, name) ? RENAMED_SYNTHS[name] : name;
 
-/** Parse a project file; fills defaults for anything missing so older/odd files still open. */
-export function parseProject(text: string): Project {
+/** A code block, or null when its source is missing (the region then opens as a normal region). */
+function parseCode(v: Record<string, unknown>): CodeRegion | null {
+  if (typeof v.source !== "string") return null;
+  const seed = typeof v.seed === "number" && Number.isSafeInteger(v.seed) && v.seed >= 0 ? v.seed : 0;
+  return { source: v.source, valid: typeof v.valid === "string" ? v.valid : null, seed };
+}
+
+/** Parse a project file; fills defaults for anything missing so older/odd files still open.
+ *  `supported` is the highest version this build reads (the app passes nothing: FILE_VERSION). */
+export function parseProject(text: string, supported = FILE_VERSION): Project {
   let raw: unknown;
   try { raw = JSON.parse(text); } catch { throw new Error("This file isn't a PiStudio song (not valid JSON)."); }
   if (!isObj(raw) || raw.format !== FILE_FORMAT || !isObj(raw.project)) throw new Error("This file isn't a PiStudio song.");
-  if (num(raw.version, 0) > FILE_VERSION) throw new Error("This song was saved by a newer PiStudio. Please update PiStudio to open it.");
+  if (num(raw.version, 0) > supported) throw new Error("This song was saved by a newer PiStudio. Please update PiStudio to open it.");
   const p = raw.project as Record<string, unknown>;
 
   const tracks: Track[] = (Array.isArray(p.tracks) ? p.tracks : []).filter(isObj).map((t, i) => ({
@@ -81,6 +89,7 @@ export function parseProject(text: string): Project {
     .filter((r) => trackIds.has(str(r.trackId, "")) && isObj(r.pattern))
     .map((r) => {
       const pat = r.pattern as Record<string, unknown>;
+      const code = isObj(r.code) ? parseCode(r.code) : null;
       const steps = Math.max(1, Math.round(num(pat.steps, 16)));
       const activeSteps = Array.isArray(pat.activeSteps) ? pat.activeSteps.map(Boolean) : [];
       return {
@@ -90,6 +99,7 @@ export function parseProject(text: string): Project {
         startBar: Math.max(0, num(r.startBar, 0)),
         lengthBars: Math.max(0.25, num(r.lengthBars, 1)),
         ...(typeof r.patternOffset === "number" ? { patternOffset: r.patternOffset } : {}),
+        ...(code ? { code } : {}),
         pattern: {
           steps,
           bars: Math.max(1, num(pat.bars, 1)),

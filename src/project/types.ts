@@ -53,6 +53,10 @@ export type Track = {
   rrandParams: Record<string, RrandRange>;
 };
 
+/** A code region's Sonic Pi code (see src/code). `valid` is the last source that parsed: it is what
+ *  plays while `source` has an error. `seed` is the region's stored random seed. */
+export type CodeRegion = { source: string; valid: string | null; seed: number };
+
 export type Region = {
   id: string;
   trackId: string;
@@ -62,6 +66,8 @@ export type Region = {
   /** Bars into the pattern where this region starts (set by split, so the right half keeps its phase). */
   patternOffset?: number;
   pattern: Pattern;
+  /** Present on code regions. Their `pattern` is unused; `pattern.bars` is the pass length. */
+  code?: CodeRegion;
 };
 
 export type Project = {

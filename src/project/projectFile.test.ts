@@ -13,6 +13,39 @@ describe(".pistudio save / load", () => {
     expect(f.version).toBe(FILE_VERSION);
     expect(Number.isNaN(Date.parse(f.savedAt))).toBe(false);
   });
+  it("round-trips a code region: its source, last valid code and seed", () => {
+    const p = makeDemoProject();
+    const track = p.tracks[0];
+    p.regions.push({
+      id: "code1", trackId: track.id, name: "Code", startBar: 2, lengthBars: 2,
+      pattern: { steps: 16, bars: 1, notes: [], activeSteps: Array(16).fill(false), stepParams: {}, stepRrandParams: {}, repeatGroups: [] },
+      code: { source: "play 60\nsleep 0.5 # half-typed", valid: "play 60\nsleep 0.5", seed: 4242 },
+    });
+    expect(parseProject(serializeProject(p)).regions.find((r) => r.id === "code1")?.code).toEqual(
+      { source: "play 60\nsleep 0.5 # half-typed", valid: "play 60\nsleep 0.5", seed: 4242 },
+    );
+  });
+  it("opens a code region that was never valid (valid is null) and clamps a bad seed to 0", () => {
+    const p = parseProject(JSON.stringify({ format: FILE_FORMAT, version: 2, project: { tracks: [{ id: "t" }], regions: [
+      { trackId: "t", pattern: {}, code: { source: "play", valid: null, seed: -3 } },
+      { trackId: "t", pattern: {}, code: { source: "x", valid: 7, seed: 1.5 } },
+    ] } }));
+    expect(p.regions[0].code).toEqual({ source: "play", valid: null, seed: 0 });
+    expect(p.regions[1].code).toEqual({ source: "x", valid: null, seed: 0 });
+  });
+  it("a code block without a source string is dropped; its region stays a normal region, and other code survives", () => {
+    const p = parseProject(JSON.stringify({ format: FILE_FORMAT, version: 2, project: { tracks: [{ id: "t" }], regions: [
+      { id: "bad", trackId: "t", pattern: {}, code: { valid: "play 60" } },
+      { id: "good", trackId: "t", pattern: {}, code: { source: "play 62", valid: "play 62", seed: 9 } },
+    ] } }));
+    expect(p.regions).toHaveLength(2);
+    expect(p.regions[0].code).toBeUndefined();
+    expect(p.regions[1].code).toEqual({ source: "play 62", valid: "play 62", seed: 9 });
+  });
+  it("the format version is 2, and a build that only reads version 1 refuses a version 2 song", () => {
+    expect(FILE_VERSION).toBe(2);
+    expect(() => parseProject(serializeProject(makeDemoProject()), 1)).toThrow(/newer PiStudio/);
+  });
   it("fills defaults for missing fields and drops regions of unknown tracks", () => {
     const p = parseProject(JSON.stringify({
       format: FILE_FORMAT, version: 1,

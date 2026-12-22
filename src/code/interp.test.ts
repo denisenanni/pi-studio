@@ -203,7 +203,8 @@ describe("review fixes (2026-12-21)", () => {
 
   it("a huge loop is stopped with an error, quickly", () => {
     const t = Date.now();
-    const r = runPass(compile("1000000.times do\n  play 60\nend"), fresh());
+    // An empty-ish body: no notes, so the iteration cap (not the note cap) stops it.
+    const r = runPass(compile("1000000.times do\n  nil\nend"), fresh());
     expect(r.error?.message).toMatch(/too many iterations/);
     expect(Date.now() - t).toBeLessThan(2000);
   });
@@ -331,5 +332,109 @@ describe("pass length", () => {
   it("warns when a pass does not fill the region", () => {
     expect(passLengthWarning(4, 4)).toBeNull();
     expect(passLengthWarning(3, 4)).toMatch(/3 beats but the region is 4 beats/);
+  });
+});
+
+describe("pass limits and overruns (M1.1)", () => {
+  it("40 sleeps of 0.1 fill a 4-beat pass without an overrun (float sums are tolerated)", () => {
+    const r = runPass(compile("40.times do\n  sleep 0.1\nend"), fresh(), 4);
+    expect(r.error).toBeNull();
+  });
+
+  it("a sleep past the pass end is an overrun, reported with both lengths, and silences the pass", () => {
+    const r = runPass(compile("play 60\nsleep 5"), fresh(), 4);
+    expect(r.error?.message).toBe("code lasts 5 beats, pass is 4 beats");
+    expect(r.events).toEqual([]);
+  });
+
+  it("a note at the exact pass end is carried into the next pass and plays once", () => {
+    const state = fresh();
+    const p0 = runPass(compile("play 60\nsleep 4\nplay 62"), state, 4);
+    expect(p0.error).toBeNull();
+    expect(notes(p0.events)).toEqual([[0, 60]]);
+    const p1 = runPass(compile("play 64\nsleep 4"), state, 4);
+    expect(notes(p1.events)).toEqual([[0, 62], [0, 64]]);
+    const p2 = runPass(compile("sleep 4"), state, 4);
+    expect(notes(p2.events)).toEqual([]);
+  });
+
+  it("the default pass length (none given) never overruns", () => {
+    expect(runPass(compile("sleep 100"), fresh()).error).toBeNull();
+  });
+});
+
+describe("evaluation caps (M1.1)", () => {
+  it("stops a pass that runs too many steps, quickly", () => {
+    const start = Date.now();
+    const r = runPass(compile("100000.times do\n  x = 1 + 1 + 1\nend"), fresh());
+    expect(r.error?.message).toMatch(/too many steps/);
+    expect(Date.now() - start).toBeLessThan(2000);
+  });
+
+  it("stops a pass that plays too many notes", () => {
+    const r = runPass(compile("5000.times do\n  play 60\nend"), fresh());
+    expect(r.error?.message).toMatch(/too many notes/);
+    expect(r.events).toEqual([]);
+  });
+
+  it("1000000.times without sleep is stopped, not run", () => {
+    const r = runPass(compile("1000000.times do\n  play 60\nend"), fresh());
+    expect(r.error).not.toBeNull();
+  });
+});
+
+describe("state after a failed pass (M1.1)", () => {
+  it("keeps the draws made before the error", () => {
+    const a = fresh(3);
+    runPass(compile("rrand(0, 1)\nx = 1 / 0"), a);
+    const b = fresh(3);
+    b.rand.rand();
+    expect(notes(runPass(compile("play rrand_i(0, 1000)"), a).events))
+      .toEqual(notes(runPass(compile("play rrand_i(0, 1000)"), b).events));
+  });
+
+  it("keeps the ticks counted before the error", () => {
+    const a = fresh();
+    runPass(compile("tick\ntick\nx = 1 / 0"), a);
+    expect(notes(runPass(compile("play tick"), a).events)).toEqual([[0, 2]]);
+  });
+});
+
+describe("use_synth carries across passes (sound.rb:4027-4032, live_loop in core.rb:2260)", () => {
+  it("a synth chosen in one pass is the default in the next", () => {
+    const state = fresh();
+    runPass(compile("use_synth :prophet\nplay 60"), state);
+    const r = runPass(compile("play 62"), state);
+    expect(r.events[0]).toMatchObject({ kind: "note", synth: "prophet" });
+  });
+});
+
+describe("pass length through the multi-pass helpers (review finding, M1.1)", () => {
+  it("passAt reports an overrun when the pass length is given", () => {
+    const r = passAt(compile("sleep 5"), fresh(), 2, 4);
+    expect(r.error?.message).toBe("code lasts 5 beats, pass is 4 beats");
+  });
+
+  it("runPasses carries a note at the pass end into the next pass, once", () => {
+    const state = fresh();
+    const [p0, p1] = runPasses(compile("play 60\nsleep 4\nplay 62"), state, 2, 4);
+    expect(notes(p0.events)).toEqual([[0, 60]]);
+    expect(notes(p1.events)).toEqual([[0, 62], [0, 60]]);
+  });
+});
+
+describe("review nits (M1.1)", () => {
+  it("an overrun is reported at the sleep that crossed the pass end", () => {
+    const r = passAt(compile("play 60\n\nsleep 2\nsleep 3"), fresh(), 0, 4);
+    expect(r.error).toMatchObject({ line: 4, col: 1 });
+  });
+
+  it("a note carried into a pass that then errors is dropped with that pass (pinned)", () => {
+    const state = fresh();
+    runPass(compile("play 60\nsleep 4\nplay 62"), state, 4);
+    const bad = runPass(compile("x = 1 / 0"), state, 4);
+    expect(bad.error).not.toBeNull();
+    expect(bad.events).toEqual([]);
+    expect(notes(runPass(compile("sleep 4"), state, 4).events)).toEqual([]);
   });
 });

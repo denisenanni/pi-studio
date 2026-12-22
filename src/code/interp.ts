@@ -15,11 +15,13 @@ export type NoteEvent = { beat: number; kind: "note"; synth: string; note: numbe
 export type SampleEvent = { beat: number; kind: "sample"; name: string; opts: Opts; fx: string[] };
 export type Event = NoteEvent | SampleEvent;
 
-/** State carried from one pass to the next. `ticks` holds the last value of each tick key (core.rb:273-310). */
-export type RunState = { rand: SpRandom; synth: string; ticks: Map<string, number> };
+/** State carried from one pass to the next. `ticks` holds the last value of each tick key (core.rb:273-310).
+ *  `spill` holds notes that fall exactly on the end of the last pass: they play at the start of the next
+ *  one (Sonic Pi's live_loop runs a trailing sleep as the start of the next iteration), once. */
+export type RunState = { rand: SpRandom; synth: string; ticks: Map<string, number>; spill: Event[] };
 
 export function newRunState(rand: SpRandom): RunState {
-  return { rand, synth: "beep", ticks: new Map() };
+  return { rand, synth: "beep", ticks: new Map(), spill: [] };
 }
 
 export type PassError = { message: string; line: number; col: number };
@@ -37,6 +39,11 @@ export class RInt {
 
 /** Most iterations (times, each, map) one pass may run. Stops a runaway loop from freezing the app. */
 export const MAX_ITERATIONS = 100_000;
+/** Most evaluation steps (nodes) one pass may take, and most events it may produce. */
+export const MAX_STEPS = 200_000;
+export const MAX_EVENTS = 4_000;
+/** Beats of slack for the overrun check and the pass end (floats from sums like 40 x 0.1). */
+export const TOLERANCE = 1e-6;
 
 class Rng {
   constructor(readonly from: number, readonly to: number, readonly excl: boolean) {}
@@ -108,8 +115,11 @@ function describe(v: Value): string {
 
 class Run {
   beat = 0;
+  /** The last sleep call: where an overrun is reported. */
+  lastSleep: Pos = { line: 1, col: 1 };
   readonly events: Event[] = [];
   private iterations = 0;
+  private steps = 0;
   private readonly fx: string[] = [];
   private readonly scopes: Map<string, Value>[] = [new Map()];
 
@@ -119,6 +129,12 @@ class Run {
     let last: Value = null;
     for (const n of body) last = this.ev(n);
     return last;
+  }
+
+  /** Adds one event, refusing past the per-pass cap. */
+  private addEvent(e: Event, at: Pos): void {
+    if (this.events.length >= MAX_EVENTS) throw new EvalError(`too many notes in one pass (limit ${MAX_EVENTS})`, at);
+    this.events.push(e);
   }
 
   /** Counts one iteration of a loop; the limit stops a runaway loop. */
@@ -136,6 +152,7 @@ class Run {
   }
 
   ev(n: Node): Value {
+    if (++this.steps > MAX_STEPS) throw new EvalError(`too many steps in one pass (limit ${MAX_STEPS})`, n);
     switch (n.k) {
       case "num": return n.int ? new RInt(n.v) : n.v;
       case "str": return n.v;
@@ -255,20 +272,21 @@ class Run {
       case "play": {
         const { note, opts } = this.noteArgs(args, n);
         if (note === null) return null;   // rest
-        this.events.push({ beat: this.beat, kind: "note", synth: st.synth, note, opts, fx: [...this.fx] });
+        this.addEvent({ beat: this.beat, kind: "note", synth: st.synth, note, opts, fx: [...this.fx] }, n);
         return null;
       }
       case "sample": {
         const name = args[0];
         if (!(name instanceof Sym) && typeof name !== "string") throw new EvalError("sample expects a name", n);
         const opts = optsOf(args[1], n);
-        this.events.push({ beat: this.beat, kind: "sample", name: name instanceof Sym ? name.name : name, opts, fx: [...this.fx] });
+        this.addEvent({ beat: this.beat, kind: "sample", name: name instanceof Sym ? name.name : name, opts, fx: [...this.fx] }, n);
         return null;
       }
       case "sleep": {
         const b = numOf(args[0]);
         if (b === null || !Number.isFinite(b) || b < 0) throw new EvalError("sleep expects a number of beats, zero or more", n);
         this.beat += b;
+        this.lastSleep = n;
         return null;
       }
       case "use_synth": {
@@ -487,13 +505,28 @@ export function compile(code: string): Node[] {
   return parse(code);
 }
 
-/** Run one pass. Random draws and `use_synth` persist in `state` for the next pass. A runtime
- *  error silences this pass only; the error is returned with its position. */
-export function runPass(program: Node[], state: RunState): PassResult {
+/** Run one pass of `passBeats` beats (Infinity: no fixed length). Random draws, ticks and `use_synth`
+ *  persist in `state` for the next pass, also after an error. A runtime error, or a pass whose sleeps
+ *  run past its end (an overrun), silences this pass only; the error is returned. Notes exactly at the
+ *  end of the pass move to the next pass (`state.spill`), so they play once. Notes carried in from the
+ *  previous pass are dropped if this pass errors: the pass is silent, and that is pinned by a test. */
+export function runPass(program: Node[], state: RunState, passBeats = Infinity): PassResult {
   const run = new Run(state);
+  const carried = state.spill;
+  state.spill = [];
+  run.events.push(...carried);   // beats are already relative to this pass's start
   try {
     run.exec(program);
-    return { events: run.events, beats: run.beat, error: null };
+    if (run.beat > passBeats + TOLERANCE) {
+      const at = run.lastSleep;
+      return { events: [], beats: run.beat, error: { message: `code lasts ${num(run.beat)} beats, pass is ${num(passBeats)} beats`, line: at.line, col: at.col } };
+    }
+    const own: Event[] = [];
+    for (const e of run.events) {
+      if (e.beat >= passBeats - TOLERANCE) state.spill.push({ ...e, beat: Math.max(0, e.beat - passBeats) });
+      else own.push(e);
+    }
+    return { events: own, beats: run.beat, error: null };
   } catch (e) {
     if (e instanceof EvalError) {
       return { events: [], beats: run.beat, error: { message: e.message, line: e.at.line, col: e.at.col } };
@@ -505,17 +538,20 @@ export function runPass(program: Node[], state: RunState): PassResult {
   }
 }
 
+/** Shortest form of a beat count for a message: 5 and 2.5, not 5.000000001. */
+const num = (x: number) => String(Number(x.toFixed(4)));
+
 /** Run passes 0..count-1 and return them, sharing one state (so the draws carry over). */
-export function runPasses(program: Node[], state: RunState, count: number): PassResult[] {
+export function runPasses(program: Node[], state: RunState, count: number, passBeats = Infinity): PassResult[] {
   const out: PassResult[] = [];
-  for (let i = 0; i < count; i++) out.push(runPass(program, state));
+  for (let i = 0; i < count; i++) out.push(runPass(program, state, passBeats));
   return out;
 }
 
 /** Pass `index` for a fresh region: passes 0..index-1 are run first, as playing from there does. */
-export function passAt(program: Node[], state: RunState, index: number): PassResult {
-  runPasses(program, state, index);
-  return runPass(program, state);
+export function passAt(program: Node[], state: RunState, index: number, passBeats = Infinity): PassResult {
+  runPasses(program, state, index, passBeats);
+  return runPass(program, state, passBeats);
 }
 
 /** A warning when a pass does not fill the region (its sleeps must add up to the region length). */

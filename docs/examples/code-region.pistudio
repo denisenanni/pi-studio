@@ -1,0 +1,80 @@
+{
+  "format": "pistudio",
+  "version": 2,
+  "savedAt": "2026-12-22T00:00:00.000Z",
+  "project": {
+    "name": "Code region example",
+    "bpm": 120,
+    "timeSignature": [
+      4,
+      4
+    ],
+    "key": {
+      "root": "C",
+      "scale": "minor_pentatonic"
+    },
+    "lengthBars": 4,
+    "cycle": {
+      "on": false,
+      "startBar": 0,
+      "endBar": 4
+    },
+    "tracks": [
+      {
+        "id": "trk_lead",
+        "name": "Lead",
+        "color": "#3fa7d6",
+        "kind": "synth",
+        "synth": "prophet",
+        "sample": "bd_haus",
+        "fxChain": [],
+        "volumeDb": -6,
+        "pan": 0,
+        "mute": false,
+        "solo": false,
+        "params": {},
+        "rrandParams": {}
+      }
+    ],
+    "regions": [
+      {
+        "id": "rgn_code",
+        "trackId": "trk_lead",
+        "name": "Random lead",
+        "startBar": 0,
+        "lengthBars": 4,
+        "pattern": {
+          "steps": 16,
+          "bars": 1,
+          "notes": [],
+          "activeSteps": [
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "stepParams": {},
+          "stepRrandParams": {},
+          "repeatGroups": []
+        },
+        "code": {
+          "source": "4.times do\n  play rrand_i(60, 72), release: 0.4, amp: 0.8\n  sleep 0.5\n  play rrand_i(48, 60), release: 0.2\n  sleep 0.5\nend",
+          "valid": "4.times do\n  play rrand_i(60, 72), release: 0.4, amp: 0.8\n  sleep 0.5\n  play rrand_i(48, 60), release: 0.2\n  sleep 0.5\nend",
+          "seed": 4242
+        }
+      }
+    ]
+  }
+}

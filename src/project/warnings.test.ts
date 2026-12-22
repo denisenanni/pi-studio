@@ -34,14 +34,20 @@ describe("confirmLeftOut", () => {
 
   it("asks nothing when the export would leave no code region out", async () => {
     const ask = vi.fn(async () => "Continue");
-    expect(await confirmLeftOut(ask, plain, "Export", "The export does not include code regions")).toBe(true);
+    expect(await confirmLeftOut(ask, plain, "Export", () => "The export does not include code regions")).toBe(true);
     expect(ask).not.toHaveBeenCalled();
   });
 
   it("names the code regions it leaves out, and continues only on Continue", async () => {
     const ask = vi.fn(async () => "Continue");
-    expect(await confirmLeftOut(ask, withCode, "Export", "The export does not include these code regions")).toBe(true);
+    expect(await confirmLeftOut(ask, withCode, "Export", () => "The export does not include these code regions")).toBe(true);
     expect(ask).toHaveBeenCalledWith(expect.stringContaining("The export does not include these code regions: Lead."), expect.anything());
-    expect(await confirmLeftOut(vi.fn(async () => "Cancel"), withCode, "Export", "x")).toBe(false);
+    expect(await confirmLeftOut(vi.fn(async () => "Cancel"), withCode, "Export", () => "x")).toBe(false);
+  });
+
+  it("one code region is named in the singular", async () => {
+    const ask = vi.fn(async () => "Continue");
+    await confirmLeftOut(ask, withCode, "Export", (n) => (n === 1 ? "The export does not include this code region" : "The export does not include these code regions"));
+    expect(ask).toHaveBeenCalledWith(expect.stringContaining("The export does not include this code region: Lead."), expect.anything());
   });
 });

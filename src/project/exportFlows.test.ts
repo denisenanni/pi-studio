@@ -9,7 +9,7 @@ function flow(over: Partial<Parameters<typeof exportWithWarning>[0]> = {}) {
   const d = {
     project: withCode,
     title: "Export as MIDI File",
-    sentence: "The MIDI export does not include these code regions",
+    sentence: (n: number) => (n === 1 ? "The MIDI export does not include this code region" : "The MIDI export does not include these code regions"),
     ask: vi.fn(async () => "Continue"),
     pickPath: vi.fn(async () => "/x/song.mid"),
     write: vi.fn(async () => {}),

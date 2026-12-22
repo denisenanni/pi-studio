@@ -2,7 +2,8 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { useReducer } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { CodeEditor, APPLY_MS, newSeed } from "./CodeEditor";
+import { CodeEditor, APPLY_MS } from "./CodeEditor";
+import { newSeed } from "../code/ghost";
 import { flushPendingEdits } from "../project/pendingEdits";
 import { randomTable, type TableState } from "../code/randomTable";
 import { notePattern, project, region, synthTrack } from "../test/builders";
@@ -159,5 +160,19 @@ describe("code editor: the random table", () => {
     setTable({ status: "error", message: "no table file" });
     mount(codeOf("play 60"));
     expect(screen.getByRole("status").textContent).toMatch(/Valid\./);
+  });
+});
+
+describe("code editor: the apply timer commits at once too", () => {
+  it("when the 300 ms timer sends a burst, the project has it before the next read (a save in that gap keeps it)", () => {
+    let latest: Project | null = null;
+    const start: StoreState = { project: proj(codeOf("play 60")), selection: { trackId: "lead", regionIds: [] }, undo: [], redo: [] };
+    vi.useFakeTimers();
+    render(<Live start={start} onRender={(p) => { latest = p; }} />);
+    fireEvent.change(screen.getByLabelText("Code"), { target: { value: "play 70" } });
+    act(() => {
+      vi.advanceTimersByTime(APPLY_MS);
+      expect(latest!.regions[0].code!.source).toBe("play 70");
+    });
   });
 });

@@ -9,16 +9,10 @@ import { registerPendingEdit } from "../project/pendingEdits";
 import type { Action } from "../project/store";
 import type { Project, Region, Track } from "../project/types";
 import { GhostNotes, useGhost } from "./GhostNotes";
+import { newSeed } from "../code/ghost";
 
 export const APPLY_MS = 300;
 const PASS_OPTIONS = [1, 2, 4, 8];
-
-/** A seed that differs from `previous`. */
-export function newSeed(previous: number): number {
-  let s: number;
-  do s = 1 + Math.floor(Math.random() * 99_999); while (s === previous);
-  return s;
-}
 
 function parseError(source: string): CodeError | Error | null {
   try {
@@ -71,7 +65,7 @@ export function CodeEditor({ project, region, track, dispatch }: {
     setDraft(value);
     pending.current = true;
     if (timer.current) clearTimeout(timer.current);
-    timer.current = setTimeout(() => flushRef.current(false), APPLY_MS);
+    timer.current = setTimeout(() => flushRef.current(true), APPLY_MS);
   };
 
   const status = (() => {

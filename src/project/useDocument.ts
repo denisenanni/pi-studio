@@ -120,7 +120,6 @@ export function useDocument(opts: {
   }, [pushRecent]);
 
   const saveAs = useCallback(async (): Promise<boolean> => {
-    flushPendingEdits();   // what is typed is in the song before it is written
     const target = await save({
       title: "Save Song",
       defaultPath: `${live.current.project.name || "Untitled"}.${FILE_EXT}`,
@@ -183,7 +182,7 @@ export function useDocument(opts: {
     project: live.current.project,
     ask: message,
     title: "Export as Sonic Pi Code",
-    sentence: "The Sonic Pi export does not include these code regions yet",
+    sentence: (n) => (n === 1 ? "The Sonic Pi export does not include this code region yet" : "The Sonic Pi export does not include these code regions yet"),
     pickPath: () => save({ title: "Export as Sonic Pi Code", defaultPath: `${baseName()}.rb`, filters: [{ name: "Sonic Pi code", extensions: ["rb"] }] }),
     write: (target) => invoke("save_text_file", { path: target, contents: exportRb(live.current.project) }),
     onMessage: (text, error) => live.current.onMessage(text, error),
@@ -193,7 +192,7 @@ export function useDocument(opts: {
     project: live.current.project,
     ask: message,
     title: "Export as MIDI File",
-    sentence: "The MIDI export does not include these code regions",
+    sentence: (n) => (n === 1 ? "The MIDI export does not include this code region" : "The MIDI export does not include these code regions"),
     pickPath: () => save({ title: "Export as MIDI File", defaultPath: `${baseName()}.mid`, filters: [{ name: "MIDI file", extensions: ["mid"] }] }),
     write: (target) => invoke("save_binary_file", { path: target, bytes: Array.from(exportMidi(live.current.project)) }),
     onMessage: (text, error) => live.current.onMessage(text, error),
@@ -377,6 +376,7 @@ export function useDocument(opts: {
   // Autosave while there are unsaved changes.
   useEffect(() => {
     const id = window.setInterval(() => {
+      flushPendingEdits();   // typed text is in the recovery file too
       if (!dirtyRef.current) return;
       const a: Autosave = { path: pathRef.current, savedAt: new Date().toISOString(), file: serializeProject(live.current.project) };
       void invoke("autosave_write", { contents: JSON.stringify(a) }).catch(() => {});

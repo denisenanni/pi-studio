@@ -17,9 +17,10 @@ export function codeRegionNames(p: Project): string[] {
 }
 
 /** Before an export that cannot carry the song's code regions: name the ones it leaves out and ask.
- *  `sentence` says what the export does not include. True when nothing is left out, or the user continues. */
-export async function confirmLeftOut(ask: Ask, p: Project, title: string, sentence: string): Promise<boolean> {
+ *  `sentence` says what the export does not include, for one region or for several (by the count).
+ *  True when nothing is left out, or the user continues. */
+export async function confirmLeftOut(ask: Ask, p: Project, title: string, sentence: (count: number) => string): Promise<boolean> {
   const names = codeRegionNames(p);
   if (names.length === 0) return true;
-  return confirmContinue(ask, title, `${sentence}: ${names.join(", ")}.\n\nExport without them?`);
+  return confirmContinue(ask, title, `${sentence(names.length)}: ${names.join(", ")}.\n\nExport without them?`);
 }

@@ -10,7 +10,7 @@ export type ExportDeps = {
   ask: Ask;
   title: string;
   /** What the export does not include, for the warning: "The MIDI export does not include these code regions". */
-  sentence: string;
+  sentence: (count: number) => string;
   /** The save dialog; null when cancelled. */
   pickPath: () => Promise<string | null>;
   write: (path: string) => Promise<void>;

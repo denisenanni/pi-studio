@@ -15,7 +15,7 @@ import { restartWithMessages } from "../engine/restart";
 import { exportRb } from "./exportRb";
 import { exportMidi, importMidi } from "./midiFile";
 import { bounceBusy, bounceNotices, bounceStart } from "../engine/transport";
-import { confirmContinue } from "./warnings";
+import { confirmContinue, confirmLeftOut } from "./warnings";
 import { exportAudio as runExportAudio } from "./bounce";
 
 const RECENT_KEY = "sx-recent";
@@ -175,7 +175,9 @@ export function useDocument(opts: {
   const baseName = () => (live.current.project.name.replace(/[^\w\- ]+/g, "").trim() || "song");
 
   const exportCode = useCallback(async () => {
-    const target = await save({ title: "Export as Sonic Pi Code", defaultPath: `${baseName()}.rb`, filters: [{ name: "Sonic Pi code", extensions: ["rb"] }] });
+    const title = "Export as Sonic Pi Code";
+    if (!(await confirmLeftOut(message, live.current.project, title, "The Sonic Pi export does not include these code regions yet"))) return;
+    const target = await save({ title, defaultPath: `${baseName()}.rb`, filters: [{ name: "Sonic Pi code", extensions: ["rb"] }] });
     if (!target) return;
     try {
       await invoke("save_text_file", { path: target, contents: exportRb(live.current.project) });

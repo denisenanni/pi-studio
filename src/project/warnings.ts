@@ -15,3 +15,11 @@ export async function confirmContinue(ask: Ask, title: string, text: string): Pr
 export function codeRegionNames(p: Project): string[] {
   return p.regions.filter((r) => r.code !== undefined).map((r) => r.name);
 }
+
+/** Before an export that cannot carry the song's code regions: name the ones it leaves out and ask.
+ *  `sentence` says what the export does not include. True when nothing is left out, or the user continues. */
+export async function confirmLeftOut(ask: Ask, p: Project, title: string, sentence: string): Promise<boolean> {
+  const names = codeRegionNames(p);
+  if (names.length === 0) return true;
+  return confirmContinue(ask, title, `${sentence}: ${names.join(", ")}.\n\nExport without them?`);
+}

@@ -4,7 +4,7 @@
 import { newId, TRACK_COLORS, type CodeRegion, type Project, type Region, type Track } from "./types";
 
 export const FILE_FORMAT = "pistudio";
-export const FILE_VERSION = 2;   // 2: code regions (`region.code`). Version 1 builds refuse it as newer.
+export const FILE_VERSION = 3;   // 2: code regions (`region.code`). 3: a split's `code.offsetBars`. Older builds refuse 3 as newer.
 export const FILE_EXT = "pistudio";
 
 /** The extension of a file name (lowercase), or "" when it has none. A bare ".name" has no extension. */
@@ -53,7 +53,8 @@ const renamedSynth = (name: string): string =>
 function parseCode(v: Record<string, unknown>): CodeRegion | null {
   if (typeof v.source !== "string") return null;
   const seed = typeof v.seed === "number" && Number.isSafeInteger(v.seed) && v.seed >= 0 ? v.seed : 0;
-  return { source: v.source, valid: typeof v.valid === "string" ? v.valid : null, seed };
+  const offset = typeof v.offsetBars === "number" && Number.isFinite(v.offsetBars) && v.offsetBars > 0 ? v.offsetBars : undefined;
+  return { source: v.source, valid: typeof v.valid === "string" ? v.valid : null, seed, ...(offset !== undefined ? { offsetBars: offset } : {}) };
 }
 
 /** Parse a project file; fills defaults for anything missing so older/odd files still open.

@@ -156,3 +156,105 @@ describe("song", () => {
     expect(after.undo).toHaveLength(start.undo.length + 1);
   });
 });
+
+describe("code regions under edits (task 7)", () => {
+  const code = { source: "play 60", valid: "play 60", seed: 99 };
+  const withCode = (): Project => project(
+    [synthTrack("lead"), synthTrack("bass")],
+    [
+      region("c", "lead", 0, 4, notePattern(1, []), { code }),
+      region("n", "lead", 6, 2, notePattern(1, [note(0, 60)])),
+    ],
+  );
+  const byId = (s: StoreState, id: string) => s.project.regions.find((r) => r.id === id)!;
+
+  it("split keeps the code and the seed on both halves; the right half continues from the cut", () => {
+    const s = run(state(withCode()), { type: "splitRegions", regionIds: ["c"], atBar: 1 });
+    expect(byId(s, "c").code).toEqual(code);   // the left half keeps the code as it was
+    const right = s.project.regions.find((r) => r.id !== "c" && r.startBar === 1)!;
+    expect(right.code).toEqual({ ...code, offsetBars: 1 });
+    expect(right.lengthBars).toBe(3);
+    expect(right.patternOffset).toBeUndefined();   // a code region's phase is its code offset, not the pattern's
+  });
+
+  it("splitting the right half again adds up the offsets", () => {
+    const once = run(state(withCode()), { type: "splitRegions", regionIds: ["c"], atBar: 1 });
+    const right = once.project.regions.find((r) => r.id !== "c" && r.startBar === 1)!;
+    const twice = run(once, { type: "splitRegions", regionIds: [right.id], atBar: 2 });
+    const last = twice.project.regions.find((r) => r.startBar === 2)!;
+    expect(last.code).toEqual({ ...code, offsetBars: 2 });
+  });
+
+  it("duplicating a code region keeps its code and seed", () => {
+    const s = run(state(withCode()), { type: "duplicateRegions", regionIds: ["c"] });
+    const copy = s.project.regions.find((r) => r.id !== "c" && r.code)!;
+    expect(copy.code).toEqual(code);
+  });
+
+  it("a copy made by ⌥-drag keeps the seed", () => {
+    const s = run(state(withCode()), { type: "moveRegions", regionIds: ["c"], deltaBars: 8, copy: true });
+    const copy = s.project.regions.find((r) => r.id !== "c" && r.code)!;
+    expect(copy.code?.seed).toBe(99);
+  });
+
+  it("the piano roll can never add notes to a code region, but its length (the pass) can change", () => {
+    const s = run(state(withCode()), { type: "updatePattern", regionId: "c", pattern: notePattern(1, [note(0, 60)]) });
+    expect(byId(s, "c").pattern.notes).toEqual([]);
+    const longer = run(state(withCode()), { type: "updatePattern", regionId: "c", pattern: { ...notePattern(2, []) } });
+    expect(byId(longer, "c").pattern.bars).toBe(2);
+    expect(byId(longer, "c").code).toEqual(code);
+  });
+
+  it("the piano roll still adds notes to an ordinary region", () => {
+    const s = run(state(withCode()), { type: "updatePattern", regionId: "n", pattern: notePattern(1, [note(4, 62)]) });
+    expect(byId(s, "n").pattern.notes.map((n) => n.note)).toEqual([62]);
+  });
+
+  it("a take over a code region keeps the region and goes whole to a new '<track> (take)' track", () => {
+    const take = { startBar: 1, lengthBars: 2, name: "Take 1", pattern: notePattern(2, [note(0, 70)]) };
+    const s = run(state(withCode()), { type: "recordTakes", takes: [{ trackId: "lead", take }], mode: "merge" });
+    expect(byId(s, "c").code).toEqual(code);             // the code region survives, untouched
+    expect(byId(s, "c").lengthBars).toBe(4);
+    const newTrack = s.project.tracks.find((t) => t.name === "lead (take)")!;
+    expect(newTrack).toBeDefined();
+    expect(newTrack.synth).toBe("beep");                  // the same instrument …
+    expect(newTrack.volumeDb).toBe(s.project.tracks.find((t) => t.id === "lead")!.volumeDb);   // … and channel settings
+    const placed = s.project.regions.find((r) => r.trackId === newTrack.id)!;
+    expect(placed.startBar).toBe(1);
+    expect(placed.pattern.notes.map((n) => n.note)).toEqual([70]);
+    expect(s.project.tracks.findIndex((t) => t.id === newTrack.id)).toBe(s.project.tracks.findIndex((t) => t.id === "lead") + 1);
+  });
+
+  it("a take over a code region in replace mode also goes to the new track", () => {
+    const take = { startBar: 1, lengthBars: 2, name: "Take 1", pattern: notePattern(2, [note(0, 70)]) };
+    const s = run(state(withCode()), { type: "recordTakes", takes: [{ trackId: "lead", take }], mode: "replace" });
+    expect(byId(s, "c").code).toEqual(code);
+    expect(s.project.tracks.some((t) => t.name === "lead (take)")).toBe(true);
+  });
+
+  it("a take that misses the code region merges as before (no new track)", () => {
+    const take = { startBar: 8, lengthBars: 1, name: "Take 1", pattern: notePattern(1, [note(0, 70)]) };
+    const s = run(state(withCode()), { type: "recordTakes", takes: [{ trackId: "lead", take }], mode: "merge" });
+    expect(s.project.tracks).toHaveLength(2);
+    expect(byId(s, "c").code).toEqual(code);
+  });
+
+  it("duplicating a track copies its code regions with the same code and seed", () => {
+    const s = run(state(withCode()), { type: "duplicateTrack", trackId: "lead" });
+    const copy = s.project.regions.find((r) => r.trackId !== "lead" && r.code)!;
+    expect(copy.code).toEqual(code);
+  });
+});
+
+describe("record over a code region: two takes on one track (review of task 7)", () => {
+  it("two takes on the same track over its code region share one new '(take)' track", () => {
+    const code = { source: "play 60", valid: "play 60", seed: 1 };
+    const p = project([synthTrack("lead")], [region("c", "lead", 0, 8, notePattern(1, []), { code })]);
+    const take = (startBar: number) => ({ startBar, lengthBars: 1, name: "Take", pattern: notePattern(1, [note(0, 70)]) });
+    const s = run(state(p), { type: "recordTakes", takes: [{ trackId: "lead", take: take(1) }, { trackId: "lead", take: take(3) }], mode: "merge" });
+    expect(s.project.tracks.filter((t) => t.name === "lead (take)")).toHaveLength(1);
+    const copy = s.project.tracks.find((t) => t.name === "lead (take)")!;
+    expect(s.project.regions.filter((r) => r.trackId === copy.id).map((r) => r.startBar).sort()).toEqual([1, 3]);
+    expect(s.project.regions.find((r) => r.id === "c")?.code).toEqual(code);
+  });
+});

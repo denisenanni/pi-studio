@@ -3,7 +3,7 @@
 
 import type { Project } from "./types";
 
-type Ask = (text: string, opts: { title: string; kind: "warning"; buttons: { ok: string; cancel: string } }) => Promise<string>;
+export type Ask = (text: string, opts: { title: string; kind: "warning"; buttons: { ok: string; cancel: string } }) => Promise<string>;
 
 /** Show `text` with Continue and Cancel; true only when the user continues. */
 export async function confirmContinue(ask: Ask, title: string, text: string): Promise<boolean> {

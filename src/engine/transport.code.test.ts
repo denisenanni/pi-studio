@@ -215,3 +215,21 @@ describe("bounceNotices waits in a bounded way", () => {
     }
   });
 });
+
+describe("a split code region plays on (task 7)", () => {
+  it("the right half's timed notes are the whole region's notes after the cut, moved to start at its own bar 0", async () => {
+    const { transport } = await freshEngine();
+    const { randomTable } = await import("../code/randomTable");
+    // A table that varies, so the pitches show which draws a half plays (the constant one hides it).
+    tauri.handlers.random_table = () => Array.from({ length: STREAM_LENGTH }, (_, i) => ((i * 0.618) % 1));
+    await randomTable.load();
+    const code = { source: "4.times do\n  play rrand_i(40, 80)\n  sleep 1\nend", valid: "4.times do\n  play rrand_i(40, 80)\n  sleep 1\nend", seed: 7 };
+    const whole = region("w", "t1", 0, 4, notePattern(1, []), { code });
+    const right = region("r", "t1", 2, 2, notePattern(1, []), { code: { ...code, offsetBars: 2 } });
+    const snap = transport.buildSnapshot(project([synthTrack("t1")], [whole, right]));
+    const [w, r] = snap.tracks[0].regions;
+    const afterCut = (w.timed ?? []).filter((t) => t.offsetBars >= 2).map((t) => [t.offsetBars - 2, t.note]);
+    expect(r.timed?.map((t) => [t.offsetBars, t.note])).toEqual(afterCut);
+    expect(afterCut.length).toBeGreaterThan(0);
+  });
+});

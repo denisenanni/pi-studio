@@ -55,7 +55,9 @@ export type Track = {
 
 /** A code region's Sonic Pi code (see src/code). `valid` is the last source that parsed: it is what
  *  plays while `source` has an error. `seed` is the region's stored random seed. */
-export type CodeRegion = { source: string; valid: string | null; seed: number };
+/** `offsetBars`: where this region's code starts, in bars from the original region's start (a split's
+ *  right half; absent or 0 for a region that was never split). */
+export type CodeRegion = { source: string; valid: string | null; seed: number; offsetBars?: number };
 
 export type Region = {
   id: string;

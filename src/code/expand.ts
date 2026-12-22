@@ -45,6 +45,10 @@ export type ExpandInput = {
   passBeats: number;
   /** The region's length, in beats. */
   regionBeats: number;
+  /** Where this region's code starts, in beats from the original region's start (a split's right half
+   *  has it; 0 otherwise). The code runs from pass 0 as if the region had never been cut, and only the
+   *  notes from this point on are kept, moved to start at 0. */
+  offsetBeats?: number;
   /** The track's synth: the one a region starts on (`use_synth` changes it within the code). */
   synth: string;
   /** The random table, or null while it loads. */
@@ -63,7 +67,7 @@ export function clearExpansionCache(): void {
 }
 
 export function expandRegion(input: ExpandInput): Expansion {
-  const key = JSON.stringify([input.valid, input.seed, input.passBeats, input.regionBeats, input.synth, input.table !== null,
+  const key = JSON.stringify([input.valid, input.seed, input.passBeats, input.regionBeats, input.offsetBeats ?? 0, input.synth, input.table !== null,
     input.eventBudget ?? MAX_REGION_EVENTS, input.stepBudget ?? MAX_REGION_STEPS]);
   const hit = cache.get(key);
   if (hit) return hit;
@@ -89,7 +93,9 @@ function compute(i: ExpandInput): Expansion {
   const program = compile(i.valid);
   const state = newRunState(new SpRandom(i.table, i.seed));
   state.synth = i.synth;
-  const passes = Math.max(1, Math.ceil(i.regionBeats / i.passBeats - TOL));
+  const cutAt = i.offsetBeats ?? 0;
+  const whole = cutAt + i.regionBeats;   // the code's own timeline, from the original start
+  const passes = Math.max(1, Math.ceil(whole / i.passBeats - TOL));
 
   for (let k = 0; k < passes; k++) {
     if (out.steps >= stepBudget) {   // >=: with no budget left, no pass runs
@@ -100,11 +106,14 @@ function compute(i: ExpandInput): Expansion {
     out.steps += r.steps;
     // A pass that waits for the table is not an error; any other error silences only that pass's own
     // notes. The notes carried in from the pass before (and an overrun's notes that fit) still play.
+    // A pass that ends before the cut still runs (its draws come first), but its errors and events are
+    // not this region's: only the passes that reach the region's own time report and play.
+    const touches = (k + 1) * i.passBeats > cutAt + TOL;
     if (r.needsTable) out.status = "loading";
-    else if (r.error) out.passErrors.push({ pass: k, message: r.error.message });
+    else if (r.error && touches) out.passErrors.push({ pass: k, message: r.error.message });
     const offset = k * i.passBeats;
     const reported = new Set<string>();
-    for (const e of r.events) {
+    for (const e of touches ? r.events : []) {
       const problem = eventProblem(e);
       if (problem) {
         // Only this event is dropped; the pass's other notes play. Each message is reported once per pass.
@@ -116,8 +125,8 @@ function compute(i: ExpandInput): Expansion {
       }
       if (e.kind !== "note") continue;
       const beat = offset + e.beat;
-      if (beat >= i.regionBeats - TOL) continue;   // starts past the region end
-      out.events.push(placed(e, beat, i.regionBeats));
+      if (beat < cutAt - TOL || beat >= whole - TOL) continue;   // before this region's start, or past its end
+      out.events.push(placed(e, beat - cutAt, i.regionBeats));
       if (out.events.length > eventBudget) {
         out.error = eventBudget < MAX_REGION_EVENTS
           ? `the song's note limit is used up: this region had ${eventBudget} notes left and needs more; the region is silent`

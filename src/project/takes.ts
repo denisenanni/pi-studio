@@ -42,6 +42,11 @@ export function expand(r: { startBar: number; lengthBars: number; patternOffset?
 
 const stepsPerBar = (p: Pattern) => p.steps / p.bars;
 
+/** Whether a region sounds anywhere under the take (the same test `placeTake` uses for overlaps). */
+export function overlapsTake(r: Region, take: Take): boolean {
+  return r.startBar < take.startBar + take.lengthBars - EPS && r.startBar + r.lengthBars > take.startBar + EPS;
+}
+
 /** Result: regions to remove and the region to add (selected afterwards). */
 export function placeTake(existing: Region[], trackId: string, take: Take, mode: RecMode): { remove: string[]; add: Region } {
   const tStart = take.startBar;

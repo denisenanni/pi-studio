@@ -42,9 +42,25 @@ describe(".pistudio save / load", () => {
     expect(p.regions[0].code).toBeUndefined();
     expect(p.regions[1].code).toEqual({ source: "play 62", valid: "play 62", seed: 9 });
   });
-  it("the format version is 2, and a build that only reads version 1 refuses a version 2 song", () => {
-    expect(FILE_VERSION).toBe(2);
-    expect(() => parseProject(serializeProject(makeDemoProject()), 1)).toThrow(/newer PiStudio/);
+  it("the format version is 3, and a build that only reads version 2 refuses a version 3 song", () => {
+    expect(FILE_VERSION).toBe(3);
+    expect(() => parseProject(serializeProject(makeDemoProject()), 2)).toThrow(/newer PiStudio/);
+  });
+  it("keeps a split's offset: the right half's code starts that many bars in, and it is saved", () => {
+    const p = makeDemoProject();
+    const track = p.tracks[0];
+    p.regions.push({
+      id: "right", trackId: track.id, name: "Code", startBar: 2, lengthBars: 2,
+      pattern: { steps: 16, bars: 1, notes: [], activeSteps: Array(16).fill(false), stepParams: {}, stepRrandParams: {}, repeatGroups: [] },
+      code: { source: "play 60", valid: "play 60", seed: 4, offsetBars: 1.5 },
+    });
+    expect(parseProject(serializeProject(p)).regions.find((r) => r.id === "right")?.code?.offsetBars).toBe(1.5);
+  });
+  it("a version 2 song still opens: its code regions have no offset (they start at the beginning)", () => {
+    const text = JSON.stringify({ format: FILE_FORMAT, version: 2, project: { tracks: [{ id: "t" }], regions: [
+      { id: "r", trackId: "t", startBar: 0, lengthBars: 1, pattern: {}, code: { source: "play 60", valid: "play 60", seed: 1 } },
+    ] } });
+    expect(parseProject(text).regions[0].code?.offsetBars).toBeUndefined();
   });
   it("fills defaults for missing fields and drops regions of unknown tracks", () => {
     const p = parseProject(JSON.stringify({

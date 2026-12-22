@@ -186,3 +186,45 @@ describe("expansion: a region with no step budget left (review of M1.4 round 4)"
     expect(r.error).toMatch(/step budget \(0 steps\)/);
   });
 });
+
+describe("expansion: a split region (task 7)", () => {
+  // 8 notes in a 4-beat pass: notes at 0, 0.5, … 3.5 of each pass.
+  const code = "8.times do\n  play rrand_i(40, 80)\n  sleep 0.5\nend";
+  const onsets = (r: ReturnType<typeof run>) => r.events.map((e) => [e.beat, e.note]);
+
+  it("the two halves of a split make exactly the notes of the whole, cut in the middle of a pass", () => {
+    const whole = run({ valid: code, passBeats: 4, regionBeats: 8 });
+    const left = run({ valid: code, passBeats: 4, regionBeats: 3 });
+    const right = run({ valid: code, passBeats: 4, regionBeats: 5, offsetBeats: 3 });
+    const halves = [...onsets(left), ...right.events.map((e) => [e.beat + 3, e.note])];
+    expect(halves).toEqual(onsets(whole));
+    expect(right.events[0].beat).toBe(0);   // the note at beat 3, which is the cut, starts the right half
+  });
+
+  it("a note exactly at the cut belongs to the right half, once", () => {
+    const loop = "4.times do\n  play 60\n  sleep 1\nend";
+    const whole = run({ valid: loop, passBeats: 4, regionBeats: 4 });
+    const right = run({ valid: loop, passBeats: 4, regionBeats: 2, offsetBeats: 1 });
+    expect(beats(whole)).toEqual([0, 1, 2, 3]);
+    expect(beats(right)).toEqual([0, 1]);   // the whole's notes at 1 and 2 (the cut is at 1), moved to start at 0
+  });
+});
+
+describe("expansion: a split's right half reports only what it plays (review of task 7)", () => {
+  it("an error in a pass before the cut is not the right half's notice", () => {
+    // Pass 0 fails at run time; pass 1 is fine. The right half starts at beat 2 (pass 1).
+    const code = "play 60\nsleep 1\nif tick == 0\n  x = 1 / 0\nend";
+    const whole = run({ valid: code, passBeats: 2, regionBeats: 4 });
+    const right = run({ valid: code, passBeats: 2, regionBeats: 2, offsetBeats: 2 });
+    expect(whole.passErrors.map((e) => e.pass)).toEqual([0]);
+    expect(right.passErrors).toEqual([]);
+  });
+
+  it("a half whose pre-cut passes use up the step budget says so, rather than going silent", () => {
+    // Pass 0 and pass 1 come before the cut at beat 8; the budget runs out before the half's own pass.
+    const code = "play 60\nsleep 4";
+    const right = run({ valid: code, passBeats: 4, regionBeats: 4, offsetBeats: 8, stepBudget: 4 });
+    expect(right.events).toEqual([]);
+    expect(right.error).toMatch(/step budget \(4 steps\)/);
+  });
+});

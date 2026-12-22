@@ -15,7 +15,8 @@ import { restartWithMessages } from "../engine/restart";
 import { exportRb } from "./exportRb";
 import { exportMidi, importMidi } from "./midiFile";
 import { bounceBusy, bounceNotices, bounceStart } from "../engine/transport";
-import { confirmContinue, confirmLeftOut } from "./warnings";
+import { confirmContinue } from "./warnings";
+import { exportWithWarning } from "./exportFlows";
 import { exportAudio as runExportAudio } from "./bounce";
 
 const RECENT_KEY = "sx-recent";
@@ -174,25 +175,25 @@ export function useDocument(opts: {
 
   const baseName = () => (live.current.project.name.replace(/[^\w\- ]+/g, "").trim() || "song");
 
-  const exportCode = useCallback(async () => {
-    const title = "Export as Sonic Pi Code";
-    if (!(await confirmLeftOut(message, live.current.project, title, "The Sonic Pi export does not include these code regions yet"))) return;
-    const target = await save({ title, defaultPath: `${baseName()}.rb`, filters: [{ name: "Sonic Pi code", extensions: ["rb"] }] });
-    if (!target) return;
-    try {
-      await invoke("save_text_file", { path: target, contents: exportRb(live.current.project) });
-      live.current.onMessage(`Exported ${target.split("/").pop()}`);
-    } catch (err) { live.current.onMessage(`Export failed: ${String(err)}`, true); }
-  }, []);
+  const exportCode = useCallback(() => exportWithWarning({
+    project: live.current.project,
+    ask: message,
+    title: "Export as Sonic Pi Code",
+    sentence: "The Sonic Pi export does not include these code regions yet",
+    pickPath: () => save({ title: "Export as Sonic Pi Code", defaultPath: `${baseName()}.rb`, filters: [{ name: "Sonic Pi code", extensions: ["rb"] }] }),
+    write: (target) => invoke("save_text_file", { path: target, contents: exportRb(live.current.project) }),
+    onMessage: (text, error) => live.current.onMessage(text, error),
+  }), []);
 
-  const exportMid = useCallback(async () => {
-    const target = await save({ title: "Export as MIDI File", defaultPath: `${baseName()}.mid`, filters: [{ name: "MIDI file", extensions: ["mid"] }] });
-    if (!target) return;
-    try {
-      await invoke("save_binary_file", { path: target, bytes: Array.from(exportMidi(live.current.project)) });
-      live.current.onMessage(`Exported ${target.split("/").pop()}`);
-    } catch (err) { live.current.onMessage(`Export failed: ${String(err)}`, true); }
-  }, []);
+  const exportMid = useCallback(() => exportWithWarning({
+    project: live.current.project,
+    ask: message,
+    title: "Export as MIDI File",
+    sentence: "The MIDI export does not include these code regions",
+    pickPath: () => save({ title: "Export as MIDI File", defaultPath: `${baseName()}.mid`, filters: [{ name: "MIDI file", extensions: ["mid"] }] }),
+    write: (target) => invoke("save_binary_file", { path: target, bytes: Array.from(exportMidi(live.current.project)) }),
+    onMessage: (text, error) => live.current.onMessage(text, error),
+  }), []);
 
   /** File ▸ Export ▸ Song as Audio File: realtime bounce of the cycle range, else bar 1 → last region. */
   const exportAudio = useCallback(() => runExportAudio({

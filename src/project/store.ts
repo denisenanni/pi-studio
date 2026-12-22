@@ -2,7 +2,7 @@
 
 import { useCallback, useReducer } from "react";
 import { makeDemoProject } from "./demo";
-import { placeTake, type RecMode, type Take } from "./takes";
+import { overlapsTake, placeTake, type RecMode, type Take } from "./takes";
 import { emptyPattern, newId, TRACK_COLORS, type Pattern, type Project, type Region, type Track } from "./types";
 
 export type Selection = { trackId: string | null; regionIds: string[] };
@@ -58,6 +58,20 @@ function commit(state: StoreState, project: Project, selection = state.selection
     selection,
     undo: [...state.undo.slice(-(MAX_UNDO - 1)), state.project],
     redo: [],
+  };
+}
+
+/** A new track for a take recorded over a code region: the same instrument and channel settings, named
+ *  "<track> (take)". Mute and solo start off. */
+function takeTrack(src: Track, index: number): Track {
+  return {
+    ...structuredClone(src),
+    id: newId("trk"),
+    name: `${src.name} (take)`,
+    color: TRACK_COLORS[index % TRACK_COLORS.length],
+    mute: false,
+    solo: false,
+    fxChain: src.fxChain.map((f) => ({ ...structuredClone(f), id: newId("fx") })),
   };
 }
 
@@ -181,10 +195,13 @@ export function reducer(state: StoreState, action: Action): StoreState {
         if (cut < MIN_REGION_BARS || r.lengthBars - cut < MIN_REGION_BARS) return [r];
         changed = true;
         const left: Region = { ...r, lengthBars: cut };
-        const right: Region = {
-          ...structuredClone(r), id: newId("rgn"), startBar: action.atBar, lengthBars: r.lengthBars - cut,
-          patternOffset: (r.patternOffset ?? 0) + cut,
-        };
+        // A code region's right half keeps the code and seed, and continues from the cut (its offset
+        // counts from the original start, so splitting again adds up). Other regions keep the pattern phase.
+        const right: Region = r.code
+          ? { ...structuredClone(r), id: newId("rgn"), startBar: action.atBar, lengthBars: r.lengthBars - cut,
+              code: { ...r.code, offsetBars: (r.code.offsetBars ?? 0) + cut } }
+          : { ...structuredClone(r), id: newId("rgn"), startBar: action.atBar, lengthBars: r.lengthBars - cut,
+              patternOffset: (r.patternOffset ?? 0) + cut };
         newSel.push(right.id);
         return [left, right];
       });
@@ -210,7 +227,9 @@ export function reducer(state: StoreState, action: Action): StoreState {
       );
 
     case "updatePattern":
-      return commit(state, mapRegions(p, [action.regionId], (r) => ({ ...r, pattern: action.pattern })));
+      // A code region's notes come from its code: the piano roll may change its length (the pass), never its notes.
+      return commit(state, mapRegions(p, [action.regionId], (r) =>
+        r.code ? { ...r, pattern: { ...action.pattern, notes: [] } } : { ...r, pattern: action.pattern }));
 
     case "setMasterDb": {
       const next = { ...p, masterDb: action.db };
@@ -227,14 +246,27 @@ export function reducer(state: StoreState, action: Action): StoreState {
 
     case "recordTakes": {
       let regions = p.regions;
+      let tracks = p.tracks;
       const added: string[] = [];
+      let first: string | null = null;
+      const takeTracks = new Map<string, string>();   // a track's take track, made once per action
       for (const { trackId, take } of action.takes) {
-        const { remove, add } = placeTake(regions, trackId, take, action.mode);
+        let target = takeTracks.get(trackId) ?? trackId;
+        // A take over a code region never touches the region: the take goes whole to a new track.
+        const overCode = regions.some((r) => r.trackId === trackId && r.code !== undefined && overlapsTake(r, take));
+        const src = tracks.find((t) => t.id === trackId);
+        if (overCode && src && !takeTracks.has(trackId)) {
+          const copy = takeTrack(src, tracks.length);
+          tracks = [...tracks.slice(0, tracks.indexOf(src) + 1), copy, ...tracks.slice(tracks.indexOf(src) + 1)];
+          takeTracks.set(trackId, copy.id);
+          target = copy.id;
+        }
+        const { remove, add } = placeTake(regions, target, take, action.mode);
         regions = [...regions.filter((r) => !remove.includes(r.id)), add];
         added.push(add.id);
+        first ??= target;
       }
-      const first = action.takes[0]?.trackId ?? null;
-      return commit(state, { ...p, regions }, { trackId: first, regionIds: added });
+      return commit(state, { ...p, tracks, regions }, { trackId: first, regionIds: added });
     }
 
     case "importTracks": {

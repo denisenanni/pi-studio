@@ -67,7 +67,8 @@ function codeTimed(r: Region, t: Track, project: Project, budget: CodeBudget): S
   if (!code) return [];
   const exp = expandRegion({
     valid: code.valid, seed: code.seed, passBeats: r.pattern.bars * bpb, regionBeats: r.lengthBars * bpb,
-    synth: t.synth, table: randomTable.table(), eventBudget: budget.events, stepBudget: budget.steps,
+    offsetBeats: (code.offsetBars ?? 0) * bpb, synth: t.synth, table: randomTable.table(),
+    eventBudget: budget.events, stepBudget: budget.steps,
   });
   budget.events = Math.max(0, budget.events - exp.events.length);
   budget.steps = Math.max(0, budget.steps - exp.steps);

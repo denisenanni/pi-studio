@@ -8,6 +8,8 @@ import { useLive, type Live } from "./live";
 import { starterRegion, swapInstrument, trackFromLibrary } from "../project/dropDefaults";
 import { newTrackFx } from "./FxSlots";
 import { MAX_FX_PER_TRACK } from "../engine/mixer";
+import { STARTER_CODE } from "../code/ghost";
+import { CodeGhostPreview } from "./GhostNotes";
 import { REC_QUANTIZE_LABEL, type RecPreview, type RecQuantize } from "../project/useRecorder";
 import { REC_MODE_LABEL, type RecMode } from "../project/takes";
 
@@ -300,6 +302,12 @@ export function Tracks(props: TracksProps) {
     setMenu({ x: e.clientX, y: e.clientY, trackId: r.trackId, regionIds: ids });
   };
 
+  /** A code region on a synth track, after its last region, with the starter code. */
+  const addCodeRegion = (trackId: string) => {
+    const end = Math.max(0, ...regions.filter((r) => r.trackId === trackId).map((r) => r.startBar + r.lengthBars));
+    dispatch({ type: "addCodeRegion", trackId, startBar: Math.ceil(end), lengthBars: 4, source: STARTER_CODE, seed: 1 + Math.floor(Math.random() * 99_999) });
+  };
+
   const addEmptyRegion = (e: React.MouseEvent, t: Track) => {
     const start = Math.max(0, Math.floor(barAt(e.clientX)));
     dispatch({ type: "addRegion", trackId: t.id, startBar: start, lengthBars: 1, pattern: emptyPattern(1) });
@@ -322,6 +330,8 @@ export function Tracks(props: TracksProps) {
       {menu && (
         <ContextMenu x={menu.x} y={menu.y} onClose={() => setMenu(null)} items={[
           ...(menu.regionIds?.length ? regionMenuItems(menu.regionIds) : []),
+          ...(project.tracks.find((t) => t.id === menu.trackId)?.kind === "synth"
+            ? [{ label: "New Code Region", run: () => addCodeRegion(menu.trackId) }] : []),
           { label: "Rename Track", run: () => setRenamingId(menu.trackId) },
           { label: "Duplicate Track", run: () => dispatch({ type: "duplicateTrack", trackId: menu.trackId }) },
           { label: "Delete Track", shortcut: "⌘⌫", danger: true, run: () => dispatch({ type: "deleteTrack", trackId: menu.trackId }) },
@@ -437,6 +447,7 @@ export function Tracks(props: TracksProps) {
                       region={r}
                       track={t}
                       barPx={barPx}
+                      beatsPerBar={beatsPerBar}
                       selected={selection.regionIds.includes(r.id)}
                       muted={t.mute || (anySolo && !t.solo)}
                       offsetX={dragging ? view!.dxBars * barPx : 0}
@@ -599,9 +610,9 @@ function TrackHeader({ track, selected, dimmed, dispatch, onMenu, renaming, onRe
 }
 
 const RegionBlock = memo(function RegionBlock({
-  region, track, barPx, selected, muted, offsetX, offsetY, lengthOverride, ghost, leaveCopy, onPointerDown, onDoubleClick, onContextMenu,
+  region, track, barPx, beatsPerBar, selected, muted, offsetX, offsetY, lengthOverride, ghost, leaveCopy, onPointerDown, onDoubleClick, onContextMenu,
 }: {
-  region: Region; track: Track; barPx: number; selected: boolean; muted: boolean;
+  region: Region; track: Track; barPx: number; beatsPerBar: number; selected: boolean; muted: boolean;
   offsetX: number; offsetY: number; lengthOverride?: number; ghost: boolean; leaveCopy: boolean;
   onPointerDown: (e: React.PointerEvent, r: Region) => void;
   onDoubleClick: () => void;
@@ -613,7 +624,9 @@ const RegionBlock = memo(function RegionBlock({
   const preview = (
     <>
       <div className="sx-region-title">{region.name}</div>
-      <PatternPreview pattern={region.pattern} kind={track.kind} lengthBars={lengthBars} offsetBars={region.patternOffset ?? 0} widthPx={w} />
+      {region.code
+        ? <CodeGhostPreview region={region} track={track} beatsPerBar={beatsPerBar} lengthBars={lengthBars} widthPx={w} />
+        : <PatternPreview pattern={region.pattern} kind={track.kind} lengthBars={lengthBars} offsetBars={region.patternOffset ?? 0} widthPx={w} />}
     </>
   );
   return (

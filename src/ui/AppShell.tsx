@@ -25,6 +25,9 @@ import { useEngineStatus } from "./useEngineStatus";
 import { restartWithMessages } from "../engine/restart";
 import { useProjectStore } from "../project/store";
 import { usePlayback } from "../project/usePlayback";
+import { flushPendingEdits } from "../project/pendingEdits";
+import { isTypingTarget } from "./keyTarget";
+import { CodeEditor } from "./CodeEditor";
 import { subscribePlaybackNotice } from "../engine/notice";
 import "./theme.css";
 
@@ -126,13 +129,18 @@ export function AppShell() {
   const onEditCommand = useCallback((id: "undo" | "redo" | "select-all") => {
     const el = document.activeElement;
     const inText = el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement;
+    // The code text keeps its own undo: the app's (one step per typing burst) applies there.
+    const inCode = el instanceof HTMLElement && el.dataset.codeText !== undefined;
     if (id === "select-all") {
       if (inText) (el as HTMLInputElement).select();
       else dispatch({ type: "selectRegions", regionIds: projectRef.current.regions.map((r) => r.id) });
-    } else if (inText) {
+    } else if (inText && !inCode) {
       document.execCommand(id);
-    } else if (id === "undo") undo();
-    else redo();
+    } else {
+      flushPendingEdits();   // what is typed is one step before the undo or redo
+      if (id === "undo") undo();
+      else redo();
+    }
   }, [dispatch, undo, redo]);
   const projectRef = useRef(project);
   projectRef.current = project;
@@ -178,7 +186,7 @@ export function AppShell() {
         if (e.key === "Escape") bounceCancel();
         return;
       }
-      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) return;
+      if (isTypingTarget(e.target)) return;   // typing is text, not a shortcut or a note
       const k = e.key.toLowerCase();
       const sel = selection.regionIds;
       if (e.metaKey) {
@@ -353,7 +361,8 @@ export function AppShell() {
                     Stretch to pattern length
                   </label>
                 )}
-                {selectedTrack?.kind === "synth" && <SynthPanel track={selectedTrack} dispatch={dispatch} />}
+                {selectedTrack?.kind === "synth" && <SynthPanel track={selectedTrack} dispatch={dispatch}
+                  codeRegions={project.regions.some((r) => r.trackId === selectedTrack.id && r.code !== undefined)} />}
                 {selectedTrack && <FxSlots track={selectedTrack} dispatch={dispatch} />}
                 <div style={{ flex: 1, display: "flex", minHeight: 0 }}>
                   {selectedTrack && (
@@ -393,7 +402,9 @@ export function AppShell() {
               <div className={`sx-resize-h ${bottom.dragging ? "dragging" : ""}`} {...bottom.handleProps} />
               <section className="sx-panel sx-editor" style={{ height: bottom.size }}>
                 {panels.editor ? (
-                  <Editor project={project} region={editRegion} track={editTrack} dispatch={dispatch} playhead={playhead} />
+                  editRegion?.code && editTrack
+                    ? <CodeEditor key={editRegion.id} project={project} region={editRegion} track={editTrack} dispatch={dispatch} />
+                    : <Editor project={project} region={editRegion} track={editTrack} dispatch={dispatch} playhead={playhead} />
                 ) : panels.keyboard ? (
                   <KeyboardPanel targetName={recordTargets.map((t) => t.name).join(", ") || null} armed={armedTracks.length > 0} />
                 ) : (

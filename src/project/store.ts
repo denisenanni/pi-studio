@@ -2,6 +2,7 @@
 
 import { useCallback, useReducer } from "react";
 import { makeDemoProject } from "./demo";
+import { parse } from "../code/parser";
 import { overlapsTake, placeTake, type RecMode, type Take } from "./takes";
 import { emptyPattern, newId, TRACK_COLORS, type Pattern, type Project, type Region, type Track } from "./types";
 
@@ -34,6 +35,10 @@ export type Action =
   | { type: "duplicateRegions"; regionIds: string[] }
   | { type: "deleteRegions"; regionIds: string[] }
   | { type: "updatePattern"; regionId: string; pattern: Pattern }
+  // code regions (the code editor)
+  | { type: "setCode"; regionId: string; source: string }
+  | { type: "setCodeSeed"; regionId: string; seed: number }
+  | { type: "addCodeRegion"; trackId: string; startBar: number; lengthBars: number; source: string; seed: number }
   /** One take per track, all placed in one undoable edit. */
   | { type: "recordTakes"; takes: { trackId: string; take: Take }[]; mode: RecMode }
   | { type: "importTracks"; tracks: Track[]; regions: Region[]; bpm?: number | null; timeSignature?: [number, number] | null }
@@ -49,6 +54,16 @@ export type Action =
   | { type: "load"; project: Project };
 
 const MAX_UNDO = 100;
+
+/** Whether `source` parses. The last source that did is the one that plays. */
+function parses(source: string): boolean {
+  try {
+    parse(source);
+    return true;
+  } catch {
+    return false;
+  }
+}
 const MIN_REGION_BARS = 0.25;
 
 function commit(state: StoreState, project: Project, selection = state.selection): StoreState {
@@ -230,6 +245,29 @@ export function reducer(state: StoreState, action: Action): StoreState {
       // A code region's notes come from its code: the piano roll may change its length (the pass), never its notes.
       return commit(state, mapRegions(p, [action.regionId], (r) =>
         r.code ? { ...r, pattern: { ...action.pattern, notes: [] } } : { ...r, pattern: action.pattern }));
+
+    case "setCode": {
+      const r = p.regions.find((x) => x.id === action.regionId);
+      if (!r?.code || r.code.source === action.source) return state;
+      return commit(state, mapRegions(p, [action.regionId], (x) => ({
+        ...x,
+        code: { ...x.code!, source: action.source, valid: parses(action.source) ? action.source : x.code!.valid },
+      })));
+    }
+
+    case "setCodeSeed":
+      return commit(state, mapRegions(p, [action.regionId], (x) => (x.code ? { ...x, code: { ...x.code, seed: action.seed } } : x)));
+
+    case "addCodeRegion": {
+      const t = p.tracks.find((x) => x.id === action.trackId);
+      if (!t || t.kind !== "synth") return state;
+      const r: Region = {
+        id: newId("rgn"), trackId: action.trackId, name: "Code", startBar: action.startBar, lengthBars: action.lengthBars,
+        pattern: emptyPattern(1),
+        code: { source: action.source, valid: parses(action.source) ? action.source : null, seed: action.seed },
+      };
+      return commit(state, { ...p, regions: [...p.regions, r] }, { trackId: r.trackId, regionIds: [r.id] });
+    }
 
     case "setMasterDb": {
       const next = { ...p, masterDb: action.db };

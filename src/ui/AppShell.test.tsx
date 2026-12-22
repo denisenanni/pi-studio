@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // Component tests: the whole app renders with Tauri mocked. A failed engine start is retried
 // five times, 1.5 s apart, before the status turns to error, so these tests wait for that.
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { tauri } from "../test/tauri";
 import { fakeEngineBackend } from "../test/engine";
@@ -26,6 +26,36 @@ function failingEngine() {
 }
 
 describe("AppShell", () => {
+  it("space typed in a text field is text: it does not start playback, but on the page it does", async () => {
+    answerStartup();
+    render(<AppShell />);
+    const field = document.createElement("textarea");
+    document.body.appendChild(field);
+    fireEvent.keyDown(field, { key: " " });
+    await act(async () => { await new Promise((r) => setTimeout(r, 30)); });
+    expect(tauri.callsTo("transport_play")).toHaveLength(0);
+    field.remove();
+    fireEvent.keyDown(document.body, { key: " " });   // the control: the same key on the page plays
+    await waitFor(() => expect(tauri.callsTo("transport_play").length).toBeGreaterThan(0));
+  });
+
+  it("a new code region opens in the code editor; undo from its text takes back the typed burst and keeps the region", async () => {
+    answerStartup();
+    render(<AppShell />);
+    const header = document.querySelector(".sx-track-headers")!;
+    fireEvent.contextMenu(within(header as HTMLElement).getByText("Lead"));
+    fireEvent.click(screen.getByText("New Code Region"));
+    fireEvent.doubleClick(screen.getByText("Code", { selector: ".sx-region-title" }));
+    const area = (await screen.findByLabelText("Code")) as HTMLTextAreaElement;
+    const starter = area.value;
+    fireEvent.change(area, { target: { value: "play 61" } });
+    await act(async () => { await new Promise((r) => setTimeout(r, 350)); });   // the 300 ms apply
+    (screen.getByLabelText("Code") as HTMLTextAreaElement).focus();   // the undo comes from the text
+    act(() => tauri.emit("menu", "undo"));
+    expect((screen.getByLabelText("Code") as HTMLTextAreaElement).value).toBe(starter);
+    expect(screen.getByText("Code", { selector: ".sx-region-title" })).toBeTruthy();
+  });
+
   it("shows a playback notice as an error toast", async () => {
     answerStartup();
     const { setPlaybackNotice } = await import("../engine/notice");

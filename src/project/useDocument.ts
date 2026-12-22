@@ -17,6 +17,7 @@ import { exportMidi, importMidi } from "./midiFile";
 import { bounceBusy, bounceNotices, bounceStart } from "../engine/transport";
 import { confirmContinue } from "./warnings";
 import { exportWithWarning } from "./exportFlows";
+import { flushPendingEdits } from "./pendingEdits";
 import { exportAudio as runExportAudio } from "./bounce";
 
 const RECENT_KEY = "sx-recent";
@@ -99,6 +100,7 @@ export function useDocument(opts: {
   // ── Saving ────────────────────────────────────────────────────────────────
 
   const writeTo = useCallback(async (filePath: string): Promise<boolean> => {
+    flushPendingEdits();   // what is typed is in the song before it is written
     const proj = live.current.project;
     const name = songNameFromPath(filePath);
     try {
@@ -118,6 +120,7 @@ export function useDocument(opts: {
   }, [pushRecent]);
 
   const saveAs = useCallback(async (): Promise<boolean> => {
+    flushPendingEdits();   // what is typed is in the song before it is written
     const target = await save({
       title: "Save Song",
       defaultPath: `${live.current.project.name || "Untitled"}.${FILE_EXT}`,
@@ -131,6 +134,7 @@ export function useDocument(opts: {
 
   /** If there are unsaved changes, ask. Returns false when the user cancels. */
   const confirmDiscard = useCallback(async (): Promise<boolean> => {
+    flushPendingEdits();   // typed text counts as a change: it is in the project before the check
     if (!dirtyRef.current) return true;
     const answer = await message(`Do you want to save the changes you made to “${live.current.project.name}”?`, {
       title: "PiStudio",
@@ -175,7 +179,7 @@ export function useDocument(opts: {
 
   const baseName = () => (live.current.project.name.replace(/[^\w\- ]+/g, "").trim() || "song");
 
-  const exportCode = useCallback(() => exportWithWarning({
+  const exportCode = useCallback(() => { flushPendingEdits(); return exportWithWarning({
     project: live.current.project,
     ask: message,
     title: "Export as Sonic Pi Code",
@@ -183,9 +187,9 @@ export function useDocument(opts: {
     pickPath: () => save({ title: "Export as Sonic Pi Code", defaultPath: `${baseName()}.rb`, filters: [{ name: "Sonic Pi code", extensions: ["rb"] }] }),
     write: (target) => invoke("save_text_file", { path: target, contents: exportRb(live.current.project) }),
     onMessage: (text, error) => live.current.onMessage(text, error),
-  }), []);
+  }); }, []);
 
-  const exportMid = useCallback(() => exportWithWarning({
+  const exportMid = useCallback(() => { flushPendingEdits(); return exportWithWarning({
     project: live.current.project,
     ask: message,
     title: "Export as MIDI File",
@@ -193,10 +197,10 @@ export function useDocument(opts: {
     pickPath: () => save({ title: "Export as MIDI File", defaultPath: `${baseName()}.mid`, filters: [{ name: "MIDI file", extensions: ["mid"] }] }),
     write: (target) => invoke("save_binary_file", { path: target, bytes: Array.from(exportMidi(live.current.project)) }),
     onMessage: (text, error) => live.current.onMessage(text, error),
-  }), []);
+  }); }, []);
 
   /** File ▸ Export ▸ Song as Audio File: realtime bounce of the cycle range, else bar 1 → last region. */
-  const exportAudio = useCallback(() => runExportAudio({
+  const exportAudio = useCallback(() => { flushPendingEdits(); return runExportAudio({
     project: live.current.project,
     busyReason: async () => {
       if (live.current.isBouncing?.()) return "A bounce is already running: wait for it to finish or cancel it first";
@@ -211,7 +215,7 @@ export function useDocument(opts: {
     onStarted: (name) => live.current.onBounceStarted?.(name),
     onStartFailed: () => live.current.onBounceStartFailed?.(),
     onMessage: (text, error) => live.current.onMessage(text, error),
-  }), []);
+  }); }, []);
 
   /** Import a .mid as a new, unsaved song named after the file (like opening it in Logic). */
   const importMid = useCallback(async () => {

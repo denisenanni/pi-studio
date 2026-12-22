@@ -802,3 +802,20 @@ button { font: inherit; color: inherit; }
 .sx-bounce-cancel:hover { background: var(--sx-bg-4); }
 .sx-bounce-hint { font-size: 11px; color: var(--sx-text-faint); }
 .sx-kb-hint { flex: 1 1 160px; min-width: 0; font-size: 11px; line-height: 1.3; color: var(--sx-text-dim); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+
+/* Code region editor (CodeEditor.tsx) and ghost notes (GhostNotes.tsx). */
+.sx-code-body { display: flex; flex-direction: column; gap: 8px; padding: 10px; }
+.sx-code-seed { color: var(--sx-text-dim); font-family: var(--sx-mono); font-size: 12px; }
+.sx-code-text {
+  flex: 1 1 auto; min-height: 120px; resize: vertical; width: 100%; box-sizing: border-box;
+  background: var(--sx-bg-2); color: var(--sx-text); border: 1px solid var(--sx-line); border-radius: var(--sx-radius);
+  font-family: var(--sx-mono); font-size: 13px; line-height: 1.45; padding: 8px 10px; white-space: pre; tab-size: 2;
+}
+.sx-code-text:focus { outline: 1px solid var(--sx-accent); }
+.sx-code-status { font-size: 12px; color: var(--sx-text-dim); min-height: 16px; }
+.sx-code-status.bad { color: var(--sx-record); }
+.sx-code-ghost { display: flex; flex-direction: column; gap: 4px; }
+.sx-code-ghost-label { font-size: 11px; color: var(--sx-text-faint); }
+.sx-ghost { display: block; background: var(--sx-bg-2); border-radius: 3px; pointer-events: none; }
+.sx-ghost-note { fill: var(--rc, var(--sx-accent)); opacity: 0.45; }
+.sx-fx-note { font-size: 12px; color: var(--sx-text-dim); margin: 6px 0 8px; }

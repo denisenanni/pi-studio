@@ -258,3 +258,50 @@ describe("record over a code region: two takes on one track (review of task 7)",
     expect(s.project.regions.find((r) => r.id === "c")?.code).toEqual(code);
   });
 });
+
+describe("the code editor's actions (task 8)", () => {
+  const code = { source: "play 60", valid: "play 60", seed: 5 };
+  const withCode = () => project([synthTrack("lead"), sampleTrack("kick")], [region("c", "lead", 0, 4, notePattern(1, []), { code })]);
+  const codeOf = (s: StoreState) => s.project.regions.find((r) => r.id === "c")!.code!;
+
+  it("setCode saves the text; it becomes the valid version only when it parses", () => {
+    const s1 = run(state(withCode()), { type: "setCode", regionId: "c", source: "play 62\nsleep 1" });
+    expect(codeOf(s1)).toEqual({ source: "play 62\nsleep 1", valid: "play 62\nsleep 1", seed: 5 });
+    const broken = run(s1, { type: "setCode", regionId: "c", source: "play 6 +" });
+    expect(codeOf(broken)).toEqual({ source: "play 6 +", valid: "play 62\nsleep 1", seed: 5 });   // the last good code keeps playing
+  });
+
+  it("setCode with the same text adds no undo step", () => {
+    const s = run(state(withCode()), { type: "setCode", regionId: "c", source: "play 60" });
+    expect(s.undo).toHaveLength(0);
+  });
+
+  it("one burst of typing, sent as one setCode, is one undo step", () => {
+    const s = run(state(withCode()), { type: "setCode", regionId: "c", source: "play 61" });
+    expect(s.undo).toHaveLength(1);
+    expect(run(s, { type: "undo" }).project.regions[0].code).toEqual(code);
+  });
+
+  it("setCodeSeed changes the seed and keeps the code", () => {
+    const s = run(state(withCode()), { type: "setCodeSeed", regionId: "c", seed: 123 });
+    expect(codeOf(s)).toEqual({ ...code, seed: 123 });
+  });
+
+  it("addCodeRegion adds a code region with valid code on a synth track, selected", () => {
+    const s = run(state(withCode()), { type: "addCodeRegion", trackId: "lead", startBar: 4, lengthBars: 4, source: "play 64", seed: 9 });
+    const added = s.project.regions.find((r) => r.startBar === 4)!;
+    expect(added.trackId).toBe("lead");
+    expect(added.code).toEqual({ source: "play 64", valid: "play 64", seed: 9 });
+    expect(s.selection.regionIds).toEqual([added.id]);
+  });
+
+  it("addCodeRegion with code that does not parse starts never valid (silent until it is fixed)", () => {
+    const s = run(state(withCode()), { type: "addCodeRegion", trackId: "lead", startBar: 4, lengthBars: 4, source: "play +", seed: 9 });
+    expect(s.project.regions.find((r) => r.startBar === 4)!.code?.valid).toBeNull();
+  });
+
+  it("addCodeRegion is refused on a sample track", () => {
+    const s = run(state(withCode()), { type: "addCodeRegion", trackId: "kick", startBar: 4, lengthBars: 4, source: "play 60", seed: 9 });
+    expect(s.project.regions).toHaveLength(1);
+  });
+});

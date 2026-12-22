@@ -5,6 +5,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { syncMixer } from "../engine/mixer";
 import { initEngine } from "../engine/client";
+import { flushPendingEdits } from "./pendingEdits";
 import { onTransport, transportPlay, transportStop, transportUpdate, type TransportEvent } from "../engine/transport";
 import type { Project } from "./types";
 import { createLive } from "../ui/live";
@@ -96,6 +97,7 @@ export function usePlayback(project: Project, engineReady: boolean, metronomeOn 
   }, []);
 
   const play = useCallback(async (countIn = 0) => {
+    flushPendingEdits();   // text typed in a code region plays as typed
     await initEngine();
     const from = playhead.get();
     startBarRef.current = from;

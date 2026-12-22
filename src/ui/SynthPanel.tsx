@@ -11,7 +11,11 @@ import type { Track } from "../project/types";
 
 const fmt = (v: number, step: number) => (step >= 1 ? String(Math.round(v)) : v.toFixed(2));
 
-export function SynthPanel({ track, dispatch }: { track: Track; dispatch: (a: Action) => void }) {
+export function SynthPanel({ track, dispatch, codeRegions = false }: {
+  track: Track; dispatch: (a: Action) => void;
+  /** The track has code regions: their code sets the synth parameters of their own notes. */
+  codeRegions?: boolean;
+}) {
   const [query, setQuery] = useState("");
   const [more, setMore] = useState(false);
   const def = findSynth(track.synth);
@@ -46,6 +50,9 @@ export function SynthPanel({ track, dispatch }: { track: Track; dispatch: (a: Ac
   return (
     <div className="sx-fx sx-synth">
       <div className="sx-fx-title">Instrument</div>
+      {codeRegions && (
+        <p className="sx-fx-note">The code of this track's code regions sets their synth parameters. The settings below apply to its other regions.</p>
+      )}
       <input className="sx-synth-search" type="search" placeholder="Search synths…" value={query} onChange={(e) => setQuery(e.target.value)} />
       <select
         className="sx-select sx-synth-select"

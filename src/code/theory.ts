@@ -141,3 +141,51 @@ export function degreeChord(degree: number | string, tonic: Num, scale: string, 
   const from = Math.trunc(degreeIndex(degree));
   return scaleNotes(tonic, scale, 2).slice(from).filter((_, i) => i % 2 === 0).slice(0, Math.trunc(count));
 }
+
+/** lang/core.rb redistribute: pairs the front of v1 with the front of v2 until one runs out. Each pair is
+ *  unshifted, so the new list is in reverse order, as Sonic Pi's is. */
+function redistribute(v1: boolean[][], v2: boolean[][]): [boolean[][], boolean[][]] {
+  const a = [...v1], b = [...v2];
+  const out: boolean[][] = [];
+  while (a.length && b.length) out.unshift([...a.shift()!, ...b.shift()!]);
+  return a.length ? [out, a] : [out, b];
+}
+
+/** core.rb spread: the Euclidean distribution of `accents` over `size` steps. `rotate` moves each pass
+ *  until the first step is an accent (rotate! and the decrement, as Sonic Pi does it). Numeric rotate only;
+ *  its absolute value counts. */
+export function spread(accents: number, size: number, rotate?: number): boolean[] {
+  const n = Math.trunc(accents), len = Math.trunc(size);
+  // Sonic Pi: [[true]] * -1 raises "negative argument"; without this check the loop below never ends.
+  if (n < 0) throw new TheoryError("num_accents must be 0 or more");
+  if (len > MAX_SPREAD_SIZE) throw new TheoryError(`spread size must be at most ${MAX_SPREAD_SIZE}`);
+  // Sonic Pi returns early for these two, before any rotation: all accents, or none (rotate! would never
+  // reach an accent in the second case).
+  if (n >= len) return Array(Math.max(0, len)).fill(true);
+  if (n === 0) return Array(Math.max(0, len)).fill(false);
+  let v1: boolean[][] = Array.from({ length: n }, () => [true]);
+  let v2: boolean[][] = Array.from({ length: len - n }, () => [false]);
+  [v1, v2] = redistribute(v1, v2);
+  while (v2.length > 1) [v1, v2] = redistribute(v1, v2);
+  let res = [...v1, ...v2].flat();
+  if (rotate !== undefined && Number.isFinite(rotate)) {
+    let left = Math.abs(rotate);
+    if (!(left <= MAX_ROTATE)) throw new TheoryError(`rotate must be within ${MAX_ROTATE}`);
+    // rotate! moves the first step to the end, one step at a time. After t steps the first step is
+    // res[t mod len], so count those steps without copying the list each time: the same result.
+    let t = 0;
+    while (left > 0) {
+      t += 1;
+      if (res[t % res.length] === true) left -= 1;
+    }
+    const at = t % res.length;
+    res = [...res.slice(at), ...res.slice(0, at)];
+  }
+  return res;
+}
+
+/** The most rotations spread may do (a bar's worth of steps, many times over). */
+const MAX_ROTATE = 1000;
+/** The longest pattern spread may make (a deviation: Sonic Pi has no limit, and an unshift-built list is
+ *  quadratic in its size). */
+const MAX_SPREAD_SIZE = 4096;

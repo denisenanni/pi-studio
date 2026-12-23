@@ -64,6 +64,59 @@ describe("choose on an empty list (Sonic Pi 4.6.0: core.rb:1037 Array#choose, Ri
   });
 });
 
+describe("one_in draws as Sonic Pi's does (lang/core.rb one_in: rrand_i(1, num) == 1)", () => {
+  // The next draws after one_in are compared with the draws Sonic Pi makes: one_in 1 draws nothing (rrand_i
+  // of equal bounds returns at once); one_in 2 is rrand_i(1, 2), one draw; num below 1 is false, no draw.
+  const after = (code: string) => run(`use_random_seed 7\n${code}\nplay rrand_i(0, 100)`).events;
+  it("one_in 1 draws nothing", () => {
+    expect(after("one_in(1)")).toEqual(after(""));
+  });
+  it("one_in 2 draws as rrand_i(1, 2)", () => {
+    expect(after("one_in(2)")).toEqual(after("rrand_i(1, 2)"));
+  });
+  it("a bound below 1 is false and draws nothing", () => {
+    expect(after("one_in(0)")).toEqual(after(""));
+    expect(after("one_in(0.5)")).toEqual(after(""));
+  });
+  it("uses the whole part of a float", () => {
+    expect(after("one_in(2.9)")).toEqual(after("one_in(2)"));
+  });
+});
+
+describe("spread and knit", () => {
+  it("an all-accent or no-accent spread returns early, so rotate does not loop", () => {
+    expect(run("x = spread(0, 4, rotate: 1)").error).toBeNull();
+    expect(pitches("play 60 if spread(0, 4).choose")).toEqual([]);
+  });
+
+  it("a negative accent count is an error, as Sonic Pi's negative argument (it used to loop forever)", () => {
+    expect(run("x = spread(-1, 4)").error?.message).toMatch(/num_accents must be 0 or more/);
+  });
+
+  it("a rotation beyond the limit is an error (a deviation: Sonic Pi has no limit)", () => {
+    expect(run("x = spread(3, 8, rotate: 1001)").error?.message).toMatch(/rotate must be within 1000/);
+  });
+
+  it("an all-accent spread with a rotation is unchanged", () => {
+    expect(run("spread(4, 4, rotate: 2).each { |b| play 60 if b }").events.length).toBe(4);
+  });
+
+  it("knit's total counts against the step budget, so a huge count is an error", () => {
+    expect(run("x = knit(60, 10000000)").error?.message).toMatch(/too many steps/);
+    expect(run("x = knit(60, 3, 64, 2)").error).toBeNull();
+  });
+
+  it("a pattern longer than the limit is an error, not a stall", () => {
+    expect(run("x = spread(3, 5000)").error?.message).toMatch(/spread size must be at most 4096/);
+    expect(run("x = spread(3, 4096)").error).toBeNull();
+  });
+
+  it("each and map on a ring play and build from every item", () => {
+    expect(pitches("chord(:c, :major).each { |x| play x }")).toEqual([60, 64, 67]);
+    expect(pitches("play chord(:c, :major).map { |x| x + 12 }[0]")).toEqual([72]);
+  });
+});
+
 describe("theory functions inside a pass", () => {
   it("choose(...) takes a ring, as .choose does", () => {
     expect([48, 51, 55]).toContain(pitches("play choose(chord(:c3, :minor))")[0]);

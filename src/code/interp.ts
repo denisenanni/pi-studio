@@ -9,7 +9,7 @@
 
 import { parse, CodeError, type Block, type Node, type Pos } from "./parser";
 import { RandomTableMissing, SpRandom } from "./random";
-import { chordNotes, degreeChord, degreeNote, invert, noteFromName, scaleNotes, sharpMessage, TheoryError, type Num } from "./theory";
+import { chordNotes, degreeChord, degreeNote, invert, noteFromName, scaleNotes, sharpMessage, spread, TheoryError, type Num } from "./theory";
 
 export type Opts = Record<string, number | string | boolean>;
 export type NoteEvent = { beat: number; kind: "note"; synth: string; note: number; opts: Opts; fx: string[] };
@@ -319,6 +319,28 @@ class Run {
         return fromNum(degreeNote(degreeArg(args[0], n), tonicOf(args[1], n), nameOf(args[2], n)));
       });
       case "chord_degree": return this.theory(n, () => chordDegree(args, n, (w) => this.charge(w, n)));
+      case "spread": return this.theory(n, () => {
+        const opts = args.length > 2 && isHash(args[args.length - 1]) ? args[args.length - 1] as { [k: string]: Value } : undefined;
+        const rest = opts ? args.slice(0, -1) : args;
+        arity(rest, 2, 2, "spread(num_accents, size, rotate: n)", n);
+        const rotate = opts && opts.rotate !== undefined && numOf(opts.rotate) !== null ? numOf(opts.rotate)! : undefined;
+        return new Ring(spread(number(rest[0], n), number(rest[1], n), rotate));
+      });
+      case "knit": {
+        if (args.length % 2 !== 0) throw new EvalError("knit must have an even number of arguments", n);
+        // Array * Float takes the whole part; a count below 1 adds nothing (knit's `if num_its > 0`).
+        const counts = Array.from({ length: args.length / 2 }, (_, i) => Math.max(0, Math.trunc(number(args[2 * i + 1], n))));
+        this.charge(counts.reduce((a, b) => a + b, 0), n);   // the whole result counts against the step budget
+        const out: Value[] = [];
+        counts.forEach((count, i) => { for (let k = 0; k < count; k++) out.push(args[2 * i]); });
+        return new Ring(out);
+      }
+      case "one_in": {
+        arity(args, 1, 1, "one_in(num)", n);
+        const num = Math.trunc(number(args[0], n));   // num.to_i
+        if (num < 1) return false;
+        return st.rand.rrandI(1, num) === 1;   // lang/core.rb one_in: rrand_i(1, num) == 1
+      }
       case "ring": return new Ring(args);   // lang/core.rb:2022-2023
       case "tick": return new RInt(this.tickValue(args, n));   // lang/core.rb:1362
       case "look": return new RInt(this.lookValue(args, n));   // lang/core.rb:1468
@@ -402,6 +424,19 @@ class Run {
         if (name === "tick") return ring.at(this.tickValue(args, n));
         return ring.at(this.lookValue(args, n));
       }
+    }
+    if (recv instanceof Ring && (name === "each" || name === "map") && n.block) {
+      if (name === "each") {
+        for (const x of recv.items) {
+          this.iterate(n);
+          this.callBlock(n.block, [x]);
+        }
+        return recv;
+      }
+      return recv.items.map((x) => {
+        this.iterate(n);
+        return this.callBlock(n.block!, [x]);
+      });
     }
     if (recv instanceof Ring) {
       if (name === "size" || name === "length") return recv.items.length;

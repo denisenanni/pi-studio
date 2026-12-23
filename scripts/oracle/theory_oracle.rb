@@ -87,6 +87,31 @@ add "chord_degree(:a3, :c4, :major, 4)"
 %w[false nil 2.0 -1 0].each { |n| add "chord(:c, :major, num_octaves: #{n})" }
 %w[false nil 2.5 -1 0].each { |n| add "scale(:c4, :major, num_octaves: #{n})" }
 
+# spread (core.rb:1714-1752) and knit (core.rb:1675-1684): the same arithmetic on the same inputs.
+(0..8).each do |accents|
+  (1..8).each do |size|
+    add "spread(#{accents}, #{size})"
+    add "spread(#{accents}, #{size}, rotate: 1)"
+    add "spread(#{accents}, #{size}, rotate: -2)"
+    add "spread(#{accents}, #{size}, rotate: 2.5)"
+  end
+end
+add "spread(3, 8, rotate: 0)"
+add "spread(5, 13, rotate: 3)"
+add "knit(1, 5)"
+add "knit(60, 2, 64, 3)"
+add "knit(60, 2.5)"
+add "knit(60, 0, 64, 2)"
+add "knit(60, -1, 64, 2)"
+add "knit(60, 1, 64)"
+add "chord(:c, :major).map { |x| x + 12 }"
+add "scale(:c4, :major).map { |x| x * 2 }"
+add "chord(:c, :major).each { |x| x }"
+add "knit(1, 5).each { |x| x }"
+add "spread(-1, 4)"
+add "spread(-1, 0)"
+add "spread(5, 5, rotate: 2)"
+
 puts "{\"generatedBy\": \"scripts/oracle/theory_oracle.rb against Sonic Pi 4.6.0 server/ruby\", \"cases\": ["
 puts $cases.map { |c| JSON.generate(c) }.join(",\n")
 puts "]}"

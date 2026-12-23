@@ -1,0 +1,1279 @@
+{
+  "format": "pistudio",
+  "version": 3,
+  "savedAt": "1970-01-01T00:00:00.000Z",
+  "project": {
+    "name": "Sample controls proof",
+    "bpm": 120,
+    "timeSignature": [
+      4,
+      4
+    ],
+    "key": {
+      "root": "C",
+      "scale": "major"
+    },
+    "lengthBars": 24,
+    "cycle": {
+      "on": false,
+      "startBar": 0,
+      "endBar": 4
+    },
+    "tracks": [
+      {
+        "id": "rate-mono",
+        "name": "rate-mono",
+        "color": "#3fa7d6",
+        "kind": "sample",
+        "synth": "beep",
+        "sample": "drum_heavy_kick",
+        "fxChain": [],
+        "volumeDb": 0,
+        "pan": 0,
+        "mute": false,
+        "solo": false,
+        "params": {
+          "rate": 2
+        },
+        "rrandParams": {},
+        "stretch": false
+      },
+      {
+        "id": "rate-stereo",
+        "name": "rate-stereo",
+        "color": "#3fa7d6",
+        "kind": "sample",
+        "synth": "beep",
+        "sample": "loop_amen",
+        "fxChain": [],
+        "volumeDb": 0,
+        "pan": 0,
+        "mute": false,
+        "solo": false,
+        "params": {
+          "rate": 2
+        },
+        "rrandParams": {},
+        "stretch": false
+      },
+      {
+        "id": "reverse-mono",
+        "name": "reverse-mono",
+        "color": "#3fa7d6",
+        "kind": "sample",
+        "synth": "beep",
+        "sample": "drum_heavy_kick",
+        "fxChain": [],
+        "volumeDb": 0,
+        "pan": 0,
+        "mute": false,
+        "solo": false,
+        "params": {
+          "rate": -1
+        },
+        "rrandParams": {},
+        "stretch": false
+      },
+      {
+        "id": "reverse-stereo",
+        "name": "reverse-stereo",
+        "color": "#3fa7d6",
+        "kind": "sample",
+        "synth": "beep",
+        "sample": "loop_amen",
+        "fxChain": [],
+        "volumeDb": 0,
+        "pan": 0,
+        "mute": false,
+        "solo": false,
+        "params": {
+          "rate": -1
+        },
+        "rrandParams": {},
+        "stretch": false
+      },
+      {
+        "id": "rpitch-mono",
+        "name": "rpitch-mono",
+        "color": "#3fa7d6",
+        "kind": "sample",
+        "synth": "beep",
+        "sample": "drum_heavy_kick",
+        "fxChain": [],
+        "volumeDb": 0,
+        "pan": 0,
+        "mute": false,
+        "solo": false,
+        "params": {
+          "rpitch": 3
+        },
+        "rrandParams": {},
+        "stretch": false
+      },
+      {
+        "id": "rpitch-stereo",
+        "name": "rpitch-stereo",
+        "color": "#3fa7d6",
+        "kind": "sample",
+        "synth": "beep",
+        "sample": "loop_amen",
+        "fxChain": [],
+        "volumeDb": 0,
+        "pan": 0,
+        "mute": false,
+        "solo": false,
+        "params": {
+          "rpitch": 3
+        },
+        "rrandParams": {},
+        "stretch": false
+      },
+      {
+        "id": "stretch-mono",
+        "name": "stretch-mono",
+        "color": "#3fa7d6",
+        "kind": "sample",
+        "synth": "beep",
+        "sample": "drum_heavy_kick",
+        "fxChain": [],
+        "volumeDb": 0,
+        "pan": 0,
+        "mute": false,
+        "solo": false,
+        "params": {},
+        "rrandParams": {},
+        "stretch": true
+      },
+      {
+        "id": "stretch-stereo",
+        "name": "stretch-stereo",
+        "color": "#3fa7d6",
+        "kind": "sample",
+        "synth": "beep",
+        "sample": "loop_amen",
+        "fxChain": [],
+        "volumeDb": 0,
+        "pan": 0,
+        "mute": false,
+        "solo": false,
+        "params": {},
+        "rrandParams": {},
+        "stretch": true
+      },
+      {
+        "id": "stretch-pitch-reverse-mono",
+        "name": "stretch-pitch-reverse-mono",
+        "color": "#3fa7d6",
+        "kind": "sample",
+        "synth": "beep",
+        "sample": "drum_heavy_kick",
+        "fxChain": [],
+        "volumeDb": 0,
+        "pan": 0,
+        "mute": false,
+        "solo": false,
+        "params": {
+          "rpitch": -5,
+          "rate": -0.5
+        },
+        "rrandParams": {},
+        "stretch": true
+      },
+      {
+        "id": "stretch-pitch-reverse-stereo",
+        "name": "stretch-pitch-reverse-stereo",
+        "color": "#3fa7d6",
+        "kind": "sample",
+        "synth": "beep",
+        "sample": "loop_amen",
+        "fxChain": [],
+        "volumeDb": 0,
+        "pan": 0,
+        "mute": false,
+        "solo": false,
+        "params": {
+          "rpitch": -5,
+          "rate": -0.5
+        },
+        "rrandParams": {},
+        "stretch": true
+      },
+      {
+        "id": "envelope-mono",
+        "name": "envelope-mono",
+        "color": "#3fa7d6",
+        "kind": "sample",
+        "synth": "beep",
+        "sample": "drum_heavy_kick",
+        "fxChain": [],
+        "volumeDb": 0,
+        "pan": 0,
+        "mute": false,
+        "solo": false,
+        "params": {
+          "attack": 1,
+          "decay": 0.5,
+          "sustain": 2,
+          "release": 0.5
+        },
+        "rrandParams": {},
+        "stretch": false
+      },
+      {
+        "id": "envelope-stereo",
+        "name": "envelope-stereo",
+        "color": "#3fa7d6",
+        "kind": "sample",
+        "synth": "beep",
+        "sample": "loop_amen",
+        "fxChain": [],
+        "volumeDb": 0,
+        "pan": 0,
+        "mute": false,
+        "solo": false,
+        "params": {
+          "attack": 1,
+          "decay": 0.5,
+          "sustain": 2,
+          "release": 0.5
+        },
+        "rrandParams": {},
+        "stretch": false
+      },
+      {
+        "id": "lpf-mono",
+        "name": "lpf-mono",
+        "color": "#3fa7d6",
+        "kind": "sample",
+        "synth": "beep",
+        "sample": "drum_heavy_kick",
+        "fxChain": [],
+        "volumeDb": 0,
+        "pan": 0,
+        "mute": false,
+        "solo": false,
+        "params": {
+          "lpf": 90
+        },
+        "rrandParams": {},
+        "stretch": false
+      },
+      {
+        "id": "lpf-stereo",
+        "name": "lpf-stereo",
+        "color": "#3fa7d6",
+        "kind": "sample",
+        "synth": "beep",
+        "sample": "loop_amen",
+        "fxChain": [],
+        "volumeDb": 0,
+        "pan": 0,
+        "mute": false,
+        "solo": false,
+        "params": {
+          "lpf": 90
+        },
+        "rrandParams": {},
+        "stretch": false
+      },
+      {
+        "id": "hpf-mono",
+        "name": "hpf-mono",
+        "color": "#3fa7d6",
+        "kind": "sample",
+        "synth": "beep",
+        "sample": "drum_heavy_kick",
+        "fxChain": [],
+        "volumeDb": 0,
+        "pan": 0,
+        "mute": false,
+        "solo": false,
+        "params": {
+          "hpf": 40
+        },
+        "rrandParams": {},
+        "stretch": false
+      },
+      {
+        "id": "hpf-stereo",
+        "name": "hpf-stereo",
+        "color": "#3fa7d6",
+        "kind": "sample",
+        "synth": "beep",
+        "sample": "loop_amen",
+        "fxChain": [],
+        "volumeDb": 0,
+        "pan": 0,
+        "mute": false,
+        "solo": false,
+        "params": {
+          "hpf": 40
+        },
+        "rrandParams": {},
+        "stretch": false
+      },
+      {
+        "id": "window-mono",
+        "name": "window-mono",
+        "color": "#3fa7d6",
+        "kind": "sample",
+        "synth": "beep",
+        "sample": "drum_heavy_kick",
+        "fxChain": [],
+        "volumeDb": 0,
+        "pan": 0,
+        "mute": false,
+        "solo": false,
+        "params": {
+          "start": 0.25,
+          "finish": 0.75
+        },
+        "rrandParams": {},
+        "stretch": false
+      },
+      {
+        "id": "window-stereo",
+        "name": "window-stereo",
+        "color": "#3fa7d6",
+        "kind": "sample",
+        "synth": "beep",
+        "sample": "loop_amen",
+        "fxChain": [],
+        "volumeDb": 0,
+        "pan": 0,
+        "mute": false,
+        "solo": false,
+        "params": {
+          "start": 0.25,
+          "finish": 0.75
+        },
+        "rrandParams": {},
+        "stretch": false
+      },
+      {
+        "id": "window-envelope-mono",
+        "name": "window-envelope-mono",
+        "color": "#3fa7d6",
+        "kind": "sample",
+        "synth": "beep",
+        "sample": "drum_heavy_kick",
+        "fxChain": [],
+        "volumeDb": 0,
+        "pan": 0,
+        "mute": false,
+        "solo": false,
+        "params": {
+          "start": 0.25,
+          "finish": 0.75,
+          "attack": 0.5,
+          "release": 0.5
+        },
+        "rrandParams": {},
+        "stretch": false
+      },
+      {
+        "id": "window-envelope-stereo",
+        "name": "window-envelope-stereo",
+        "color": "#3fa7d6",
+        "kind": "sample",
+        "synth": "beep",
+        "sample": "loop_amen",
+        "fxChain": [],
+        "volumeDb": 0,
+        "pan": 0,
+        "mute": false,
+        "solo": false,
+        "params": {
+          "start": 0.25,
+          "finish": 0.75,
+          "attack": 0.5,
+          "release": 0.5
+        },
+        "rrandParams": {},
+        "stretch": false
+      },
+      {
+        "id": "window-filter-mono",
+        "name": "window-filter-mono",
+        "color": "#3fa7d6",
+        "kind": "sample",
+        "synth": "beep",
+        "sample": "drum_heavy_kick",
+        "fxChain": [],
+        "volumeDb": 0,
+        "pan": 0,
+        "mute": false,
+        "solo": false,
+        "params": {
+          "start": 0.25,
+          "finish": 0.75,
+          "lpf": 90
+        },
+        "rrandParams": {},
+        "stretch": false
+      },
+      {
+        "id": "window-filter-stereo",
+        "name": "window-filter-stereo",
+        "color": "#3fa7d6",
+        "kind": "sample",
+        "synth": "beep",
+        "sample": "loop_amen",
+        "fxChain": [],
+        "volumeDb": 0,
+        "pan": 0,
+        "mute": false,
+        "solo": false,
+        "params": {
+          "start": 0.25,
+          "finish": 0.75,
+          "lpf": 90
+        },
+        "rrandParams": {},
+        "stretch": false
+      },
+      {
+        "id": "window-reverse-mono",
+        "name": "window-reverse-mono",
+        "color": "#3fa7d6",
+        "kind": "sample",
+        "synth": "beep",
+        "sample": "drum_heavy_kick",
+        "fxChain": [],
+        "volumeDb": 0,
+        "pan": 0,
+        "mute": false,
+        "solo": false,
+        "params": {
+          "start": 0.25,
+          "finish": 0.75,
+          "rate": -1
+        },
+        "rrandParams": {},
+        "stretch": false
+      },
+      {
+        "id": "window-reverse-stereo",
+        "name": "window-reverse-stereo",
+        "color": "#3fa7d6",
+        "kind": "sample",
+        "synth": "beep",
+        "sample": "loop_amen",
+        "fxChain": [],
+        "volumeDb": 0,
+        "pan": 0,
+        "mute": false,
+        "solo": false,
+        "params": {
+          "start": 0.25,
+          "finish": 0.75,
+          "rate": -1
+        },
+        "rrandParams": {},
+        "stretch": false
+      }
+    ],
+    "regions": [
+      {
+        "id": "r-rate-mono",
+        "trackId": "rate-mono",
+        "name": "rate-mono",
+        "startBar": 0,
+        "lengthBars": 1,
+        "pattern": {
+          "steps": 16,
+          "bars": 1,
+          "notes": [],
+          "activeSteps": [
+            true,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "stepParams": {},
+          "stepRrandParams": {},
+          "repeatGroups": []
+        }
+      },
+      {
+        "id": "r-rate-stereo",
+        "trackId": "rate-stereo",
+        "name": "rate-stereo",
+        "startBar": 1,
+        "lengthBars": 1,
+        "pattern": {
+          "steps": 16,
+          "bars": 1,
+          "notes": [],
+          "activeSteps": [
+            true,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "stepParams": {},
+          "stepRrandParams": {},
+          "repeatGroups": []
+        }
+      },
+      {
+        "id": "r-reverse-mono",
+        "trackId": "reverse-mono",
+        "name": "reverse-mono",
+        "startBar": 2,
+        "lengthBars": 1,
+        "pattern": {
+          "steps": 16,
+          "bars": 1,
+          "notes": [],
+          "activeSteps": [
+            true,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "stepParams": {},
+          "stepRrandParams": {},
+          "repeatGroups": []
+        }
+      },
+      {
+        "id": "r-reverse-stereo",
+        "trackId": "reverse-stereo",
+        "name": "reverse-stereo",
+        "startBar": 3,
+        "lengthBars": 1,
+        "pattern": {
+          "steps": 16,
+          "bars": 1,
+          "notes": [],
+          "activeSteps": [
+            true,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "stepParams": {},
+          "stepRrandParams": {},
+          "repeatGroups": []
+        }
+      },
+      {
+        "id": "r-rpitch-mono",
+        "trackId": "rpitch-mono",
+        "name": "rpitch-mono",
+        "startBar": 4,
+        "lengthBars": 1,
+        "pattern": {
+          "steps": 16,
+          "bars": 1,
+          "notes": [],
+          "activeSteps": [
+            true,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "stepParams": {
+            "0": {
+              "rpitch": 2
+            }
+          },
+          "stepRrandParams": {},
+          "repeatGroups": []
+        }
+      },
+      {
+        "id": "r-rpitch-stereo",
+        "trackId": "rpitch-stereo",
+        "name": "rpitch-stereo",
+        "startBar": 5,
+        "lengthBars": 1,
+        "pattern": {
+          "steps": 16,
+          "bars": 1,
+          "notes": [],
+          "activeSteps": [
+            true,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "stepParams": {
+            "0": {
+              "rpitch": 2
+            }
+          },
+          "stepRrandParams": {},
+          "repeatGroups": []
+        }
+      },
+      {
+        "id": "r-stretch-mono",
+        "trackId": "stretch-mono",
+        "name": "stretch-mono",
+        "startBar": 6,
+        "lengthBars": 1,
+        "pattern": {
+          "steps": 16,
+          "bars": 1,
+          "notes": [],
+          "activeSteps": [
+            true,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "stepParams": {},
+          "stepRrandParams": {},
+          "repeatGroups": []
+        }
+      },
+      {
+        "id": "r-stretch-stereo",
+        "trackId": "stretch-stereo",
+        "name": "stretch-stereo",
+        "startBar": 7,
+        "lengthBars": 1,
+        "pattern": {
+          "steps": 16,
+          "bars": 1,
+          "notes": [],
+          "activeSteps": [
+            true,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "stepParams": {},
+          "stepRrandParams": {},
+          "repeatGroups": []
+        }
+      },
+      {
+        "id": "r-stretch-pitch-reverse-mono",
+        "trackId": "stretch-pitch-reverse-mono",
+        "name": "stretch-pitch-reverse-mono",
+        "startBar": 8,
+        "lengthBars": 1,
+        "pattern": {
+          "steps": 16,
+          "bars": 1,
+          "notes": [],
+          "activeSteps": [
+            true,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "stepParams": {},
+          "stepRrandParams": {},
+          "repeatGroups": []
+        }
+      },
+      {
+        "id": "r-stretch-pitch-reverse-stereo",
+        "trackId": "stretch-pitch-reverse-stereo",
+        "name": "stretch-pitch-reverse-stereo",
+        "startBar": 9,
+        "lengthBars": 1,
+        "pattern": {
+          "steps": 16,
+          "bars": 1,
+          "notes": [],
+          "activeSteps": [
+            true,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "stepParams": {},
+          "stepRrandParams": {},
+          "repeatGroups": []
+        }
+      },
+      {
+        "id": "r-envelope-mono",
+        "trackId": "envelope-mono",
+        "name": "envelope-mono",
+        "startBar": 10,
+        "lengthBars": 1,
+        "pattern": {
+          "steps": 16,
+          "bars": 1,
+          "notes": [],
+          "activeSteps": [
+            true,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "stepParams": {},
+          "stepRrandParams": {},
+          "repeatGroups": []
+        }
+      },
+      {
+        "id": "r-envelope-stereo",
+        "trackId": "envelope-stereo",
+        "name": "envelope-stereo",
+        "startBar": 11,
+        "lengthBars": 1,
+        "pattern": {
+          "steps": 16,
+          "bars": 1,
+          "notes": [],
+          "activeSteps": [
+            true,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "stepParams": {},
+          "stepRrandParams": {},
+          "repeatGroups": []
+        }
+      },
+      {
+        "id": "r-lpf-mono",
+        "trackId": "lpf-mono",
+        "name": "lpf-mono",
+        "startBar": 12,
+        "lengthBars": 1,
+        "pattern": {
+          "steps": 16,
+          "bars": 1,
+          "notes": [],
+          "activeSteps": [
+            true,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "stepParams": {},
+          "stepRrandParams": {},
+          "repeatGroups": []
+        }
+      },
+      {
+        "id": "r-lpf-stereo",
+        "trackId": "lpf-stereo",
+        "name": "lpf-stereo",
+        "startBar": 13,
+        "lengthBars": 1,
+        "pattern": {
+          "steps": 16,
+          "bars": 1,
+          "notes": [],
+          "activeSteps": [
+            true,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "stepParams": {},
+          "stepRrandParams": {},
+          "repeatGroups": []
+        }
+      },
+      {
+        "id": "r-hpf-mono",
+        "trackId": "hpf-mono",
+        "name": "hpf-mono",
+        "startBar": 14,
+        "lengthBars": 1,
+        "pattern": {
+          "steps": 16,
+          "bars": 1,
+          "notes": [],
+          "activeSteps": [
+            true,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "stepParams": {},
+          "stepRrandParams": {},
+          "repeatGroups": []
+        }
+      },
+      {
+        "id": "r-hpf-stereo",
+        "trackId": "hpf-stereo",
+        "name": "hpf-stereo",
+        "startBar": 15,
+        "lengthBars": 1,
+        "pattern": {
+          "steps": 16,
+          "bars": 1,
+          "notes": [],
+          "activeSteps": [
+            true,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "stepParams": {},
+          "stepRrandParams": {},
+          "repeatGroups": []
+        }
+      },
+      {
+        "id": "r-window-mono",
+        "trackId": "window-mono",
+        "name": "window-mono",
+        "startBar": 16,
+        "lengthBars": 1,
+        "pattern": {
+          "steps": 16,
+          "bars": 1,
+          "notes": [],
+          "activeSteps": [
+            true,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "stepParams": {},
+          "stepRrandParams": {},
+          "repeatGroups": []
+        }
+      },
+      {
+        "id": "r-window-stereo",
+        "trackId": "window-stereo",
+        "name": "window-stereo",
+        "startBar": 17,
+        "lengthBars": 1,
+        "pattern": {
+          "steps": 16,
+          "bars": 1,
+          "notes": [],
+          "activeSteps": [
+            true,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "stepParams": {},
+          "stepRrandParams": {},
+          "repeatGroups": []
+        }
+      },
+      {
+        "id": "r-window-envelope-mono",
+        "trackId": "window-envelope-mono",
+        "name": "window-envelope-mono",
+        "startBar": 18,
+        "lengthBars": 1,
+        "pattern": {
+          "steps": 16,
+          "bars": 1,
+          "notes": [],
+          "activeSteps": [
+            true,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "stepParams": {},
+          "stepRrandParams": {},
+          "repeatGroups": []
+        }
+      },
+      {
+        "id": "r-window-envelope-stereo",
+        "trackId": "window-envelope-stereo",
+        "name": "window-envelope-stereo",
+        "startBar": 19,
+        "lengthBars": 1,
+        "pattern": {
+          "steps": 16,
+          "bars": 1,
+          "notes": [],
+          "activeSteps": [
+            true,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "stepParams": {},
+          "stepRrandParams": {},
+          "repeatGroups": []
+        }
+      },
+      {
+        "id": "r-window-filter-mono",
+        "trackId": "window-filter-mono",
+        "name": "window-filter-mono",
+        "startBar": 20,
+        "lengthBars": 1,
+        "pattern": {
+          "steps": 16,
+          "bars": 1,
+          "notes": [],
+          "activeSteps": [
+            true,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "stepParams": {},
+          "stepRrandParams": {},
+          "repeatGroups": []
+        }
+      },
+      {
+        "id": "r-window-filter-stereo",
+        "trackId": "window-filter-stereo",
+        "name": "window-filter-stereo",
+        "startBar": 21,
+        "lengthBars": 1,
+        "pattern": {
+          "steps": 16,
+          "bars": 1,
+          "notes": [],
+          "activeSteps": [
+            true,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "stepParams": {},
+          "stepRrandParams": {},
+          "repeatGroups": []
+        }
+      },
+      {
+        "id": "r-window-reverse-mono",
+        "trackId": "window-reverse-mono",
+        "name": "window-reverse-mono",
+        "startBar": 22,
+        "lengthBars": 1,
+        "pattern": {
+          "steps": 16,
+          "bars": 1,
+          "notes": [],
+          "activeSteps": [
+            true,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "stepParams": {},
+          "stepRrandParams": {},
+          "repeatGroups": []
+        }
+      },
+      {
+        "id": "r-window-reverse-stereo",
+        "trackId": "window-reverse-stereo",
+        "name": "window-reverse-stereo",
+        "startBar": 23,
+        "lengthBars": 1,
+        "pattern": {
+          "steps": 16,
+          "bars": 1,
+          "notes": [],
+          "activeSteps": [
+            true,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "stepParams": {},
+          "stepRrandParams": {},
+          "repeatGroups": []
+        }
+      }
+    ]
+  }
+}

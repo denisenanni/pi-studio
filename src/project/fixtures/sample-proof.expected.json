@@ -1,0 +1,240 @@
+[
+  {
+    "track": "rate-mono",
+    "label": "rate 2",
+    "sample": "drum_heavy_kick",
+    "synthdef": "sonic-pi-basic_mono_player",
+    "params": {
+      "rate": 2
+    }
+  },
+  {
+    "track": "rate-stereo",
+    "label": "rate 2",
+    "sample": "loop_amen",
+    "synthdef": "sonic-pi-basic_stereo_player",
+    "params": {
+      "rate": 2
+    }
+  },
+  {
+    "track": "reverse-mono",
+    "label": "negative rate -1 (Reverse at speed 1)",
+    "sample": "drum_heavy_kick",
+    "synthdef": "sonic-pi-basic_mono_player",
+    "params": {
+      "rate": -1
+    }
+  },
+  {
+    "track": "reverse-stereo",
+    "label": "negative rate -1 (Reverse at speed 1)",
+    "sample": "loop_amen",
+    "synthdef": "sonic-pi-basic_stereo_player",
+    "params": {
+      "rate": -1
+    }
+  },
+  {
+    "track": "rpitch-mono",
+    "label": "rpitch: track +3, hit +2 (sum +5)",
+    "sample": "drum_heavy_kick",
+    "synthdef": "sonic-pi-basic_mono_player",
+    "params": {
+      "rate": 1.3348398541700344
+    }
+  },
+  {
+    "track": "rpitch-stereo",
+    "label": "rpitch: track +3, hit +2 (sum +5)",
+    "sample": "loop_amen",
+    "synthdef": "sonic-pi-basic_stereo_player",
+    "params": {
+      "rate": 1.3348398541700344
+    }
+  },
+  {
+    "track": "stretch-mono",
+    "label": "beat_stretch to one bar",
+    "sample": "drum_heavy_kick",
+    "synthdef": "sonic-pi-basic_mono_player",
+    "params": {
+      "rate": 0.13506802721088434
+    }
+  },
+  {
+    "track": "stretch-stereo",
+    "label": "beat_stretch to one bar",
+    "sample": "loop_amen",
+    "synthdef": "sonic-pi-basic_stereo_player",
+    "params": {
+      "rate": 0.876655328798186
+    }
+  },
+  {
+    "track": "stretch-pitch-reverse-mono",
+    "label": "beat_stretch, rpitch -5, negative rate -0.5",
+    "sample": "drum_heavy_kick",
+    "synthdef": "sonic-pi-basic_mono_player",
+    "params": {
+      "rate": -0.05059334525746005
+    }
+  },
+  {
+    "track": "stretch-pitch-reverse-stereo",
+    "label": "beat_stretch, rpitch -5, negative rate -0.5",
+    "sample": "loop_amen",
+    "synthdef": "sonic-pi-basic_stereo_player",
+    "params": {
+      "rate": -0.328374720779994
+    }
+  },
+  {
+    "track": "envelope-mono",
+    "label": "envelope in beats: attack 1, decay 0.5, sustain 2, release 0.5",
+    "sample": "drum_heavy_kick",
+    "synthdef": "sonic-pi-basic_mono_player",
+    "params": {
+      "attack": 1,
+      "decay": 0.5,
+      "sustain": 2,
+      "release": 0.5
+    }
+  },
+  {
+    "track": "envelope-stereo",
+    "label": "envelope in beats: attack 1, decay 0.5, sustain 2, release 0.5",
+    "sample": "loop_amen",
+    "synthdef": "sonic-pi-basic_stereo_player",
+    "params": {
+      "attack": 1,
+      "decay": 0.5,
+      "sustain": 2,
+      "release": 0.5
+    }
+  },
+  {
+    "track": "lpf-mono",
+    "label": "lowpass note 90",
+    "sample": "drum_heavy_kick",
+    "synthdef": "sonic-pi-basic_mono_player",
+    "params": {
+      "lpf": 90
+    }
+  },
+  {
+    "track": "lpf-stereo",
+    "label": "lowpass note 90",
+    "sample": "loop_amen",
+    "synthdef": "sonic-pi-basic_stereo_player",
+    "params": {
+      "lpf": 90
+    }
+  },
+  {
+    "track": "hpf-mono",
+    "label": "highpass note 40",
+    "sample": "drum_heavy_kick",
+    "synthdef": "sonic-pi-basic_mono_player",
+    "params": {
+      "hpf": 40
+    }
+  },
+  {
+    "track": "hpf-stereo",
+    "label": "highpass note 40",
+    "sample": "loop_amen",
+    "synthdef": "sonic-pi-basic_stereo_player",
+    "params": {
+      "hpf": 40
+    }
+  },
+  {
+    "track": "window-mono",
+    "label": "start 0.25, finish 0.75",
+    "sample": "drum_heavy_kick",
+    "synthdef": "sonic-pi-mono_player",
+    "params": {
+      "start": 0.25,
+      "finish": 0.75
+    }
+  },
+  {
+    "track": "window-stereo",
+    "label": "start 0.25, finish 0.75",
+    "sample": "loop_amen",
+    "synthdef": "sonic-pi-stereo_player",
+    "params": {
+      "start": 0.25,
+      "finish": 0.75
+    }
+  },
+  {
+    "track": "window-envelope-mono",
+    "label": "start 0.25, finish 0.75, attack 0.5, release 0.5",
+    "sample": "drum_heavy_kick",
+    "synthdef": "sonic-pi-mono_player",
+    "params": {
+      "start": 0.25,
+      "finish": 0.75,
+      "attack": 0.5,
+      "release": 0.5
+    }
+  },
+  {
+    "track": "window-envelope-stereo",
+    "label": "start 0.25, finish 0.75, attack 0.5, release 0.5",
+    "sample": "loop_amen",
+    "synthdef": "sonic-pi-stereo_player",
+    "params": {
+      "start": 0.25,
+      "finish": 0.75,
+      "attack": 0.5,
+      "release": 0.5
+    }
+  },
+  {
+    "track": "window-filter-mono",
+    "label": "start 0.25, finish 0.75, lowpass 90",
+    "sample": "drum_heavy_kick",
+    "synthdef": "sonic-pi-mono_player",
+    "params": {
+      "start": 0.25,
+      "finish": 0.75,
+      "lpf": 90
+    }
+  },
+  {
+    "track": "window-filter-stereo",
+    "label": "start 0.25, finish 0.75, lowpass 90",
+    "sample": "loop_amen",
+    "synthdef": "sonic-pi-stereo_player",
+    "params": {
+      "start": 0.25,
+      "finish": 0.75,
+      "lpf": 90
+    }
+  },
+  {
+    "track": "window-reverse-mono",
+    "label": "start 0.25, finish 0.75, negative rate -1",
+    "sample": "drum_heavy_kick",
+    "synthdef": "sonic-pi-mono_player",
+    "params": {
+      "start": 0.25,
+      "finish": 0.75,
+      "rate": -1
+    }
+  },
+  {
+    "track": "window-reverse-stereo",
+    "label": "start 0.25, finish 0.75, negative rate -1",
+    "sample": "loop_amen",
+    "synthdef": "sonic-pi-stereo_player",
+    "params": {
+      "start": 0.25,
+      "finish": 0.75,
+      "rate": -1
+    }
+  }
+]

@@ -8,7 +8,7 @@ import { listen } from "@tauri-apps/api/event";
 import { getSample, samplePlayerFor } from "./client";
 import { isAudible, previewTarget, syncMixer, trackNodes } from "./mixer";
 import type { Project, Region, RrandRange, Track } from "../project/types";
-import { stretchEnabled, stretchRate } from "../project/stretch";
+import { sampleSend } from "../project/sampleControls";
 import { expandRegion } from "../code/expand";
 import { randomTable } from "../code/randomTable";
 import { setPlaybackNotice } from "./notice";
@@ -26,12 +26,13 @@ type Params = Record<string, number>;
 type Rrand = Record<string, RrandRange>;
 
 export type SnapNote = { step: number; note: number; duration: number; velocity: number; params: Params; rrand: Rrand };
-export type SnapHit = { step: number; params: Params; rrand: Rrand };
+/** A sample hit. `synthdef` is the player Sonic Pi would choose for its call; params are the values sent. */
+export type SnapHit = { step: number; params: Params; rrand: Rrand; synthdef?: string; rateFactor?: number };
 /** A note of a code region, at `offsetBars` from the region's start. */
 export type SnapTimed = { offsetBars: number; synthdef: string; note: number; params: Params };
 export type SnapRegion = {
   startBar: number; lengthBars: number; patternOffset: number; patternBars: number; steps: number;
-  notes: SnapNote[]; hits: SnapHit[]; hitParams: Params;
+  notes: SnapNote[]; hits: SnapHit[];
   /** Code regions only: the notes their code makes (absent for other regions). */
   timed?: SnapTimed[];
 };
@@ -116,13 +117,17 @@ export function buildSnapshotWithNotices(project: Project, opts: SnapshotOptions
           notes: t.kind === "synth"
             ? p.notes.map((n) => ({ step: n.step, note: n.note, duration: n.duration, velocity: n.velocity, params: n.params, rrand: n.rrandParams }))
             : [],
-          hits: t.kind === "sample"
-            ? p.activeSteps.flatMap((on, step) => (on ? [{ step, params: p.stepParams[step] ?? {}, rrand: p.stepRrandParams[step] ?? {} }] : []))
+          // Sample tracks: each hit carries the player and the values sendValues gives (the same ones the export
+          // writes, normalised as Sonic Pi does). Random ranges stay with the engine, as before.
+          hits: t.kind === "sample" && sample
+            ? p.activeSteps.flatMap((on, step) => {
+              if (!on) return [];
+              const randomKeys = [...Object.keys(t.rrandParams), ...Object.keys(p.stepRrandParams[step] ?? {})];
+              const send = sampleSend(t, p, p.stepParams[step] ?? {}, project, sample, randomKeys);
+              return [{ step, params: send.params as Params, rrand: p.stepRrandParams[step] ?? {}, synthdef: send.synthdef,
+                ...(send.rateFactor !== undefined ? { rateFactor: send.rateFactor } : {}) }];
+            })
             : [],
-          // Loop stretching: rate that fills the pattern length exactly (multiplies with a user `rate`).
-          hitParams: (sample && stretchEnabled(t)
-            ? { rate: stretchRate(sample.frames / sample.sample_rate, p, project) }
-            : {}) as Params,
           // A muted or silenced track makes no sound, so its code region spends none of the song's budget.
           ...(r.code && t.kind === "synth" && isAudible(t, anySolo) ? { timed: codeTimed(r, t, project, budget) } : {}),
         };
@@ -135,7 +140,8 @@ export function buildSnapshotWithNotices(project: Project, opts: SnapshotOptions
       bus: nodes.bus,
       synthdef: sample ? samplePlayerFor(sample) : `sonic-pi-${t.synth}`,
       bufnum: sample ? sample.bufnum : null,
-      params: t.params,
+      // Sample tracks send their values per hit (above), so the track sends none of its own.
+      params: t.kind === "sample" ? {} : t.params,
       rrand: t.rrandParams,
       regions,
     });

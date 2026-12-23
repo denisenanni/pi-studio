@@ -12,7 +12,7 @@
 import { beatText, num, pitchText } from "./format";
 import { noteEnvelope } from "../engine/preview";
 import { dbToAmp, isAudible } from "../engine/mixer";
-import { stretchBeats, stretchEnabled } from "./stretch";
+import { sampleOptions } from "./sampleControls";
 import { codeRbForSong, type CodeRbResult } from "./codeRb";
 import type { TableState } from "../code/randomTable";
 import type { Note, Pattern, Project, Region, RrandRange, Track, TrackFx } from "./types";
@@ -76,8 +76,10 @@ function noteLine(t: Track, n: Note, durBeats: number): string {
 }
 
 function hitLine(t: Track, p: Pattern, step: number, project: Project): string {
-  const o = mergeOpts([t.params, p.stepParams[step] ?? {}], [t.rrandParams, p.stepRrandParams[step] ?? {}], ["buf", "out_bus"]);
-  if (stretchEnabled(t)) o.beat_stretch = num(stretchBeats(p, project));
+  // The same options the engine's values come from (sampleOptions): defaults left out, rpitch summed.
+  const o: Opts = {};
+  for (const [k, v] of Object.entries(sampleOptions(t, p, p.stepParams[step] ?? {}, project))) o[k] = num(v);
+  for (const r of [t.rrandParams, p.stepRrandParams[step] ?? {}]) for (const [k, v] of Object.entries(r)) if (k !== "buf" && k !== "out_bus") o[k] = rr(v);
   const rest = optsStr(o);
   return `sample ${sym(t.sample)}${rest ? `, ${rest}` : ""}`;
 }

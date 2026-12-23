@@ -28,25 +28,28 @@
             {
               "step": 0,
               "params": {},
-              "rrand": {}
+              "rrand": {},
+              "synthdef": "sonic-pi-basic_stereo_player"
             },
             {
               "step": 4,
               "params": {},
-              "rrand": {}
+              "rrand": {},
+              "synthdef": "sonic-pi-basic_stereo_player"
             },
             {
               "step": 8,
               "params": {},
-              "rrand": {}
+              "rrand": {},
+              "synthdef": "sonic-pi-basic_stereo_player"
             },
             {
               "step": 12,
               "params": {},
-              "rrand": {}
+              "rrand": {},
+              "synthdef": "sonic-pi-basic_stereo_player"
             }
-          ],
-          "hitParams": {}
+          ]
         }
       ]
     },
@@ -71,25 +74,28 @@
             {
               "step": 2,
               "params": {},
-              "rrand": {}
+              "rrand": {},
+              "synthdef": "sonic-pi-basic_mono_player"
             },
             {
               "step": 6,
               "params": {},
-              "rrand": {}
+              "rrand": {},
+              "synthdef": "sonic-pi-basic_mono_player"
             },
             {
               "step": 10,
               "params": {},
-              "rrand": {}
+              "rrand": {},
+              "synthdef": "sonic-pi-basic_mono_player"
             },
             {
               "step": 14,
               "params": {},
-              "rrand": {}
+              "rrand": {},
+              "synthdef": "sonic-pi-basic_mono_player"
             }
-          ],
-          "hitParams": {}
+          ]
         }
       ]
     },
@@ -170,8 +176,7 @@
               "rrand": {}
             }
           ],
-          "hits": [],
-          "hitParams": {}
+          "hits": []
         },
         {
           "startBar": 4,
@@ -237,8 +242,7 @@
               "rrand": {}
             }
           ],
-          "hits": [],
-          "hitParams": {}
+          "hits": []
         }
       ]
     },
@@ -311,8 +315,7 @@
               "rrand": {}
             }
           ],
-          "hits": [],
-          "hitParams": {}
+          "hits": []
         }
       ]
     }

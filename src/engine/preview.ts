@@ -4,7 +4,7 @@
 import { getEngine, getNextNodeId, getSample, samplePlayerFor, type OscArg, type OscMsg } from "./client";
 import { previewTarget, syncMixer, trackNodes } from "./mixer";
 import type { Pattern, Project, Track } from "../project/types";
-import { stretchEnabled, stretchRate } from "../project/stretch";
+import { sampleSend } from "../project/sampleControls";
 
 /** Sonic Pi time params are in beats; scsynth wants seconds. */
 const BEAT_PARAMS = new Set(["attack", "decay", "sustain", "release"]);
@@ -62,14 +62,11 @@ export function previewSample(project: Project, track: Track, stepParams: Record
   syncMixer(project);
   const nodes = trackNodes(track.id);
   if (!nodes) return;
-  const params = { ...track.params, ...stepParams };
-  delete params.buf; delete params.out_bus;
-  if (pattern && stretchEnabled(track)) {
-    params.rate = (params.rate ?? 1) * stretchRate(s.frames / s.sample_rate, pattern, project);
-  }
+  // The same player and values a hit of this track sends (sampleSend), so the click sounds like playback.
+  const send = sampleSend(track, pattern, stepParams, project, s, Object.keys(track.rrandParams));
   e.sendBundle([{
     address: "/s_new",
-    args: [samplePlayerFor(s), getNextNodeId(), 0, nodes.synthGroup, "buf", s.bufnum, "out_bus", nodes.bus, ...kv(params, 60 / project.bpm)],
+    args: [send.synthdef, getNextNodeId(), 0, nodes.synthGroup, "buf", s.bufnum, "out_bus", nodes.bus, ...kv(send.params, 60 / project.bpm)],
   }]);
 }
 

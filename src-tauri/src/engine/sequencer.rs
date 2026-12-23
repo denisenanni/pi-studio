@@ -105,9 +105,6 @@ pub struct SnapRegion {
     /// Sample tracks: step indices that trigger, with per-step params.
     #[serde(default)]
     pub hits: Vec<SnapHit>,
-    /// Sample tracks: extra params for every hit in this region (e.g. a stretch `rate`).
-    #[serde(default)]
-    pub hit_params: HashMap<String, f64>,
     /// Code regions: the notes the code makes, each at its own bar (see `SnapTimed`).
     #[serde(default)]
     pub timed: Vec<SnapTimed>,
@@ -146,6 +143,12 @@ pub struct SnapHit {
     pub params: HashMap<String, f64>,
     #[serde(default)]
     pub rrand: HashMap<String, [f64; 2]>,
+    /// The player this hit uses (Sonic Pi's choice for its call); the track's synthdef when absent.
+    #[serde(default)]
+    pub synthdef: Option<String>,
+    /// Loop stretch and pitch, when the rate is a random draw: multiplies the draw (as beat_stretch does in Sonic Pi).
+    #[serde(default)]
+    pub rate_factor: Option<f64>,
 }
 
 // ── Transport events (to the frontend) ──────────────────────────────────────
@@ -499,7 +502,7 @@ impl State {
                         }
                     } else {
                         for h in r.hits.iter().filter(|h| h.step == local) {
-                            let m = self.sample_msg(t, r, h, beat_sec, group);
+                            let m = self.sample_msg(t, h, beat_sec, group);
                             out.push((at, m));
                         }
                     }
@@ -599,17 +602,17 @@ impl State {
         msg("/s_new", args)
     }
 
-    fn sample_msg(&mut self, t: &SnapTrack, r: &SnapRegion, h: &SnapHit, beat_sec: f64, group: i32) -> OscMessage {
-        let mut params = self.resolve(&[&t.params, &r.hit_params, &h.params], &[&t.rrand, &h.rrand]);
+    fn sample_msg(&mut self, t: &SnapTrack, h: &SnapHit, beat_sec: f64, group: i32) -> OscMessage {
+        let mut params = self.resolve(&[&t.params, &h.params], &[&t.rrand, &h.rrand]);
         params.remove("buf");
         params.remove("out_bus");
-        // A stretch rate multiplies with any user `rate`.
-        if let (Some(stretch), Some(user)) = (r.hit_params.get("rate"), t.params.get("rate").or(h.params.get("rate"))) {
-            params.insert("rate".into(), stretch * user);
+        if let Some(f) = h.rate_factor {
+            let drawn = params.get("rate").copied().unwrap_or(1.0);
+            params.insert("rate".into(), drawn * f);
         }
         let id = self.alloc_node();
         let mut args = vec![
-            OscType::String(t.synthdef.clone()),
+            OscType::String(h.synthdef.clone().unwrap_or_else(|| t.synthdef.clone())),
             OscType::Int(id),
             OscType::Int(0),
             OscType::Int(group),
@@ -974,7 +977,7 @@ pub(crate) mod tests {
         track.audible = true;
         track.regions.push(SnapRegion {
             start_bar: 0.0, length_bars: length, pattern_offset: 0.0, pattern_bars: 1.0, steps: 16,
-            notes: vec![], hits: vec![], hit_params: HashMap::new(), timed: events,
+            notes: vec![], hits: vec![], timed: events,
         });
         snap
     }
@@ -1060,6 +1063,46 @@ pub(crate) mod tests {
             ((p.at - T0).round() as i64, p.p("note") as i64)
         }).collect();
         assert_eq!(played, vec![(2_000, 61)]);
+    }
+
+    #[test]
+    fn a_sample_hit_sends_its_own_player_and_values() {
+        // A hit that carries a complex player (start set, as the frontend chooses it) is sent to that player, with
+        // its values; the track's own synthdef is only the fallback for a hit without one.
+        let mut snap = demo();
+        let region = snap.tracks.iter_mut().flat_map(|t| t.regions.iter_mut()).find(|r| !r.hits.is_empty()).unwrap();
+        region.hits[0].synthdef = Some("sonic-pi-stereo_player".into());
+        region.hits[0].params.insert("start".into(), 0.25);
+        region.hits[0].params.insert("attack".into(), 1.0);
+        let mut h = Harness::new(1);
+        h.play(snap, 0.0, 0.0, T0);
+        h.run_until(T0 + 8_000.0);
+        let own: Vec<Played> = h.notes().into_iter().filter(|n| n.synthdef == "sonic-pi-stereo_player").collect();
+        assert!(!own.is_empty(), "no hit used the complex player");
+        assert!(own.iter().all(|n| (n.p("start") - 0.25).abs() < 1e-6), "start not sent: {own:?}");
+        // attack is one beat, and the tempo of the demo is 120 bpm: 0.5 s.
+        assert!(own.iter().all(|n| (n.p("attack") - 0.5).abs() < 1e-6), "attack not converted from beats at 120 bpm: {own:?}");
+    }
+
+    #[test]
+    fn a_random_rate_is_multiplied_by_the_rate_factor_after_the_draw() {
+        // Loop stretch with a random rate: the draw is the rate, and the stretch multiplies it (as Sonic Pi's
+        // beat_stretch does after rrand). Here the draw is always 2.0 and the factor 0.5, so the sent rate is 1.0.
+        let mut snap = demo();
+        let region = snap.tracks.iter_mut().flat_map(|t| t.regions.iter_mut()).find(|r| !r.hits.is_empty()).unwrap();
+        region.hits[0].synthdef = Some("sonic-pi-basic_stereo_player".into());
+        region.hits[0].params.remove("rate");
+        region.hits[0].rrand.insert("rate".into(), [2.0, 2.0]);
+        region.hits[0].rate_factor = Some(0.5);
+        let mut h = Harness::new(1);
+        h.play(snap, 0.0, 0.0, T0);
+        h.run_until(T0 + 8_000.0);
+        let own: Vec<Played> = h.notes().into_iter().filter(|n| n.synthdef == "sonic-pi-basic_stereo_player" && n.p("buf") != 1.0).collect();
+        assert!(!own.is_empty(), "no hit sent");
+        // Only the hit with a random rate has a rate; every rate sent must be the draw times the factor (1.0 here).
+        let rates: Vec<f64> = own.iter().map(|n| n.p("rate")).filter(|r| !r.is_nan()).collect();
+        assert!(!rates.is_empty(), "the random-rate hit sent no rate: {own:?}");
+        assert!(rates.iter().all(|r| (r - 1.0).abs() < 1e-9), "rate after the draw is not multiplied: {own:?}");
     }
 
     #[test]

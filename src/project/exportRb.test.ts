@@ -102,6 +102,17 @@ describe("loop stretching", () => {
   });
 });
 
+describe("sample hits in the export: the shared options", () => {
+  it("only the options that differ from Sonic Pi's defaults are written; rpitch is the track's plus the hit's", () => {
+    const k = sampleTrack("k", "bd_haus", { params: { rate: 1, lpf: -1, release: 0.5, rpitch: 2 }, stretch: false });
+    const p = hitPattern(1, [0]);
+    p.stepParams[0] = { rpitch: -5 };
+    const rb = exportRb(project([k], [region("r", "k", 0, 1, p)]), READY);
+    expect(rb).toMatch(/^\s*sample :bd_haus, release: 0\.5, rpitch: -3$/m);
+    expect(rb).not.toMatch(/lpf|rate: 1|attack/);
+  });
+});
+
 // ── Code regions (task 9) ───────────────────────────────────────────────────
 
 const TABLE = (() => {

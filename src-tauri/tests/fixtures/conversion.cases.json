@@ -26,7 +26,6 @@
               "steps": 16,
               "notes": [],
               "hits": [],
-              "hitParams": {},
               "timed": [
                 {
                   "offsetBars": 0,
@@ -167,8 +166,7 @@
                   "rrand": {}
                 }
               ],
-              "hits": [],
-              "hitParams": {}
+              "hits": []
             }
           ]
         }
@@ -203,7 +201,6 @@
               "steps": 16,
               "notes": [],
               "hits": [],
-              "hitParams": {},
               "timed": [
                 {
                   "offsetBars": 0,
@@ -378,8 +375,7 @@
                   "rrand": {}
                 }
               ],
-              "hits": [],
-              "hitParams": {}
+              "hits": []
             }
           ]
         },
@@ -437,8 +433,7 @@
                   "rrand": {}
                 }
               ],
-              "hits": [],
-              "hitParams": {}
+              "hits": []
             }
           ]
         }
@@ -473,7 +468,6 @@
               "steps": 32,
               "notes": [],
               "hits": [],
-              "hitParams": {},
               "timed": [
                 {
                   "offsetBars": 0,
@@ -722,8 +716,7 @@
                   "rrand": {}
                 }
               ],
-              "hits": [],
-              "hitParams": {}
+              "hits": []
             }
           ]
         }
@@ -758,7 +751,6 @@
               "steps": 16,
               "notes": [],
               "hits": [],
-              "hitParams": {},
               "timed": [
                 {
                   "offsetBars": 0,
@@ -953,8 +945,7 @@
                   "rrand": {}
                 }
               ],
-              "hits": [],
-              "hitParams": {}
+              "hits": []
             }
           ]
         }
@@ -989,7 +980,6 @@
               "steps": 16,
               "notes": [],
               "hits": [],
-              "hitParams": {},
               "timed": [
                 {
                   "offsetBars": 0,
@@ -1184,8 +1174,7 @@
                   "rrand": {}
                 }
               ],
-              "hits": [],
-              "hitParams": {}
+              "hits": []
             }
           ]
         }
@@ -1220,7 +1209,6 @@
               "steps": 32,
               "notes": [],
               "hits": [],
-              "hitParams": {},
               "timed": [
                 {
                   "offsetBars": 0,
@@ -1469,8 +1457,7 @@
                   "rrand": {}
                 }
               ],
-              "hits": [],
-              "hitParams": {}
+              "hits": []
             }
           ]
         }
@@ -1505,7 +1492,6 @@
               "steps": 16,
               "notes": [],
               "hits": [],
-              "hitParams": {},
               "timed": [
                 {
                   "offsetBars": 0.75,
@@ -1592,8 +1578,7 @@
                   "rrand": {}
                 }
               ],
-              "hits": [],
-              "hitParams": {}
+              "hits": []
             }
           ]
         }
@@ -1628,7 +1613,6 @@
               "steps": 16,
               "notes": [],
               "hits": [],
-              "hitParams": {},
               "timed": [
                 {
                   "offsetBars": 0,
@@ -1708,8 +1692,7 @@
                   "rrand": {}
                 }
               ],
-              "hits": [],
-              "hitParams": {}
+              "hits": []
             }
           ]
         }
@@ -1768,8 +1751,7 @@
                   "rrand": {}
                 }
               ],
-              "hits": [],
-              "hitParams": {}
+              "hits": []
             },
             {
               "startBar": 0,
@@ -1787,8 +1769,7 @@
                   "rrand": {}
                 }
               ],
-              "hits": [],
-              "hitParams": {}
+              "hits": []
             }
           ]
         },
@@ -1846,8 +1827,7 @@
                   "rrand": {}
                 }
               ],
-              "hits": [],
-              "hitParams": {}
+              "hits": []
             }
           ]
         }
@@ -1882,7 +1862,6 @@
               "steps": 16,
               "notes": [],
               "hits": [],
-              "hitParams": {},
               "timed": [
                 {
                   "offsetBars": 0,
@@ -1969,8 +1948,7 @@
                   "rrand": {}
                 }
               ],
-              "hits": [],
-              "hitParams": {}
+              "hits": []
             }
           ]
         }
@@ -2012,7 +1990,6 @@
               "steps": 16,
               "notes": [],
               "hits": [],
-              "hitParams": {},
               "timed": [
                 {
                   "offsetBars": 0,
@@ -2170,8 +2147,7 @@
                   }
                 }
               ],
-              "hits": [],
-              "hitParams": {}
+              "hits": []
             }
           ]
         }

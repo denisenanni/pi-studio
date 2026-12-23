@@ -11,6 +11,9 @@ import type { Action } from "../project/store";
 import type { Project, Region, Track } from "../project/types";
 import { GhostNotes, useGhost } from "./GhostNotes";
 import { newSeed } from "../code/ghost";
+import { codeToNotes, type ToNotes } from "../code/toNotes";
+import { randomTable } from "../code/randomTable";
+import { convertDialog } from "./convertText";
 
 function parses(source: string): boolean {
   try {
@@ -38,6 +41,7 @@ export function CodeEditor({ project, region, track, dispatch }: {
 }) {
   const code = region.code!;
   const bpb = project.timeSignature[0];
+  const [converting, setConverting] = useState<ToNotes | null>(null);
   const [draft, setDraft] = useState(code.source);
   const draftRef = useRef(draft);
   const pending = useRef(false);
@@ -72,6 +76,7 @@ export function CodeEditor({ project, region, track, dispatch }: {
   const { exp, table } = useGhost(region, track, bpb);
 
   const onChange = (value: string) => {
+    setConverting(null);   // a dialog about older code must not stay open
     draftRef.current = value;
     setDraft(value);
     pending.current = true;
@@ -116,12 +121,40 @@ export function CodeEditor({ project, region, track, dispatch }: {
           flushRef.current(true);
           dispatch({ type: "setCodeSeed", regionId: region.id, seed: newSeed(code.seed) });
         }}>New seed</button>
+        <button type="button" className="sx-btn" onClick={() => {
+          // The code as it is now: the draft is what the flush saves, and it is valid only if it parses.
+          flushRef.current(true);
+          const draftNow = draftRef.current;
+          if (!parses(draftNow)) {
+            setConverting({ ok: false, refusals: ["the code does not parse: fix it first (the last valid code is not converted)"] });
+            return;
+          }
+          const current: Region = { ...region, code: { ...code, valid: draftNow } };
+          const now: Project = { ...project, regions: project.regions.map((x) => (x.id === region.id ? current : x)) };
+          setConverting(codeToNotes(now, current, track, randomTable.current));
+        }}>Convert to notes</button>
       </div>
       <div className="sx-panel-body sx-code-body">
         <textarea className="sx-code-text" aria-label="Code" data-code-text="" value={draft} spellCheck={false}
           autoCapitalize="off" autoCorrect="off" wrap="off"
           onChange={(e) => onChange(e.target.value)} />
         <div className={`sx-code-status ${status.bad ? "bad" : ""}`} role="status">{status.text}</div>
+        {converting && (() => {
+          const d = convertDialog(converting, region, track);
+          return (
+            <div className="sx-dialog" role="dialog" aria-modal="true" aria-label="Convert to notes"
+              style={{ background: "var(--panel, #fff)", padding: 12, border: "1px solid #888", margin: 8 }}>
+              {d.lines.map((l) => <p key={l}>{l}</p>)}
+              <div>
+                {converting.ok && <button type="button" className="sx-btn" onClick={() => {
+                  dispatch({ type: "convertCodeToNotes", regionId: region.id, conversion: converting });
+                  setConverting(null);
+                }}>Convert</button>}
+                <button type="button" className="sx-btn" onClick={() => setConverting(null)}>{d.refused ? "OK" : "Cancel"}</button>
+              </div>
+            </div>
+          );
+        })()}
         <div className="sx-code-ghost">
           <span className="sx-code-ghost-label">Notes the code plays (read-only)</span>
           <GhostNotes events={exp?.events ?? []} lengthBeats={region.lengthBars * bpb} width={600} height={64} />

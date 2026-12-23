@@ -186,3 +186,65 @@ describe("code editor: the apply timer commits at once too", () => {
     });
   });
 });
+
+describe("convert to notes", () => {
+  const ready = { status: "ready" as const, table: new Float64Array(441000) };
+  const withKnob = (source: string) => {
+    const r = codeOf(source);
+    const t = { ...synthTrack("lead"), params: { release: 0.2 } };
+    const p = project([t], [r]);
+    const dispatch = vi.fn();
+    render(<CodeEditor key={r.id} project={p} region={r} track={t} dispatch={dispatch} />);
+    return dispatch;
+  };
+
+  it("the dialog names the stored knob that no longer applies, and Convert dispatches the conversion", () => {
+    setTable(ready);
+    const dispatch = withKnob("play 60");
+    fireEvent.click(screen.getByRole("button", { name: "Convert to notes" }));
+    const dialog = screen.getByRole("dialog", { name: "Convert to notes" });
+    expect(dialog.textContent).toMatch(/The track's stored release \(0\.2\) no longer changes these notes/);
+    fireEvent.click(screen.getByRole("button", { name: "Convert" }));
+    const sent = dispatch.mock.calls.map(([a]) => a as Action).find((a) => a.type === "convertCodeToNotes");
+    expect(sent).toMatchObject({ type: "convertCodeToNotes", regionId: "c" });
+  });
+
+  it("converts the code as typed, even before the edit is saved", () => {
+    setTable(ready);
+    const dispatch = withKnob("play 60");
+    fireEvent.change(screen.getByLabelText("Code"), { target: { value: "play 72" } });
+    fireEvent.click(screen.getByRole("button", { name: "Convert to notes" }));
+    fireEvent.click(screen.getByRole("button", { name: "Convert" }));
+    const sent = dispatch.mock.calls.map(([a]) => a as Action).find((a) => a.type === "convertCodeToNotes");
+    // The region is 4 bars and its pass is 1: the typed `play 72` is one note in each of the 4 passes.
+    expect(sent?.type === "convertCodeToNotes" && sent.conversion.ok && sent.conversion.notes.map((n) => n.note)).toEqual([72, 72, 72, 72]);
+  });
+
+  it("typing while the dialog is open closes it, so Convert never acts on older code", () => {
+    setTable(ready);
+    const dispatch = withKnob("play 60");
+    fireEvent.click(screen.getByRole("button", { name: "Convert to notes" }));
+    expect(screen.getByRole("dialog", { name: "Convert to notes" })).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("Code"), { target: { value: "play 72" } });
+    expect(screen.queryByRole("dialog", { name: "Convert to notes" })).toBeNull();
+    expect(dispatch.mock.calls.map(([a]) => a as Action).some((a) => a.type === "convertCodeToNotes")).toBe(false);
+  });
+
+  it("a draft that does not parse is refused, not converted from the last valid code", () => {
+    setTable(ready);
+    withKnob("play 60");
+    fireEvent.change(screen.getByLabelText("Code"), { target: { value: "play 6(" } });
+    fireEvent.click(screen.getByRole("button", { name: "Convert to notes" }));
+    expect(screen.getByRole("dialog", { name: "Convert to notes" }).textContent).toMatch(/does not parse: fix it first/);
+    expect(screen.queryByRole("button", { name: "Convert" })).toBeNull();
+  });
+
+  it("a refusal says why, and offers no Convert", () => {
+    setTable({ status: "idle" });
+    withKnob("play 60");
+    fireEvent.click(screen.getByRole("button", { name: "Convert to notes" }));
+    const dialog = screen.getByRole("dialog", { name: "Convert to notes" });
+    expect(dialog.textContent).toMatch(/random table is not loaded yet/);
+    expect(screen.queryByRole("button", { name: "Convert" })).toBeNull();
+  });
+});

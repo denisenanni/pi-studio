@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import { reducer, type Action, type StoreState } from "./store";
 import { hitPattern, note, notePattern, project, region, sampleTrack, synthTrack } from "../test/builders";
 import type { Project } from "./types";
+import { emptyPattern } from "./types";
+import { codeToNotes } from "../code/toNotes";
 
 const base = (): Project => project(
   [synthTrack("lead"), synthTrack("bass"), sampleTrack("kick")],
@@ -303,5 +305,32 @@ describe("the code editor's actions (task 8)", () => {
   it("addCodeRegion is refused on a sample track", () => {
     const s = run(state(withCode()), { type: "addCodeRegion", trackId: "kick", startBar: 4, lengthBars: 4, source: "play 60", seed: 9 });
     expect(s.project.regions).toHaveLength(1);
+  });
+});
+
+describe("convertCodeToNotes: one action, one undo", () => {
+  const TABLE = { status: "ready" as const, table: new Float64Array(441000).map((_, i) => ((i * 7919) % 10007) / 10007) };
+  const codeProject = (): Project => project(
+    [synthTrack("lead")],
+    [region("c", "lead", 0, 1, emptyPattern(1), { code: { source: "play 60\nplay 62", valid: "play 60\nplay 62", seed: 1 } })],
+  );
+
+  it("the region becomes notes, and one undo brings the code back exactly", () => {
+    const s0 = state(codeProject());
+    const r = s0.project.regions[0];
+    const conversion = codeToNotes(s0.project, r, s0.project.tracks[0], TABLE);
+    if (!conversion.ok) throw new Error(conversion.refusals.join("; "));
+    const converted = run(s0, { type: "convertCodeToNotes", regionId: "c", conversion });
+    expect(regionById(converted, "c").code).toBeUndefined();
+    expect(regionById(converted, "c").pattern.notes.map((n) => n.note)).toEqual([60, 62]);
+    expect(converted.undo).toHaveLength(s0.undo.length + 1);
+    const undone = run(converted, { type: "undo" });
+    expect(undone.project).toBe(s0.project);
+  });
+
+  it("a region without code is left alone", () => {
+    const s0 = state(project([synthTrack("lead")], [region("n", "lead", 0, 1, notePattern(1, [note(0, 60)]))]));
+    const conversion = { ok: true as const, notes: [], bars: 1, synth: "beep", switchSynth: false, overridden: [] };
+    expect(run(s0, { type: "convertCodeToNotes", regionId: "n", conversion })).toBe(s0);
   });
 });

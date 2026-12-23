@@ -3,6 +3,7 @@
 import { useCallback, useReducer } from "react";
 import { makeDemoProject } from "./demo";
 import { parse } from "../code/parser";
+import { regionAsNotes, type ToNotes } from "../code/toNotes";
 import { overlapsTake, placeTake, type RecMode, type Take } from "./takes";
 import { emptyPattern, newId, TRACK_COLORS, type Pattern, type Project, type Region, type Track } from "./types";
 
@@ -37,6 +38,8 @@ export type Action =
   | { type: "updatePattern"; regionId: string; pattern: Pattern }
   // code regions (the code editor)
   | { type: "setCode"; regionId: string; source: string }
+  // The conversion is computed by the caller (it needs the random table); one action is one undo step.
+  | { type: "convertCodeToNotes"; regionId: string; conversion: Extract<ToNotes, { ok: true }> }
   | { type: "setCodeSeed"; regionId: string; seed: number }
   | { type: "addCodeRegion"; trackId: string; startBar: number; lengthBars: number; source: string; seed: number }
   /** One take per track, all placed in one undoable edit. */
@@ -245,6 +248,13 @@ export function reducer(state: StoreState, action: Action): StoreState {
       // A code region's notes come from its code: the piano roll may change its length (the pass), never its notes.
       return commit(state, mapRegions(p, [action.regionId], (r) =>
         r.code ? { ...r, pattern: { ...action.pattern, notes: [] } } : { ...r, pattern: action.pattern }));
+
+    case "convertCodeToNotes": {
+      const r = p.regions.find((x) => x.id === action.regionId);
+      const t = r?.code ? p.tracks.find((x) => x.id === r.trackId) : undefined;
+      if (!r || !t) return state;
+      return commit(state, regionAsNotes(p, r, t, action.conversion));
+    }
 
     case "setCode": {
       const r = p.regions.find((x) => x.id === action.regionId);

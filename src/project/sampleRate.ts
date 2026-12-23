@@ -82,3 +82,26 @@ export function setEnvelope(params: Record<string, number>, key: EnvelopeKey, va
   else out[key] = v;
   return out;
 }
+
+// The filters: a MIDI note (Sonic Pi's lpf: and hpf:, which it limits to below 131 and below 119). Off is not
+// stored; the engine never gets -1.
+
+export const LPF_MAX = 130;
+export const HPF_MAX = 118;
+
+/** The filter's note, or undefined when it is off. */
+export function filterOf(params: Record<string, number>, key: "lpf" | "hpf"): number | undefined {
+  const v = params[key];
+  return v !== undefined && v > 0 ? v : undefined;   // 0 and less are off, as sampleOptions treats them
+}
+
+/** The params after an edit to a filter. NaN (an empty box, or "off") and 0 or less are off. */
+export function setFilter(params: Record<string, number>, key: "lpf" | "hpf", note: number): Record<string, number> {
+  const out = { ...params };
+  if (Number.isNaN(note) || note <= 0) {
+    delete out[key];
+    return out;
+  }
+  out[key] = Math.min(key === "lpf" ? LPF_MAX : HPF_MAX, Math.max(1, note));
+  return out;
+}

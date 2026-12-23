@@ -116,6 +116,13 @@ describe("sample hits in the export: the shared options", () => {
     expect(rb).toMatch(/^\s*sample :bd_haus$/m);
   });
 
+  it("a filter is written as its MIDI note; off is not written, and -1 never is", () => {
+    const f = sampleTrack("f", "bd_haus", { params: { lpf: 90, hpf: -1 }, stretch: false });
+    const rb = exportRb(project([f], [region("r", "f", 0, 1, hitPattern(1, [0]))]), READY);
+    expect(rb).toMatch(/^\s*sample :bd_haus, lpf: 90$/m);
+    expect(rb).not.toMatch(/hpf|-1/);
+  });
+
   it("the envelope is written in beats; sustain auto is not written", () => {
     const k = sampleTrack("k", "bd_haus", { params: { attack: 1, decay: 2, sustain: 0.5, release: 0.25 }, stretch: false });
     const auto = sampleTrack("a", "bd_haus", { params: { sustain: -1 }, stretch: false });

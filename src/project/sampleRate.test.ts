@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { envelopeOf, rateControl, rateValue, RATE_MAX, RATE_MIN, setEnvelope, setWindow, WINDOW_GAP, windowOf } from "./sampleRate";
+import { envelopeOf, filterOf, HPF_MAX, LPF_MAX, rateControl, rateValue, RATE_MAX, RATE_MIN, setEnvelope, setFilter, setWindow, WINDOW_GAP, windowOf } from "./sampleRate";
 
 describe("S3: the Rate control: speed shown positive, Reverse negates the stored rate", () => {
   it("the default speed 1 forward is no rate at all (left out of the message and the export)", () => {
@@ -112,5 +112,41 @@ describe("S5: the envelope: attack, release, decay in beats (0 = not stored); su
 
   it("the other params are kept", () => {
     expect(setEnvelope({ rate: -1 }, "release", 0.5)).toEqual({ rate: -1, release: 0.5 });
+  });
+});
+
+describe("S6: lowpass and highpass are MIDI notes; off is not stored (never -1)", () => {
+  it("off by default, and a note is stored", () => {
+    expect(filterOf({}, "lpf")).toBeUndefined();
+    expect(setFilter({}, "lpf", 90)).toEqual({ lpf: 90 });
+    expect(filterOf({ lpf: 90 }, "lpf")).toBe(90);
+  });
+
+  it("0, a negative value and an empty or 'off' entry are off: removed, never sent as -1", () => {
+    expect(setFilter({ lpf: 90 }, "lpf", 0)).toEqual({});
+    expect(setFilter({ lpf: 90 }, "lpf", -1)).toEqual({});
+    expect(setFilter({ lpf: 90 }, "lpf", Number.NaN)).toEqual({});
+  });
+
+  it("the top is Sonic Pi's (lpf below 131, hpf below 119): held to 130 and 118", () => {
+    expect(setFilter({}, "lpf", 500)).toEqual({ lpf: LPF_MAX });
+    expect(setFilter({}, "hpf", 500)).toEqual({ hpf: HPF_MAX });
+    expect(LPF_MAX).toBe(130);
+    expect(HPF_MAX).toBe(118);
+  });
+
+  it("the other filter is kept", () => {
+    expect(setFilter({ lpf: 90, hpf: 40 }, "lpf", 60)).toEqual({ lpf: 60, hpf: 40 });
+  });
+});
+
+describe("S6: a stored filter of 0 or less is off, and a very large note is the top", () => {
+  it("filterOf reads 0 and negative as off, as sampleOptions does", () => {
+    expect(filterOf({ hpf: -1 }, "hpf")).toBeUndefined();
+    expect(filterOf({ lpf: 0 }, "lpf")).toBeUndefined();
+  });
+
+  it("an infinite note is held to the top, like any large note", () => {
+    expect(setFilter({}, "lpf", Number.POSITIVE_INFINITY)).toEqual({ lpf: LPF_MAX });
   });
 });

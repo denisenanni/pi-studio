@@ -1,7 +1,7 @@
 import { useState } from "react";
 import type { Action } from "../project/store";
 import type { Track } from "../project/types";
-import { envelopeOf, parseTyped, rateControl, rateValue, setEnvelope, setWindow, windowOf } from "../project/sampleRate";
+import { envelopeOf, filterOf, parseTyped, rateControl, rateValue, setEnvelope, setFilter, setWindow, windowOf } from "../project/sampleRate";
 
 /** The Inspector's controls for a sample track's own sound. Writes the whole params object (the store
  *  replaces `params` as a whole). */
@@ -9,7 +9,12 @@ export function SamplePanel({ track, dispatch }: { track: Track; dispatch: (a: A
   const { speed, reverse } = rateControl(track.params.rate);
   // The Rate box keeps what is typed until it is committed (blur or Enter). Reverse needs that typed speed too.
   const [draft, setDraft] = useState<string | null>(null);
-  const writeParams = (params: Record<string, number>) => dispatch({ type: "updateTrack", trackId: track.id, patch: { params } });
+  // Only a change reaches the store: a no-op edit would be an undo step that changes nothing.
+  const writeParams = (params: Record<string, number>) => {
+    const keys = new Set([...Object.keys(params), ...Object.keys(track.params)]);
+    if ([...keys].every((k) => params[k] === track.params[k])) return;
+    dispatch({ type: "updateTrack", trackId: track.id, patch: { params } });
+  };
   const write = (nextSpeed: number, nextReverse: boolean) => {
     const params = { ...track.params };
     const value = rateValue(nextSpeed, nextReverse);
@@ -62,12 +67,18 @@ export function SamplePanel({ track, dispatch }: { track: Track; dispatch: (a: A
         shown={num(env.attack)} onCommit={(v) => writeParams(setEnvelope(track.params, "attack", v))} />
       <NumberField label="Release" suffix="beats" title="How long the sample takes to fade out after it ends, in beats."
         shown={num(env.release)} onCommit={(v) => writeParams(setEnvelope(track.params, "release", v))} />
+      <NumberField label="Lowpass" emptyWord="off" title="Cuts the high notes, as a MIDI note (higher lets more through). off = no filter."
+        shown={filterOf(track.params, "lpf") === undefined ? "off" : num(filterOf(track.params, "lpf")!)}
+        onCommit={(v) => writeParams(setFilter(track.params, "lpf", v))} />
+      <NumberField label="Highpass" emptyWord="off" title="Cuts the low notes, as a MIDI note (lower lets more through). off = no filter."
+        shown={filterOf(track.params, "hpf") === undefined ? "off" : num(filterOf(track.params, "hpf")!)}
+        onCommit={(v) => writeParams(setFilter(track.params, "hpf", v))} />
       <details className="sx-sample-more">
         <summary>More</summary>
         <NumberField label="Decay" suffix="beats" title="How long the level takes to fall from the attack level to the sustain level, in beats."
           shown={num(env.decay)} onCommit={(v) => writeParams(setEnvelope(track.params, "decay", v))} />
         <NumberField label="Sustain" suffix="beats" title="How long the sample holds the sustain level, in beats. auto (empty or negative) plays it for the sample's length."
-          shown={env.sustain < 0 ? "auto" : num(env.sustain)} emptyMeansAuto
+          shown={env.sustain < 0 ? "auto" : num(env.sustain)} emptyWord="auto"
           onCommit={(v) => writeParams(setEnvelope(track.params, "sustain", v))} />
       </details>
     </div>
@@ -80,18 +91,19 @@ const pct = (fraction: number) => show(fraction * 100);
 const num = (v: number) => show(v);
 
 /** A number box that keeps what is typed until it is committed (blur or Enter); Escape cancels the typing. */
-function NumberField({ label, suffix, title, shown, emptyMeansAuto, onCommit }: {
-  label: string; suffix?: string; title: string; shown: string; emptyMeansAuto?: boolean; onCommit: (value: number) => void;
+function NumberField({ label, suffix, title, shown, emptyWord, onCommit }: {
+  label: string; suffix?: string; title: string; shown: string; emptyWord?: string; onCommit: (value: number) => void;
 }) {
   const [draft, setDraft] = useState<string | null>(null);
   const commit = () => {
     if (draft === null) return;
     const value = parseTyped(draft);
-    // An empty box, or the word the box shows for auto, is auto for a field that has one (sustain).
-    const empty = draft.trim() === "" || draft.trim().toLowerCase() === "auto";
+    // An empty box, or the word the field shows for its off/auto (emptyWord), is NaN; the caller reads NaN as that.
+    const typed = draft.trim().toLowerCase();
+    const empty = emptyWord !== undefined && (typed === "" || typed === emptyWord);
     setDraft(null);
-    // Text that is not a number is ignored. An empty box is NaN, which is auto for a field that has one (sustain).
-    if (Number.isFinite(value) || (emptyMeansAuto && empty)) onCommit(value);
+    // Text that is not a number is ignored (an empty box on a field without an off word is ignored too: no no-op edit).
+    if (!Number.isNaN(value) || empty) onCommit(value);
   };
   return (
     <label className="sx-inspector-option" title={title}>

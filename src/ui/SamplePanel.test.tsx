@@ -200,4 +200,61 @@ describe("SamplePanel: Rate and Reverse", () => {
     expect((screen.getByLabelText("Start") as HTMLInputElement).value).toBe("33.33");
     expect((screen.getByLabelText("Attack") as HTMLInputElement).value).toBe("0.0004");
   });
+
+  it("Lowpass and Highpass are off by default, and a typed note is stored", () => {
+    const { last } = setup();
+    expect((screen.getByLabelText("Lowpass") as HTMLInputElement).value).toBe("off");
+    expect((screen.getByLabelText("Highpass") as HTMLInputElement).value).toBe("off");
+    const box = screen.getByLabelText("Lowpass") as HTMLInputElement;
+    fireEvent.change(box, { target: { value: "90" } });
+    fireEvent.keyDown(box, { key: "Enter" });
+    expect(last().patch.params).toEqual({ lpf: 90 });
+  });
+
+  it("off removes the filter; a stored filter shows its note", () => {
+    const { last } = setup({ hpf: 40 });
+    const box = screen.getByLabelText("Highpass") as HTMLInputElement;
+    expect(box.value).toBe("40");
+    fireEvent.change(box, { target: { value: "off" } });
+    fireEvent.blur(box);
+    expect(last().patch.params).toEqual({});
+  });
+
+  it("text that is not a number leaves a filter as it was", () => {
+    const { sent } = setup({ lpf: 90 });
+    const box = screen.getByLabelText("Lowpass") as HTMLInputElement;
+    fireEvent.change(box, { target: { value: "abc" } });
+    fireEvent.blur(box);
+    expect(sent()).toHaveLength(0);
+  });
+
+  it("an empty Start (not an off field) sends nothing: no no-op edit reaches undo", () => {
+    const { sent } = setup();
+    const box = screen.getByLabelText("Start") as HTMLInputElement;
+    fireEvent.change(box, { target: { value: "" } });
+    fireEvent.blur(box);
+    expect(sent()).toHaveLength(0);
+  });
+
+  it("a filter typed as a number too large is held to the top, not switched off", () => {
+    const { last } = setup();
+    const box = screen.getByLabelText("Lowpass") as HTMLInputElement;
+    fireEvent.change(box, { target: { value: "1e400" } });
+    fireEvent.keyDown(box, { key: "Enter" });
+    expect(last().patch.params).toEqual({ lpf: 130 });
+  });
+
+  it("a stored filter of 0 or less shows as off, as the engine treats it", () => {
+    setup({ hpf: -1, lpf: 0 });
+    expect((screen.getByLabelText("Highpass") as HTMLInputElement).value).toBe("off");
+    expect((screen.getByLabelText("Lowpass") as HTMLInputElement).value).toBe("off");
+  });
+
+  it("a value the rules ignore (1e400 for Attack) sends nothing either", () => {
+    const { sent } = setup();
+    const box = screen.getByLabelText("Attack") as HTMLInputElement;
+    fireEvent.change(box, { target: { value: "1e400" } });
+    fireEvent.keyDown(box, { key: "Enter" });
+    expect(sent()).toHaveLength(0);
+  });
 });

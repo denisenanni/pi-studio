@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { isDialogOpen } from "./Modal";
 import { ControlBar, type PanelToggles } from "./ControlBar";
 import { Library } from "./Library";
 import { ChannelStrip, type DragPhase } from "./ChannelStrip";
@@ -11,6 +12,7 @@ import { bounceCancel, onBounce } from "../engine/transport";
 import { SynthPanel } from "./SynthPanel";
 import { findSynth } from "../data/synths";
 import { BounceOverlay } from "./BounceOverlay";
+import { DialogHost } from "./dialogs";
 import { applyBounceEvent, overlayGuard, type BounceOverlayState } from "../project/bounce";
 import { KeyboardPanel } from "./KeyboardPanel";
 import { useMidiNoteEngine } from "./midiNotes";
@@ -180,6 +182,7 @@ export function AppShell() {
   // Key commands.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (isDialogOpen()) return;   // a dialog is open: the app's shortcuts wait for it
       // While bouncing, only Esc (cancel) does anything.
       if (bounceGuard.active()) {
         e.preventDefault();
@@ -310,6 +313,7 @@ export function AppShell() {
     <div className="sx-app">
       {toast && <div className={`sx-toast ${toast.error ? "error" : ""}`}>{toast.text}</div>}
       {bounce && <BounceOverlay name={bounce.name} seconds={bounce.seconds} total={bounce.total} onCancel={bounceCancel} />}
+      <DialogHost />
       <ControlBar
         isPlaying={playing}
         cycleOn={project.cycle.on}

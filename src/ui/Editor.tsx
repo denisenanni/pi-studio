@@ -2,6 +2,7 @@
 // Edits are drafted locally while dragging and committed once (one undo step) on release.
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { isDialogOpen } from "./Modal";
 import type { Note, Pattern, Project, Region, Track } from "../project/types";
 import { newId } from "../project/types";
 import type { Action } from "../project/store";
@@ -10,7 +11,7 @@ import { previewNote, previewSample } from "../engine/preview";
 import { useLive, type Live } from "./live";
 import { useNoteHeld } from "./midiNotes";
 import { midiName, NOTE_NAMES } from "./pitchName";
-import { noteNotice, resizedNote } from "./noteEdit";
+import { hasOwnSound, noteNotice, resizedNote } from "./noteEdit";
 const BLACK = new Set([1, 3, 6, 8, 10]);
 const MIDI_TOP = 96;     // C7
 const MIDI_BOTTOM = 24;  // C1
@@ -242,6 +243,7 @@ function PianoRoll({ project, pattern, track, onCommit, playhead, region }: {
   // ⌫/Delete removes selected notes (captured before the arrangement's region delete).
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (isDialogOpen()) return;   // a dialog is open: Delete and the arrows wait for it
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) return;
       const { selected: sel, pattern: pat, onCommit: commit } = live.current;
       const k = e.key.toLowerCase();
@@ -356,7 +358,7 @@ function PianoRoll({ project, pattern, track, onCommit, playhead, region }: {
                 onPointerDown={(e) => onNoteDown(e, n)}
                 onDoubleClick={() => { onCommit({ ...pattern, notes: pattern.notes.filter((x) => x.id !== n.id) }); setSelected([]); }}
               >
-                {Object.keys(n.params).length > 0 && (
+                {hasOwnSound(n, track) && (
                   // A converted note stores its own params (the marker says so); the tooltip says which track knobs it overrides.
                   <span className="sx-roll-note-mark" aria-label="stores its own params"
                     style={{ position: "absolute", right: 2, top: 2, width: 4, height: 4, borderRadius: 2, background: "currentColor" }} />

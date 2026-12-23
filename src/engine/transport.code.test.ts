@@ -185,6 +185,25 @@ describe("bounceNotices (the bounce dialog's list)", () => {
     expect(notices).toEqual([expect.stringMatching(/^c1, pass 2: /)]);
   });
 
+  it("an overrunning code region (5.times in a 4-beat pass) is listed, so the bounce asks first", async () => {
+    const { transport } = await freshEngine();
+    tauri.handlers.random_table = table;
+    const source = "5.times do\n  play 60\n  sleep 1\nend";
+    const oneBar = project([synthTrack("t1")], [region("c1", "t1", 0, 1, notePattern(1, []), { code: { source, valid: source, seed: 0 } })]);
+    const notices = await transport.bounceNotices(oneBar);
+    expect(notices).toEqual(["c1, pass 1: code lasts 5 beats, pass is 4 beats"]);
+  });
+
+  it("one problem over passes 1 to 4 is listed once, as a range of passes", async () => {
+    const { transport } = await freshEngine();
+    tauri.handlers.random_table = table;
+    const source = "5.times do\n  play 60\n  sleep 1\nend";
+    const fourBars = project([synthTrack("t1")], [region("c1", "t1", 0, 4, notePattern(1, []), { code: { source, valid: source, seed: 0 } })]);
+    const notices = await transport.bounceNotices(fourBars);
+    expect(notices.length).toBe(1);
+    expect(notices[0]).toMatch(/^c1, passes 1-4: code lasts 5 beats/);
+  });
+
   it("is empty for a song without code regions, and never asks for the table", async () => {
     const { transport } = await freshEngine();
     const plain = project([synthTrack("t1")], [region("r1", "t1", 0, 1, notePattern(1, []))]);

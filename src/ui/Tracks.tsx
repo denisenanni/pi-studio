@@ -1,4 +1,5 @@
 import { memo, useEffect, useRef, useState, type ReactElement } from "react";
+import { isDialogOpen } from "./Modal";
 import type { Pattern, Project, Region, Track } from "../project/types";
 import { emptyPattern } from "../project/types";
 import type { Action, Selection } from "../project/store";
@@ -524,7 +525,7 @@ type MenuItem = { label: string; shortcut?: string; danger?: boolean; separator?
 function ContextMenu({ x, y, items, onClose }: { x: number; y: number; items: MenuItem[]; onClose: () => void }) {
   useEffect(() => {
     const close = () => onClose();
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
+    const onKey = (e: KeyboardEvent) => { if (!isDialogOpen() && e.key === "Escape") onClose(); };
     window.addEventListener("pointerdown", close);
     window.addEventListener("keydown", onKey);
     window.addEventListener("blur", close);

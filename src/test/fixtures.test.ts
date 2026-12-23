@@ -87,6 +87,7 @@ describe("fixtures for the Rust sequencer tests", () => {
       { name: "a chord with a rest", regionId: "r", project: project([synthTrack("t", { synth: "beep" })], [codeRegion("r", "t", "play [60, 64, :r, 67]")]) },
       { name: "a split's left half", regionId: "r", project: project([synthTrack("t", { synth: "beep" })], [codeRegion("r", "t", "play 60\nsleep 1\nplay 62\nsleep 1\nplay 64\nsleep 1\nplay 67\nsleep 1\nplay 69\nsleep 1\nplay 71\nsleep 1\nplay 72\nsleep 1\nplay 74", { lengthBars: 1, bars: 2 })]) },
       { name: "a note cut at the region's end", regionId: "r", project: project([synthTrack("t", { synth: "beep" })], [codeRegion("r", "t", "sleep 3\nplay 60, release: 3")]) },
+      { name: "two synths with another region on the track", regionId: "r", project: project([synthTrack("t", { synth: "beep" })], [codeRegion("r", "t", "play 60\nuse_synth :prophet\nplay 62"), region("o", "t", 0, 1, notePattern(1, [note(0, 72)]))]) },
       { name: "a fractional pitch", regionId: "r", project: project([synthTrack("t", { synth: "beep" })], [codeRegion("r", "t", "play 53.123456789, release: 0.5")]) },
       { name: "a track with knobs set", regionId: "r", project: project([synthTrack("t", { synth: "beep", params: { release: 0.2 }, rrandParams: { amp: [0.5, 1] } })], [codeRegion("r", "t", "play 60\nsleep 1\nplay 64")]) },
     ];

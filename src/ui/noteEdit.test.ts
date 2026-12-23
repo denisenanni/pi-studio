@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { noteNotice, resizedNote } from "./noteEdit";
+import { hasOwnSound, noteNotice, resizedNote } from "./noteEdit";
 import { note } from "../test/builders";
 import { synthTrack } from "../test/builders";
 
@@ -18,6 +18,31 @@ describe("resizedNote", () => {
 
   it("a resize that changes nothing keeps the stored sustain", () => {
     expect(resizedNote(stored, 4, 16)).toBe(stored);
+  });
+});
+
+describe("hasOwnSound: which notes the piano roll marks as storing their own params", () => {
+  const track = synthTrack("t", { synth: "beep", params: {} });   // beep's release default is 1
+
+  it("a stored amp of 1 alone does not mark a note: it is the note's default loudness", () => {
+    expect(hasOwnSound({ ...note(0, 60), params: { amp: 1 } }, track)).toBe(false);
+  });
+
+  it("a stored value that differs from the synth's default changes the sound: marked", () => {
+    expect(hasOwnSound({ ...note(0, 60), params: { amp: 1, release: 0.5 } }, track)).toBe(true);
+  });
+
+  it("an amp above 1 changes the sound: marked", () => {
+    expect(hasOwnSound({ ...note(0, 60), params: { amp: 2 } }, track)).toBe(true);
+  });
+
+  it("a stored value equal to the default, with no track knob to override, is not marked", () => {
+    expect(hasOwnSound({ ...note(0, 60), params: { amp: 1, release: 1 } }, track)).toBe(false);
+  });
+
+  it("a note that overrides a track knob is marked, even when its value is the default", () => {
+    const knobbed = synthTrack("t", { synth: "beep", params: { release: 1 } });
+    expect(hasOwnSound({ ...note(0, 60), params: { amp: 1, release: 1 } }, knobbed)).toBe(true);
   });
 });
 

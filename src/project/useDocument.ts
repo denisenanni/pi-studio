@@ -2,6 +2,7 @@
 // Open Recent / Import & Export), the "Save changes?" prompt on New / Open / close / quit,
 // window title, reopening the last song on launch, and autosave for crash recovery.
 
+import { capList } from "./noticeList";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
@@ -15,6 +16,7 @@ import { restartWithMessages } from "../engine/restart";
 import { exportMidi, importMidi } from "./midiFile";
 import { bounceBusy, bounceNotices, bounceStart } from "../engine/transport";
 import { confirmContinue } from "./warnings";
+import { appAsk } from "../ui/dialogs";
 import { exportRbFlow, exportWithWarning } from "./exportFlows";
 import { randomTable } from "../code/randomTable";
 import { flushPendingEdits } from "./pendingEdits";
@@ -183,7 +185,7 @@ export function useDocument(opts: {
     return exportRbFlow({
       project: live.current.project,
       table: randomTable.current,
-      ask: message,
+      ask: appAsk,
       pickPath: () => save({ title: "Export as Sonic Pi Code", defaultPath: `${baseName()}.rb`, filters: [{ name: "Sonic Pi code", extensions: ["rb"] }] }),
       write: (target, text) => invoke("save_text_file", { path: target, contents: text }),
       onMessage: (text, error) => live.current.onMessage(text, error),
@@ -192,7 +194,7 @@ export function useDocument(opts: {
 
   const exportMid = useCallback(() => { flushPendingEdits(); return exportWithWarning({
     project: live.current.project,
-    ask: message,
+    ask: appAsk,
     title: "Export as MIDI File",
     sentence: (n) => (n === 1 ? "The MIDI export does not include this code region" : "The MIDI export does not include these code regions"),
     pickPath: () => save({ title: "Export as MIDI File", defaultPath: `${baseName()}.mid`, filters: [{ name: "MIDI file", extensions: ["mid"] }] }),
@@ -211,7 +213,7 @@ export function useDocument(opts: {
     pickPath: () => save({ title: "Bounce Song", defaultPath: `${baseName()}.wav`, filters: [{ name: "WAV audio", extensions: ["wav"] }] }),
     beforeBounce: () => live.current.onBeforeBounce?.(),
     codeNotices: bounceNotices,
-    confirmNotices: (notices) => confirmContinue(message, "Bounce Song", `These code regions will not play in full:\n\n${notices.join("\n")}\n\nBounce anyway?`),
+    confirmNotices: (notices) => confirmContinue(appAsk, "Bounce Song", `These code regions will not play in full:\n\n${capList(notices).join("\n")}\n\nBounce anyway?`),
     start: bounceStart,
     onStarted: (name) => live.current.onBounceStarted?.(name),
     onStartFailed: () => live.current.onBounceStartFailed?.(),

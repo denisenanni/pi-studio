@@ -28,3 +28,6 @@
 - After writing tests for a change, prove they work: temporarily break the code they cover (flip a condition, change a number, skip a line), run the tests, and confirm they fail. Show me the failing output, then revert the break and confirm they pass again. A test that still passes with the code broken is useless — rewrite it.
 - Tests only prove the conditions they run in. A change that touches threads, locks, timeouts or waiting for replies (OSC, scsynth) also needs a test under slow or failing conditions: a fake server that answers late, twice, or never; a failing connect. Green on a fast machine is not enough.
 - Before every commit, run `/code-review` on the change. Fix what it finds (a test first for real bugs), or write down in `TODO.md` why a finding is left as is.
+
+## 5. Untracked files
+- Never overwrite or delete an untracked file (`git status` shows `??`) that you did not create in this session. Ask first, and say which file and why.

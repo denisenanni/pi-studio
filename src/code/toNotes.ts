@@ -13,7 +13,8 @@
 //  - inPlace: every note plays the track's synth: the region converts in place.
 //  - switch: one synth the track lacks, and nothing else on the track: the track takes the synth. Knobs the
 //    new synth lacks are removed from the track (the notes could not send them).
-//  - newTracks: anything else: one new track per synth, with the track's fader, pan, effects, mute and solo.
+//  - newTracks: several synths: the notes in the track's own synth stay in the region on the track; each
+//    other synth gets a new track, with the track's fader, pan, effects, mute and solo.
 //
 // The track's stored knobs and random ranges that the notes now override are reported: each note stores
 // its own value for every synth param, so a track knob no longer changes these notes.
@@ -27,10 +28,13 @@ const MAX_STEPS = 960;
 const GRID_TOLERANCE = 1e-9;
 
 export type Placement = "inPlace" | "switch" | "newTracks";
-export type ConvertedPart = { synth: string; notes: Note[] };
+/** `onTrack`: the notes stay in the region on the track (its synth); otherwise they go to a new track. */
+export type ConvertedPart = { synth: string; onTrack: boolean; notes: Note[]; name?: string };
 export type ToNotes =
   | {
       ok: true;
+      /** What the conversion was worked out from (conversionBasis): the store applies it only while this holds. */
+      basis: string;
       placement: Placement;
       bars: number;
       stepsPerBar: number;
@@ -85,6 +89,24 @@ function toNote(e: TimedNote, i: number, stepsPerBar: number, bpb: number, regio
   return { id: `c${i}`, step, duration, note: e.note, velocity: carried ? amp : 1, params, rrandParams };
 }
 
+/** The parts of the project a conversion depends on. A conversion computed from one basis is not applied to another
+ *  (after an undo, say). */
+export function conversionBasis(p: Project, r: Region, t: Track): string {
+  return JSON.stringify([
+    r.code?.valid, r.code?.seed, r.code?.offsetBars ?? 0, r.lengthBars, r.pattern.bars, p.timeSignature,
+    t.synth, t.params, t.rrandParams, p.regions.filter((x) => x.trackId === t.id && x.id !== r.id).length,
+    p.tracks.map((x) => x.name),
+  ]);
+}
+
+/** A name no track has: "Lead (prophet)", then "Lead (prophet) 2" if that is taken. */
+function newTrackName(taken: Set<string>, base: string): string {
+  let name = base;
+  for (let i = 2; taken.has(name); i++) name = `${base} ${i}`;
+  taken.add(name);
+  return name;
+}
+
 export function codeToNotes(p: Project, r: Region, t: Track, table: TableState): ToNotes {
   const refuse = (...refusals: string[]): ToNotes => ({ ok: false, refusals });
   const code = r.code;
@@ -121,11 +143,24 @@ export function codeToNotes(p: Project, r: Region, t: Track, table: TableState):
     events.map((e, i) => toNote(e, i, stepsPerBar, bpb, regionSteps, randomKeys.filter((k) => k in (defaultsOf(synth) ?? {}))));
 
   if (placement === "newTracks") {
-    const parts = synths.map((synth) => ({
-      synth,
-      notes: notesFor(synth, [], exp.events.filter((e) => e.synth === synth)),
-    }));
-    return { ok: true, placement, bars: r.lengthBars, stepsPerBar, parts, overridden: [], overriddenRandom: [], removed: [] };
+    // The track's own synth stays on the track, with its knobs: its notes override them, as in place.
+    const parts: ConvertedPart[] = synths.map((synth) => {
+      const onTrack = synth === t.synth;
+      const known = defaultsOf(synth) ?? {};
+      const randomKeys = onTrack ? trackRandom.filter((k) => k in known) : [];
+      return { synth, onTrack, notes: notesFor(synth, randomKeys, exp.events.filter((e) => e.synth === synth)) };
+    });
+    // The names are worked out here, so the dialog says what the conversion creates.
+    const taken = new Set(p.tracks.map((x) => x.name));
+    for (const part of parts) if (!part.onTrack) part.name = newTrackName(taken, `${t.name} (${part.synth})`);
+    const own = parts.find((x) => x.onTrack);
+    const known = defaultsOf(t.synth) ?? {};
+    return {
+      ok: true, basis: conversionBasis(p, r, t), placement, bars: r.lengthBars, stepsPerBar, parts,
+      overridden: own ? trackKnobs.filter((k) => k in known) : [],
+      overriddenRandom: own ? trackRandom.filter((k) => k in known) : [],
+      removed: [],
+    };
   }
 
   const synth = placement === "switch" ? synths[0] : t.synth;
@@ -135,10 +170,11 @@ export function codeToNotes(p: Project, r: Region, t: Track, table: TableState):
   const keptRandom = trackRandom.filter((k) => !lacks(k));
   return {
     ok: true,
+    basis: conversionBasis(p, r, t),
     placement,
     bars: r.lengthBars,
     stepsPerBar,
-    parts: [{ synth, notes: notesFor(synth, keptRandom, exp.events) }],
+    parts: [{ synth, onTrack: true, notes: notesFor(synth, keptRandom, exp.events) }],
     // With no notes, the track's knobs change nothing that was converted, so nothing is reported.
     overridden: exp.events.length ? keptKnobs : [],
     overriddenRandom: exp.events.length ? keptRandom : [],
@@ -147,32 +183,31 @@ export function codeToNotes(p: Project, r: Region, t: Track, table: TableState):
 }
 
 /** The project with the region converted. `newId` names the new tracks and regions of a newTracks conversion. */
-export function applyConversion(p: Project, r: Region, t: Track, c: Extract<ToNotes, { ok: true }>, newId: (prefix: string) => string): Project {
+export function applyConversion(
+  p: Project, r: Region, t: Track, c: Extract<ToNotes, { ok: true }>,
+  newId: (prefix: string) => string,
+  colorAt: (index: number) => string = () => t.color,   // the store gives new tracks their own colours
+): Project {
   const pattern = (notes: Note[]) => ({ ...r.pattern, bars: c.bars, steps: c.bars * c.stepsPerBar, notes });
   const plain = (): Region => {
     const { code: _code, ...rest } = r;
     return rest;
   };
   if (c.placement === "newTracks") {
-    // A name no track has: "Lead (prophet)", then "Lead (prophet) 2" if that is taken.
-    const taken = new Set(p.tracks.map((x) => x.name));
-    const nameFor = (synth: string) => {
-      const base = `${t.name} (${synth})`;
-      let name = base;
-      for (let i = 2; taken.has(name); i++) name = `${base} ${i}`;
-      taken.add(name);
-      return name;
-    };
-    const newTracks: Track[] = c.parts.map((part) => ({
+    const newTracks: Track[] = c.parts.filter((x) => !x.onTrack).map((part, i) => ({
       ...t,
       id: newId("trk"),
-      name: nameFor(part.synth),
+      name: part.name ?? `${t.name} (${part.synth})`,
+      color: colorAt(p.tracks.length + i),
       synth: part.synth,
       fxChain: t.fxChain.map((f) => ({ ...f, id: newId("fx") })),
       params: {},
       rrandParams: {},
     }));
-    const newRegions: Region[] = c.parts.map((part, i) => ({ ...plain(), id: newId("rgn"), trackId: newTracks[i].id, pattern: pattern(part.notes) }));
+    let next = 0;
+    const newRegions: Region[] = c.parts.map((part) => (part.onTrack
+      ? { ...plain(), pattern: pattern(part.notes) }
+      : { ...plain(), id: newId("rgn"), trackId: newTracks[next++].id, pattern: pattern(part.notes) }));
     return {
       ...p,
       tracks: p.tracks.flatMap((x) => (x.id === t.id ? [x, ...newTracks] : [x])),

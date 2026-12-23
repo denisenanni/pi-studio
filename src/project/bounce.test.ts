@@ -218,3 +218,45 @@ describe("overlayGuard", () => {
     expect(g.active()).toBe(false);
   });
 });
+
+describe("exportAudio: no bounce ends silently", () => {
+  it("a busy check that never answers ends with a visible error, not silence", async () => {
+    vi.useFakeTimers();
+    try {
+      const { d, calls } = deps({ busyReason: vi.fn(() => new Promise<null>(() => {})) });
+      const run = exportAudio(d);
+      await vi.advanceTimersByTimeAsync(60_000);
+      await run;
+      expect(d.onMessage).toHaveBeenCalledWith(expect.stringMatching(/did not answer/), true);
+      expect(calls).toEqual([]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("a second start while the first is still preparing says so", async () => {
+    let release!: (v: null) => void;
+    const first = deps({ busyReason: vi.fn(() => new Promise<null>((r) => { release = r; })) });
+    const running = exportAudio(first.d);
+    const second = deps();
+    await exportAudio(second.d);
+    expect(second.d.onMessage).toHaveBeenCalledWith(expect.stringMatching(/already being prepared/));
+    release(null);
+    await running;
+  });
+
+  it("cancelling the notice dialog says that nothing was written", async () => {
+    const { d } = deps({ codeNotices: vi.fn(async () => ["c1, pass 2: boom"]), confirmNotices: vi.fn(async () => false) });
+    await exportAudio(d);
+    expect(d.onMessage).toHaveBeenCalledWith(expect.stringMatching(/cancelled.*no file was written/i));
+  });
+});
+
+describe("exportAudio: a failure after the busy check still ends visibly", () => {
+  it("the save dialog failing says why, and nothing is started", async () => {
+    const { d, calls } = deps({ pickPath: vi.fn(async () => { throw new Error("dialog plugin unavailable"); }) });
+    await exportAudio(d);
+    expect(d.onMessage).toHaveBeenCalledWith(expect.stringMatching(/Bounce failed: dialog plugin unavailable/), true);
+    expect(calls).toEqual([]);
+  });
+});

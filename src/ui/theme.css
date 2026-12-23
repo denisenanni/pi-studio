@@ -792,8 +792,8 @@ button { font: inherit; color: inherit; }
 .sx-rec-take rect.held { fill: #fff; }
 
 /* ── Bounce overlay ─────────────────────────────────────── */
-.sx-bounce { position: fixed; inset: 0; z-index: 400; display: flex; align-items: center; justify-content: center; background: rgba(0,0,0,.55); }
-.sx-bounce-box { width: min(360px, calc(100vw - 32px)); padding: 18px 20px; border-radius: 8px; background: var(--sx-bg-2); border: 1px solid var(--sx-line); box-shadow: 0 12px 32px rgba(0,0,0,.6); display: flex; flex-direction: column; gap: 10px; }
+.sx-scrim, .sx-bounce { position: fixed; inset: 0; z-index: 400; display: flex; align-items: center; justify-content: center; background: rgba(0,0,0,.55); }
+.sx-modal-box, .sx-bounce-box { width: min(360px, calc(100vw - 32px)); padding: 18px 20px; border-radius: 8px; background: var(--sx-bg-2); border: 1px solid var(--sx-line); box-shadow: 0 12px 32px rgba(0,0,0,.6); display: flex; flex-direction: column; gap: 10px; }
 .sx-bounce-title { font-size: 13px; color: var(--sx-text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .sx-bounce-bar { height: 6px; border-radius: 3px; background: var(--sx-bg-0); overflow: hidden; }
 .sx-bounce-fill { height: 100%; background: var(--sx-record); transition: width .25s linear; }
@@ -801,6 +801,20 @@ button { font: inherit; color: inherit; }
 .sx-bounce-cancel { align-self: flex-end; padding: 4px 14px; border-radius: 4px; border: 1px solid var(--sx-line); background: var(--sx-bg-3); color: var(--sx-text); cursor: pointer; }
 .sx-bounce-cancel:hover { background: var(--sx-bg-4); }
 .sx-bounce-hint { font-size: 11px; color: var(--sx-text-faint); }
+/* Modal dialogs (src/ui/Modal.tsx) share the bounce overlay's scrim and box above. */
+.sx-modal-box { width: min(440px, calc(100vw - 32px)); max-height: calc(100vh - 48px); }
+/* A long body scrolls inside the box; the buttons below it never leave the screen. */
+.sx-modal-body, .sx-modal-list { min-height: 0; overflow-y: auto; }
+.sx-modal-actions { flex-shrink: 0; }
+.sx-modal-title { font-size: 14px; font-weight: 600; color: var(--sx-text); }
+.sx-modal-body { font-size: 13px; line-height: 1.45; color: var(--sx-text); white-space: pre-line; }
+.sx-modal-list { margin: 0; padding-left: 18px; font-size: 12px; line-height: 1.5; color: var(--sx-text-dim); display: flex; flex-direction: column; gap: 4px; }
+.sx-modal-actions { display: flex; justify-content: flex-end; gap: 12px; margin-top: 6px; }
+.sx-modal-btn { min-width: 84px; padding: 6px 16px; border-radius: 4px; border: 1px solid var(--sx-line); background: var(--sx-bg-3); color: var(--sx-text); font-size: 13px; cursor: pointer; }
+.sx-modal-btn:hover { background: var(--sx-bg-4); }
+.sx-modal-btn.primary { background: var(--sx-accent); border-color: var(--sx-accent); color: var(--sx-bg-0); font-weight: 600; }
+.sx-modal-btn.primary:hover { filter: brightness(1.08); }
+.sx-modal-btn:focus-visible { outline: 2px solid var(--sx-accent); outline-offset: 2px; }
 .sx-kb-hint { flex: 1 1 160px; min-width: 0; font-size: 11px; line-height: 1.3; color: var(--sx-text-dim); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 
 /* Code region editor (CodeEditor.tsx) and ghost notes (GhostNotes.tsx). */

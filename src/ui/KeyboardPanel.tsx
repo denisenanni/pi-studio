@@ -3,6 +3,7 @@
 // Every note goes through Rust (`midi_play`) — the same path as a hardware keyboard.
 
 import { memo, useEffect, useRef, useState } from "react";
+import { isDialogOpen } from "./Modal";
 import { midiPlay } from "../engine/midi";
 import { useNoteHeld } from "./midiNotes";
 
@@ -59,6 +60,7 @@ export function KeyboardPanel({ targetName, armed }: { targetName: string | null
     const down = new Map<string, number>(); // key → note it started (octave may change while held)
     const typingBase = () => live.current.low + 12;
     const onDown = (e: KeyboardEvent) => {
+      if (isDialogOpen()) return;   // a dialog is open: its keys are its own
       const st = live.current;
       if (!st.typing || e.metaKey || e.ctrlKey || e.altKey) return;
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement || e.target instanceof HTMLTextAreaElement) return;

@@ -43,7 +43,10 @@ export type ExportAudioDeps = {
 export async function exportAudio(d: ExportAudioDeps): Promise<void> {
   // One export flow at a time, dialog included: a menu item and its shortcut firing together must
   // not open two dialogs (the second start would then close the first bounce's overlay).
-  if (exporting) return;
+  if (exporting) {
+    d.onMessage("A bounce is already being prepared: wait for it to start or cancel it first");
+    return;
+  }
   exporting = true;
   try {
     await exportAudioOnce(d);
@@ -54,12 +57,22 @@ export async function exportAudio(d: ExportAudioDeps): Promise<void> {
 
 let exporting = false;
 
+/** How long the engine may take to answer the busy check before the bounce gives up with a message. */
+export const BUSY_WAIT_MS = 5_000;
+
+/** `p`, or a failure with `message` if it has not settled within `ms`. */
+function withDeadline<T>(p: Promise<T>, ms: number, message: string): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error(message)), ms); });
+  return Promise.race([p, late]).finally(() => clearTimeout(timer));
+}
+
 async function exportAudioOnce(d: ExportAudioDeps): Promise<void> {
   // The menu stays usable under the overlay; a second start would replace and then close the
   // running bounce's overlay (its Cancel with it).
   let busy: string | null;
   try {
-    busy = await d.busyReason();
+    busy = await withDeadline(d.busyReason(), BUSY_WAIT_MS, "the engine did not answer in time");
   } catch (err) {
     d.onMessage(`Bounce failed: ${String(err).replace(/^Error: /, "")}`, true);
     return;
@@ -74,16 +87,21 @@ async function exportAudioOnce(d: ExportAudioDeps): Promise<void> {
     d.onMessage(`Bounce failed: ${String(err).replace(/^Error: /, "")}`, true);
     return;
   }
-  if (notices.length && !(await d.confirmNotices(notices))) return;
-  const target = await d.pickPath();
-  if (!target) return;
-  const path = wavPath(target);
-  d.beforeBounce();
-  d.onStarted(fileName(path));
   try {
-    await d.start(path, range[0], range[1], d.project);
+    if (notices.length && !(await d.confirmNotices(notices))) return cancelled(d);
+    const target = await d.pickPath();
+    if (!target) return cancelled(d);
+    const path = wavPath(target);
+    d.beforeBounce();
+    d.onStarted(fileName(path));
+    try {
+      await d.start(path, range[0], range[1], d.project);
+    } catch (err) {
+      d.onStartFailed();
+      d.onMessage(`Bounce failed: ${String(err).replace(/^Error: /, "")}`, true);
+    }
   } catch (err) {
-    d.onStartFailed();
+    // The dialogs or the overlay failed: the bounce says so, rather than ending with nothing on screen.
     d.onMessage(`Bounce failed: ${String(err).replace(/^Error: /, "")}`, true);
   }
 }
@@ -125,4 +143,9 @@ export function overlayGuard() {
     sync: (open: boolean) => { active = open; },
     active: () => active,
   };
+}
+
+/** The end of a bounce the user stopped before anything was written: said, so it is not silent. */
+function cancelled(d: ExportAudioDeps): void {
+  d.onMessage("Bounce cancelled: no file was written");
 }

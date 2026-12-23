@@ -1,6 +1,7 @@
 // Warnings that ask before the app does something a user may not want (a bounce that will leave
 // notes out, an export that drops code regions). The native dialog answers with the button's label.
 
+import { capList } from "./noticeList";
 import type { Project } from "./types";
 
 export type Ask = (text: string, opts: { title: string; kind: "warning"; buttons: { ok: string; cancel: string } }) => Promise<string>;
@@ -22,5 +23,5 @@ export function codeRegionNames(p: Project): string[] {
 export async function confirmLeftOut(ask: Ask, p: Project, title: string, sentence: (count: number) => string): Promise<boolean> {
   const names = codeRegionNames(p);
   if (names.length === 0) return true;
-  return confirmContinue(ask, title, `${sentence(names.length)}: ${names.join(", ")}.\n\nExport without them?`);
+  return confirmContinue(ask, title, `${sentence(names.length)}: ${capList(names).join(", ")}.\n\nExport without them?`);
 }

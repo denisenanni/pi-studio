@@ -3,7 +3,7 @@
 import { useCallback, useReducer } from "react";
 import { makeDemoProject } from "./demo";
 import { parse } from "../code/parser";
-import { applyConversion, type ToNotes } from "../code/toNotes";
+import { applyConversion, conversionBasis, type ToNotes } from "../code/toNotes";
 import { overlapsTake, placeTake, type RecMode, type Take } from "./takes";
 import { emptyPattern, newId, TRACK_COLORS, type Pattern, type Project, type Region, type Track } from "./types";
 
@@ -252,8 +252,10 @@ export function reducer(state: StoreState, action: Action): StoreState {
     case "convertCodeToNotes": {
       const r = p.regions.find((x) => x.id === action.regionId);
       const t = r?.code ? p.tracks.find((x) => x.id === r.trackId) : undefined;
-      if (!r || !t) return state;
-      return commit(state, applyConversion(p, r, t, action.conversion, newId));
+      // Worked out from another project (an undo since the dialog opened, say): nothing is applied.
+      if (!r || !t || action.conversion.basis !== conversionBasis(p, r, t)) return state;
+      const color = (i: number) => TRACK_COLORS[i % TRACK_COLORS.length];
+      return commit(state, applyConversion(p, r, t, action.conversion, newId, color));
     }
 
     case "setCode": {

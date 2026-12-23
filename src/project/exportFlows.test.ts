@@ -100,3 +100,16 @@ describe("exportRbFlow: Sonic Pi code", () => {
     expect(d.onMessage).toHaveBeenCalledWith(expect.stringMatching(/Export failed: .*disk full/), true);
   });
 });
+
+describe("the Sonic Pi export dialogs list at most 8 lines", () => {
+  it("ten refused regions: seven named, then 'and 3 more'", async () => {
+    const regions = Array.from({ length: 10 }, (_, i) => region(`c${i}`, "t1", i, 1, notePattern(1, []), { name: `R${i}`, code: { source: "play rrand_i(60, 72)", valid: "play rrand_i(60, 72)", seed: i } }));
+    const many = project([synthTrack("t1", { synth: "prophet" })], regions);
+    const ask = vi.fn(async (_text: string, _opts: unknown) => "OK");
+    await exportRbFlow({ project: many, table: { status: "idle" }, ask, pickPath: vi.fn(async () => "/x/a.rb"), write: vi.fn(async () => {}), onMessage: vi.fn() });
+    const text = ask.mock.calls[0][0];
+    expect(text).toMatch(/and 3 more/);
+    expect(text).not.toMatch(/R9 \(/);
+    expect(text.split("\n").filter((l) => l.startsWith("R")).length).toBe(7);
+  });
+});

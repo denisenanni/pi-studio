@@ -202,8 +202,8 @@ describe("convert to notes", () => {
     setTable(ready);
     const dispatch = withKnob("play 60");
     fireEvent.click(screen.getByRole("button", { name: "Convert to notes" }));
-    const dialog = screen.getByRole("dialog", { name: "Convert to notes" });
-    expect(dialog.textContent).toMatch(/The track's stored release \(0\.2\) no longer changes these notes/);
+    const dialog = screen.getByRole("dialog", { name: "Convert to notes?" });
+    expect(dialog.textContent).toMatch(/Stored release \(0\.2\) no longer changes these notes/);
     fireEvent.click(screen.getByRole("button", { name: "Convert" }));
     const sent = dispatch.mock.calls.map(([a]) => a as Action).find((a) => a.type === "convertCodeToNotes");
     expect(sent).toMatchObject({ type: "convertCodeToNotes", regionId: "c" });
@@ -211,23 +211,45 @@ describe("convert to notes", () => {
 
   it("converts the code as typed, even before the edit is saved", () => {
     setTable(ready);
-    const dispatch = withKnob("play 60");
+    const r = codeOf("play 60");
+    const t = { ...synthTrack("lead"), params: { release: 0.2 } };
+    const dispatch = vi.fn();
+    const view = render(<CodeEditor key={r.id} project={project([t], [r])} region={r} track={t} dispatch={dispatch} />);
     fireEvent.change(screen.getByLabelText("Code"), { target: { value: "play 72" } });
     fireEvent.click(screen.getByRole("button", { name: "Convert to notes" }));
+    // Opening the dialog sent the typed code to the store; the parent then passes the region with that code.
+    const typedRegion = { ...r, code: { ...r.code!, source: "play 72", valid: "play 72" } };
+    view.rerender(<CodeEditor key={r.id} project={project([t], [typedRegion])} region={typedRegion} track={t} dispatch={dispatch} />);
     fireEvent.click(screen.getByRole("button", { name: "Convert" }));
     const sent = dispatch.mock.calls.map(([a]) => a as Action).find((a) => a.type === "convertCodeToNotes");
     // The region is 4 bars and its pass is 1: the typed `play 72` is one note in each of the 4 passes.
     expect(sent?.type === "convertCodeToNotes" && sent.conversion.ok && sent.conversion.parts[0].notes.map((n) => n.note)).toEqual([72, 72, 72, 72]);
   });
 
-  it("typing while the dialog is open closes it, so Convert never acts on older code", () => {
+  it("if the song changed while the dialog was open, Convert converts nothing and says so", () => {
+    setTable(ready);
+    const r = codeOf("play 60");
+    const t = { ...synthTrack("lead"), params: { release: 0.2 } };
+    const dispatch = vi.fn();
+    const view = render(<CodeEditor key={r.id} project={project([t], [r])} region={r} track={t} dispatch={dispatch} />);
+    fireEvent.click(screen.getByRole("button", { name: "Convert to notes" }));
+    const changed = { ...t, params: { release: 0.9 } };
+    view.rerender(<CodeEditor key={r.id} project={project([changed], [r])} region={r} track={changed} dispatch={dispatch} />);
+    fireEvent.click(screen.getByRole("button", { name: "Convert" }));
+    expect(dispatch.mock.calls.some(([a]) => (a as Action).type === "convertCodeToNotes")).toBe(false);
+    expect(screen.getByRole("status").textContent).toMatch(/The song changed while the dialog was open: convert again/);
+  });
+
+  it("the dialog is modal: Esc cancels and converts nothing; Enter converts", () => {
     setTable(ready);
     const dispatch = withKnob("play 60");
     fireEvent.click(screen.getByRole("button", { name: "Convert to notes" }));
-    expect(screen.getByRole("dialog", { name: "Convert to notes" })).toBeTruthy();
-    fireEvent.change(screen.getByLabelText("Code"), { target: { value: "play 72" } });
-    expect(screen.queryByRole("dialog", { name: "Convert to notes" })).toBeNull();
-    expect(dispatch.mock.calls.map(([a]) => a as Action).some((a) => a.type === "convertCodeToNotes")).toBe(false);
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(dispatch.mock.calls.some(([a]) => (a as Action).type === "convertCodeToNotes")).toBe(false);
+    fireEvent.click(screen.getByRole("button", { name: "Convert to notes" }));
+    fireEvent.keyDown(window, { key: "Enter" });
+    expect(dispatch.mock.calls.some(([a]) => (a as Action).type === "convertCodeToNotes")).toBe(true);
   });
 
   it("a draft that does not parse is refused, not converted from the last valid code", () => {

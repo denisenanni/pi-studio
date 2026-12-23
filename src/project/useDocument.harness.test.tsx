@@ -2,7 +2,7 @@
 // Harness for the document and playback hooks: each action that reads the project (save, both exports,
 // bounce, Quit, Open, New, play) must see the text typed less than 300 ms before it. Each test fails if the
 // flush call of its route is removed.
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { useReducer } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { message, open, save } from "@tauri-apps/plugin-dialog";
@@ -12,6 +12,7 @@ import { usePlayback } from "./usePlayback";
 import { reducer, type StoreState } from "./store";
 import { notePattern, project, region, synthTrack } from "../test/builders";
 import { CodeEditor } from "../ui/CodeEditor";
+import { DialogHost } from "../ui/dialogs";
 import { bounceStart, bounceNotices, transportPlay } from "../engine/transport";
 import { exportRb } from "./exportRb";
 import { exportMidi } from "./midiFile";
@@ -61,7 +62,10 @@ function Harness({ api }: { api: Api }) {
   const pb = usePlayback(state.project, true, false);
   api.current = { doc, pb };
   const r = state.project.regions.find((x) => x.id === "c")!;
-  return <CodeEditor key={r.id} project={state.project} region={r} track={state.project.tracks[0]} dispatch={dispatch} />;
+  return <>
+    <CodeEditor key={r.id} project={state.project} region={r} track={state.project.tracks[0]} dispatch={dispatch} />
+    <DialogHost />
+  </>;
 }
 
 /** Mount, then type the text: it is pending (the 300 ms timer has not run). */
@@ -71,6 +75,13 @@ async function typeNow(text = TYPED): Promise<Api> {
   fireEvent.change(screen.getByLabelText("Code"), { target: { value: text } });
   await act(async () => {});
   return api;
+}
+
+/** Click a button of the open in-app dialog; the flow that asked runs on to the end. */
+async function answerDialog(label: string) {
+  const dialog = screen.getByRole("dialog");
+  await act(async () => { fireEvent.click(within(dialog).getByRole("button", { name: label })); });
+  for (let i = 0; i < 5; i++) await act(async () => {});
 }
 
 /** A menu command, as the native menu sends it; the async steps after it run to the end. */
@@ -111,9 +122,9 @@ describe("hooks send the text typed less than 300 ms before", () => {
 
   it("export as Sonic Pi code: a warning that Cancel stops writes nothing", async () => {
     await typeNow("sleep 2\nplay 60, sustain: 3\nsleep 2");   // a note held past the region end
-    vi.mocked(message).mockResolvedValue("Cancel");
     await menu("export-rb");
-    expect(vi.mocked(message)).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole("dialog", { name: "Export as Sonic Pi Code" })).toBeTruthy();
+    await answerDialog("Cancel");
     expect(vi.mocked(save)).not.toHaveBeenCalled();
     expect(tauri.callsTo("save_text_file")).toHaveLength(0);
   });
@@ -121,15 +132,16 @@ describe("hooks send the text typed less than 300 ms before", () => {
   it("export as Sonic Pi code: a refusal (the random table is not loaded) writes nothing", async () => {
     await typeNow("play rrand_i(60, 72)");
     await menu("export-rb");
-    expect(vi.mocked(message)).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole("dialog", { name: "Export as Sonic Pi Code" }).textContent).toMatch(/cannot be exported yet/);
+    await answerDialog("OK");
     expect(vi.mocked(save)).not.toHaveBeenCalled();
   });
 
   it("export as MIDI sees the typed code", async () => {
     await typeNow();
-    vi.mocked(message).mockResolvedValue("Continue");   // the MIDI warning: code regions are left out
     vi.mocked(save).mockResolvedValue("/work/song.mid");
     await menu("export-mid");
+    await answerDialog("Continue");   // the MIDI warning: code regions are left out
     const seen = vi.mocked(exportMidi).mock.calls.at(-1)![0] as Project;
     expect(seen.regions[0].code!.source).toBe(TYPED);
   });

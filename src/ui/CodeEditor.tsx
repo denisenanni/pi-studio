@@ -11,9 +11,10 @@ import type { Action } from "../project/store";
 import type { Project, Region, Track } from "../project/types";
 import { GhostNotes, useGhost } from "./GhostNotes";
 import { newSeed } from "../code/ghost";
-import { codeToNotes, type ToNotes } from "../code/toNotes";
+import { codeToNotes, conversionBasis, type ToNotes } from "../code/toNotes";
 import { randomTable } from "../code/randomTable";
 import { convertDialog } from "./convertText";
+import { Modal } from "./Modal";
 
 function parses(source: string): boolean {
   try {
@@ -42,6 +43,7 @@ export function CodeEditor({ project, region, track, dispatch }: {
   const code = region.code!;
   const bpb = project.timeSignature[0];
   const [converting, setConverting] = useState<ToNotes | null>(null);
+  const [stale, setStale] = useState<string | null>(null);   // why the last Convert did nothing
   const [draft, setDraft] = useState(code.source);
   const draftRef = useRef(draft);
   const pending = useRef(false);
@@ -131,6 +133,7 @@ export function CodeEditor({ project, region, track, dispatch }: {
           }
           const current: Region = { ...region, code: { ...code, valid: draftNow } };
           const now: Project = { ...project, regions: project.regions.map((x) => (x.id === region.id ? current : x)) };
+          setStale(null);
           setConverting(codeToNotes(now, current, track, randomTable.current));
         }}>Convert to notes</button>
       </div>
@@ -138,21 +141,25 @@ export function CodeEditor({ project, region, track, dispatch }: {
         <textarea className="sx-code-text" aria-label="Code" data-code-text="" value={draft} spellCheck={false}
           autoCapitalize="off" autoCorrect="off" wrap="off"
           onChange={(e) => onChange(e.target.value)} />
-        <div className={`sx-code-status ${status.bad ? "bad" : ""}`} role="status">{status.text}</div>
+        <div className={`sx-code-status ${status.bad || stale ? "bad" : ""}`} role="status">{stale ?? status.text}</div>
         {converting && (() => {
           const d = convertDialog(converting, region, track);
+          const buttons = d.refused
+            ? [{ label: "OK", value: "ok", primary: true, cancel: true }]
+            : [{ label: "Cancel", value: "cancel", cancel: true }, { label: "Convert", value: "convert", primary: true }];
           return (
-            <div className="sx-dialog" role="dialog" aria-modal="true" aria-label="Convert to notes"
-              style={{ background: "var(--panel, #fff)", padding: 12, border: "1px solid #888", margin: 8 }}>
-              {d.lines.map((l) => <p key={l}>{l}</p>)}
-              <div>
-                {converting.ok && <button type="button" className="sx-btn" onClick={() => {
+            <Modal title={d.title} body={d.body} list={d.list} buttons={buttons} onChoose={(value) => {
+              if (value === "convert" && converting.ok) {
+                // The conversion was worked out for the song as it was when the dialog opened: if that has changed, say so.
+                if (converting.basis !== conversionBasis(project, region, track)) {
+                  setStale("The song changed while the dialog was open: convert again.");
+                } else {
+                  setStale(null);
                   dispatch({ type: "convertCodeToNotes", regionId: region.id, conversion: converting });
-                  setConverting(null);
-                }}>Convert</button>}
-                <button type="button" className="sx-btn" onClick={() => setConverting(null)}>{d.refused ? "OK" : "Cancel"}</button>
-              </div>
-            </div>
+                }
+              }
+              setConverting(null);
+            }} />
           );
         })()}
         <div className="sx-code-ghost">

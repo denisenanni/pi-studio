@@ -182,11 +182,20 @@ describe("codeToNotes: where the notes go", () => {
     expect(res.parts.map((x) => x.synth)).toEqual(["beep"]);
   });
 
-  it("notes on two synths go to a new track per synth, in the order the code plays them", () => {
+  it("notes on two synths: the track's own synth stays in the region, and each other synth gets a new track", () => {
     const { p, r, t } = setup("play 60\nuse_synth :prophet\nplay 62");
     const res = ok(codeToNotes(p, r, t, TABLE));
     expect(res.placement).toBe("newTracks");
-    expect(res.parts.map((x) => [x.synth, x.notes.map((n) => n.note)])).toEqual([["beep", [60]], ["prophet", [62]]]);
+    expect(res.parts.map((x) => [x.synth, x.onTrack, x.notes.map((n) => n.note)])).toEqual([["beep", true, [60]], ["prophet", false, [62]]]);
+  });
+
+  it("the track's own synth keeps its knobs and random pins; the new tracks get neither", () => {
+    const t = synthTrack("t", { synth: "beep", params: { release: 0.2 }, rrandParams: { amp: [0.5, 1] } });
+    const { p, r } = setup("play 60\nuse_synth :prophet\nplay 62", { track: t });
+    const res = ok(codeToNotes(p, r, t, TABLE));
+    expect([res.overridden, res.overriddenRandom]).toEqual([["release"], ["amp"]]);
+    expect(res.parts[0].notes[0].rrandParams).toEqual({ amp: [1, 1] });
+    expect(res.parts[1].notes[0].rrandParams).toEqual({});
   });
 
   it("a stored knob, and a stored random range, that the notes now override are reported", () => {
@@ -227,19 +236,21 @@ describe("applyConversion: the project afterwards", () => {
     const other = region("o", "t", 0, 1, notePattern(1, [note(0, 72)]));
     const { p, r } = setup("play 60\nuse_synth :beep\nplay 62", { track: t, extra: [other] });
     const out = applyConversion(p, r, t, ok(codeToNotes(p, r, t, TABLE)), counter());
-    expect(out.regions.some((x) => x.id === "r")).toBe(false);
+    // The prophet notes stay in the region on the track; the beep notes go to a new track.
+    expect(out.regions.find((x) => x.id === "r")?.trackId).toBe("t");
     expect(out.regions.find((x) => x.id === "o")?.trackId).toBe("t");
-    const [orig, a, b] = out.tracks;
+    const [orig, a] = out.tracks;
     expect(orig).toBe(t);
-    for (const nt of [a, b]) {
+    expect(out.tracks).toHaveLength(2);
+    for (const nt of [a]) {
       expect(nt).toMatchObject({ volumeDb: -9, pan: 0.4, mute: false, solo: true, params: {}, rrandParams: {}, color: t.color });
       expect(nt.fxChain).toHaveLength(1);
       expect(nt.fxChain[0]).toMatchObject({ fxKey: "reverb", params: { mix: 0.3 } });
       expect(nt.fxChain[0].id).not.toBe("fx1");
     }
-    expect([a.synth, b.synth]).toEqual(["prophet", "beep"]);
+    expect(a.synth).toBe("beep");
     const notesOf = (trackId: string) => out.regions.filter((x) => x.trackId === trackId).flatMap((x) => x.pattern.notes.map((n) => n.note));
-    expect([notesOf(a.id), notesOf(b.id)]).toEqual([[60], [62]]);
+    expect([notesOf(t.id), notesOf(a.id)]).toEqual([[60, 72], [62]]);
   });
 
   it("new tracks get names no other track has, when a track of that name exists already", () => {
@@ -253,6 +264,16 @@ describe("applyConversion: the project afterwards", () => {
     const out = applyConversion(withTaken, r, t, conv, counter());
     // The new track goes after its source, and takes a number because "t (prophet)" is taken.
     expect(out.tracks.map((x) => x.name)).toEqual(["t", "t (prophet) 2", "t (prophet)"]);
+  });
+
+  it("the dialog's track name is the one the conversion creates, numbered when the name is taken", () => {
+    const t = synthTrack("t", { synth: "beep" });
+    const taken = synthTrack("t (prophet)", { synth: "prophet" });
+    const other = region("o", "t", 0, 1, notePattern(1, [note(0, 72)]));
+    const { p, r } = setup("use_synth :prophet\nplay 60", { track: t, extra: [other] });
+    const withTaken = { ...p, tracks: [...p.tracks, taken] };
+    const conv = ok(codeToNotes(withTaken, r, t, TABLE));
+    expect(conv.parts.find((x) => !x.onTrack)?.name).toBe("t (prophet) 2");
   });
 
   it("the converted notes save, reopen and export with their digits", () => {

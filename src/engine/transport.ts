@@ -2,6 +2,7 @@
 // We describe *what* plays (a snapshot of tracks/regions with resolved scsynth groups, buses and
 // buffers); Rust decides *when* and sends timetagged bundles from its own thread.
 
+import { groupNotices } from "../project/noticeList";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getSample, samplePlayerFor } from "./client";
@@ -149,7 +150,7 @@ export function buildSnapshotWithNotices(project: Project, opts: SnapshotOptions
     tracks,
     metronome: metronomeSnap(opts.metronome),
   };
-  return { snapshot, notices: budget.notices };
+  return { snapshot, notices: groupNotices(budget.notices) };
 }
 
 // ── Commands ────────────────────────────────────────────────────────────────

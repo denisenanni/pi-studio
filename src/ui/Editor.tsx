@@ -10,6 +10,7 @@ import { previewNote, previewSample } from "../engine/preview";
 import { useLive, type Live } from "./live";
 import { useNoteHeld } from "./midiNotes";
 import { midiName, NOTE_NAMES } from "./pitchName";
+import { noteNotice, resizedNote } from "./noteEdit";
 const BLACK = new Set([1, 3, 6, 8, 10]);
 const MIDI_TOP = 96;     // C7
 const MIDI_BOTTOM = 24;  // C1
@@ -188,7 +189,7 @@ function PianoRoll({ project, pattern, track, onCommit, playhead, region }: {
       }
       if (d.kind === "resize") {
         const dd = Math.round((e.clientX - d.x0) / sw);
-        return { ...d.base, notes: d.base.notes.map((n) => (d.ids.includes(n.id) ? { ...n, duration: Math.max(1, Math.min(steps - n.step, n.duration + dd)) } : n)) };
+        return { ...d.base, notes: d.base.notes.map((n) => (d.ids.includes(n.id) ? resizedNote(n, n.duration + dd, steps) : n)) };
       }
       const r = velRef.current!.getBoundingClientRect();
       const v = Math.max(0.05, Math.min(1, 1 - (e.clientY - r.top) / VEL_H));
@@ -351,10 +352,16 @@ function PianoRoll({ project, pattern, track, onCommit, playhead, region }: {
                   width: n.duration * stepW - 2, height: ROW_H - 2,
                   ["--rc" as string]: track.color, opacity: 0.45 + n.velocity * 0.55,
                 }}
-                title={`${midiName(n.note)} · vel ${Math.round(n.velocity * 127)}`}
+                title={[`${midiName(n.note)} · vel ${Math.round(n.velocity * 127)}`, noteNotice(n, track)].filter(Boolean).join(" · ")}
                 onPointerDown={(e) => onNoteDown(e, n)}
                 onDoubleClick={() => { onCommit({ ...pattern, notes: pattern.notes.filter((x) => x.id !== n.id) }); setSelected([]); }}
-              />
+              >
+                {Object.keys(n.params).length > 0 && (
+                  // A converted note stores its own params (the marker says so); the tooltip says which track knobs it overrides.
+                  <span className="sx-roll-note-mark" aria-label="stores its own params"
+                    style={{ position: "absolute", right: 2, top: 2, width: 4, height: 4, borderRadius: 2, background: "currentColor" }} />
+                )}
+              </div>
             ))}
             <PatternPlayhead playhead={playhead} region={region} pxPerBar={spb * stepW} className="sx-roll-playhead" />
           </div>

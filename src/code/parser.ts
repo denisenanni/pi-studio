@@ -2,6 +2,8 @@
 // syntax for the constructs in the subset and reports errors with a line and column.
 // Not a general Ruby parser: anything outside the subset is a syntax error, with the position.
 
+import { sharpMessage } from "./theory";
+
 export class CodeError extends Error {
   constructor(message: string, readonly line: number, readonly col: number) {
     super(`${line}:${col}: ${message}`);
@@ -66,6 +68,11 @@ export function lex(src: string): Tok[] {
     if (c === ":" && /[A-Za-z_]/.test(src[i + 1] ?? "")) {
       let j = i + 1;
       while (j < src.length && /[A-Za-z0-9_?!]/.test(src[j])) j++;
+      // `:c#4` is `:c` and a comment to Ruby: a silent wrong note, so say it.
+      if (src[j] === "#" && /^[a-gA-G]$/.test(src.slice(i + 1, j))) {
+        const octave = /^-?[0-9]*/.exec(src.slice(j + 1))![0];
+        throw new CodeError(sharpMessage(src.slice(i + 1, j), octave), line, start - lineStart + 1);
+      }
       push("sym", src.slice(i + 1, j), start);
       i = j;
       continue;

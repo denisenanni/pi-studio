@@ -61,6 +61,10 @@ describe("codeRegionRb: refusals name the reason", () => {
     expect(res.refusals.join("\n")).toMatch(/does not parse: 1:/);
   });
 
+  it("saved code that no longer parses is reported once", () => {
+    expect(run(codeRegion("play :c#4")).refusals).toEqual([expect.stringMatching(/does not parse: .*write :cs4/)]);
+  });
+
   it("code that has never been valid is refused", () => {
     expect(run(codeRegion("play +", {}, null)).refusals).toContain("the code has never been valid");
   });

@@ -11,6 +11,7 @@
 //   region is silent and says why.
 
 import { compile, newRunState, runPass, type Event } from "./interp";
+import { CodeError } from "./parser";
 import { SpRandom } from "./random";
 import { CATALOG } from "../data/synthCatalog";
 
@@ -94,7 +95,14 @@ function compute(i: ExpandInput): Expansion {
   if (!(i.passBeats > 0)) return { ...out, status: "silent", error: "the pass length must be more than 0 beats" };
   const eventBudget = i.eventBudget ?? MAX_REGION_EVENTS;
   const stepBudget = i.stepBudget ?? MAX_REGION_STEPS;
-  const program = compile(i.valid);
+  let program;
+  try {
+    program = compile(i.valid);
+  } catch (e) {
+    // Saved code that this version no longer accepts.
+    if (e instanceof CodeError) return { ...out, status: "silent", error: e.message };
+    throw e;
+  }
   const state = newRunState(new SpRandom(i.table, i.seed));
   state.synth = i.synth;
   const cutAt = i.offsetBeats ?? 0;

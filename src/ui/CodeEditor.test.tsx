@@ -88,6 +88,16 @@ describe("code editor: when typed text reaches the project", () => {
 });
 
 describe("code editor: status and seed", () => {
+  it("says the region is silent when the saved code no longer parses either", () => {
+    mount(codeOf("play :c#4"));
+    fireEvent.change(screen.getByLabelText("Code"), { target: { value: "play :c#4 " } });
+    act(() => { vi.advanceTimersByTime(APPLY_MS); });
+    const text = screen.getByRole("status").textContent;
+    expect(text).toMatch(/write :cs4/);
+    expect(text).toMatch(/Silent until it is valid/);
+    expect(text).not.toMatch(/keeps playing/);
+  });
+
   it("a parse error shows its line and column, and says the last valid code keeps playing", () => {
     const { text } = mount(codeOf("play 60"));
     fireEvent.change(text(), { target: { value: "play 6 +" } });

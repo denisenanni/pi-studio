@@ -9,6 +9,7 @@
 
 import { parse, CodeError, type Block, type Node, type Pos } from "./parser";
 import { RandomTableMissing, type SpRandom } from "./random";
+import { noteFromName, sharpMessage } from "./theory";
 
 export type Opts = Record<string, number | string | boolean>;
 export type NoteEvent = { beat: number; kind: "note"; synth: string; note: number; opts: Opts; fx: string[] };
@@ -86,16 +87,6 @@ class EvalError extends Error {
     super(message);
     this.name = "EvalError";
   }
-}
-
-const NOTE_PC: Record<string, number> = { c: 0, d: 2, e: 4, f: 5, g: 7, a: 9, b: 11 };
-
-/** Sonic Pi note name to MIDI: :c4 is 60. */
-export function noteFromName(name: string): number | null {
-  const m = /^([a-g])(s|b|#)?(-?\d+)$/.exec(name);
-  if (!m) return null;
-  const acc = m[2] === "s" || m[2] === "#" ? 1 : m[2] === "b" ? -1 : 0;
-  return (Number(m[3]) + 1) * 12 + NOTE_PC[m[1]] + acc;
 }
 
 function truthy(v: Value): boolean {
@@ -447,16 +438,21 @@ class Run {
     if (rest.length !== 1) throw new EvalError("play expects one note", n);
     const v = rest[0];
     if (v === null) return { note: null, opts };
-    if (v instanceof Sym) {
-      if (v.name === "r" || v.name === "rest") return { note: null, opts };
-      const midi = noteFromName(v.name);
-      if (midi === null) throw new EvalError(`unknown note :${v.name}`, n);
-      return { note: midi, opts };
-    }
+    if (v instanceof Sym && (v.name === "r" || v.name === "rest")) return { note: null, opts };
+    if (v instanceof Sym || typeof v === "string") return { note: named(v instanceof Sym ? v.name : v, n), opts };
     const midi = numOf(v);
     if (midi !== null) return { note: midi, opts };
     throw new EvalError(`play expects a note, got ${describe(v)}`, n);
   }
+}
+
+/** A note name's MIDI number, or an error that says what to write. */
+function named(name: string, at: Pos): number {
+  const sharp = /^([a-gA-G])#(-?[0-9]*)$/.exec(name)   // only a plain letter: `cs#` is not a note to correct;
+  if (sharp) throw new EvalError(sharpMessage(sharp[1], sharp[2]), at);
+  const midi = noteFromName(name);
+  if (midi === null) throw new EvalError(`unknown note :${name}`, at);
+  return midi;
 }
 
 function isHash(v: Value): v is { [key: string]: Value } {

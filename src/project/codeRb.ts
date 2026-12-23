@@ -63,7 +63,8 @@ export function codeRegionRb(r: Region, t: Track, project: Project, table: Table
       ? `the random table did not load: ${table.message}`
       : "the random table is not loaded yet: open the code editor or press Play once, then export again");
   }
-  if (exp.error) refusals.push(exp.error);
+  // Saved code that no longer parses is already reported above.
+  if (exp.error && !refusals.some((m) => m.endsWith(exp.error!))) refusals.push(exp.error);
   for (const p of exp.passErrors) refusals.push(`pass ${p.pass + 1}: ${p.message}`);
   if (refusals.length) return { lines: [], refusals, warnings: [] };
 

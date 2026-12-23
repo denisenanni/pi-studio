@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { SpRandom, STREAM_LENGTH } from "./random";
-import { compile, newRunState, noteFromName, passAt, passLengthWarning, runPass, runPasses, type Event, type RunState } from "./interp";
+import { noteFromName } from "./theory";
+import { compile, newRunState, passAt, passLengthWarning, runPass, runPasses, type Event, type RunState } from "./interp";
 
 // Synthetic random table: a fixed pseudo-random sequence in [0, 1), not Sonic Pi's (not in the repo).
 function table(): Float64Array {

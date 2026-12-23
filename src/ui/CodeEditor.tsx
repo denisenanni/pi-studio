@@ -2,6 +2,7 @@
 // ghost notes the code plays. Text is sent to the project 300 ms after the last keystroke (one undo step per
 // burst); every save, play, bounce and export, a region switch and unmount send it first.
 
+import { compile } from "../code/interp";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { CodeError, parse } from "../code/parser";
@@ -10,6 +11,15 @@ import type { Action } from "../project/store";
 import type { Project, Region, Track } from "../project/types";
 import { GhostNotes, useGhost } from "./GhostNotes";
 import { newSeed } from "../code/ghost";
+
+function parses(source: string): boolean {
+  try {
+    compile(source);
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 export const APPLY_MS = 300;
 const PASS_OPTIONS = [1, 2, 4, 8];
@@ -70,7 +80,8 @@ export function CodeEditor({ project, region, track, dispatch }: {
 
   const status = (() => {
     if (error) {
-      const tail = code.valid === null ? "silent until it is valid" : "the last valid code keeps playing";
+      // Saved code from an earlier version may no longer parse: then nothing plays.
+      const tail = code.valid === null || !parses(code.valid) ? "silent until it is valid" : "the last valid code keeps playing";
       return { bad: true, text: `Not valid yet: ${error.message}. ${tail[0].toUpperCase()}${tail.slice(1)}.` };
     }
     if (exp?.status === "loading" && table.status === "error") return { bad: true, text: `The random table did not load: ${table.message}` };

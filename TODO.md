@@ -4,7 +4,7 @@
 
 - Code regions tasks 1–9 are done (last commit `1609487`). The finished items are in `docs/CHANGELOG.md`, under "Code regions".
 - The listening example matches Sonic Pi 4.6.0's log on all 32 notes (`src/code/expand.sonicpi.test.ts`; details in `docs/CHANGELOG.md`).
-- Next: scale, chord and convert to notes in code regions. The user will bring the plan.
+- Now: theory functions and convert to notes (tasks under Now).
 - Waiting on: the licence of `rand-stream.wav`. Release builds refuse code regions that use random numbers until it is settled.
 - Backlog: the `.rb` export refuses a song that contains the right half of a split code region.
 
@@ -46,6 +46,21 @@ Rules:
 
   - Milestone 1 is closed: the user's listening check of M1.6 passed (2026-12-22).
   - Decisions for milestone 2 (user, 2026-12-22): track synth params stay ignored for code regions. Deviations (1) per-event drop for sample/with_fx/unknown synth, (2) muted tracks spend no budget and (4) pass length 0 is an error are accepted; every dropped note shows a visible error and counts for the bounce warning. Deviation (3) is rejected: a bounce warning is a dialog with Continue and Cancel.
+
+- [ ] Code regions: theory functions, proof against Sonic Pi 4.6.0, convert to notes (plan approved 2026-12-23). One commit per task, each with tests, a mutation check, `npm run test:all` and `/code-review`. Tasks 1–6 run through; then stop for the user's log; then 7, then 8–11.
+  - [x] 1. Note names as `note.rb` (`src/code/theory.ts`); `#` names are an error in code regions that suggests `s` — verify: unit tests; a saved region that no longer parses shows an error instead of throwing
+    - Verified: theory.test.ts (note names, # errors, saved code that no longer parses); mutations (default octave 3, # check off, compile guard off) fail it; /code-review medium: four findings fixed test-first, `play "r"` left as an error as Sonic Pi does; test:all passes.
+  - [ ] 2. (in progress) `scale`, `chord`, `chord_invert`, `degree`, `chord_degree` — verify: exhaustive Ruby oracle on Sonic Pi's own files; NOTICE credits the tables
+  - [ ] 3. `spread`, `knit`, `one_in`, `each`/`map` on rings — verify: oracle for spread and knit; draw tests for one_in
+  - [ ] 4. Chords in `play`, `play_chord` (amp ÷ count, nil/:r in a list is an error); `pitch:` added to the note — verify: unit tests citing `sound.rb`
+  - [ ] 5. `duration:` and `play_pattern_timed` — verify: unit tests citing `sound.rb`
+  - [ ] 6. `docs/examples/theory.rb` + `theory.pistudio` — verify: same code in both; expands with no errors; the user runs the `.rb` once
+  - [ ] 7. The log as a fixture with a test; the first mismatch is explained and work stops — verify: the test passes against the log
+  - [ ] 8. Catalogue defaults match the bundled synthdefs — verify: test over the `.scsyndef` files; if not, report, and notes store every param
+  - [ ] 9. Conversion to notes (`src/code/toNotes.ts`). Fractional pitches (rrand, makam scales) keep their exact value if Note, sequencer and `.rb` export can carry it, else refuse and name the first note; never round. One synth on a track that holds nothing else: switch the track's synth instead of adding a track — verify: same OSC args and times before and after; two identical simultaneous notes both survive; `40.times { sleep 0.1 }` converts
+  - [ ] 10. Store action (one undo) and dialogs; say when a stored value makes a track knob do nothing on converted notes — verify: store and UI tests
+  - [ ] 11. Piano roll: params marker and tooltip (same knob notice); resizing drops the stored sustain — verify: component tests
+  - Backlog: non-numeric options on `play` are ignored silently.
 
 ## Next
 

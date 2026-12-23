@@ -328,9 +328,22 @@ describe("convertCodeToNotes: one action, one undo", () => {
     expect(undone.project).toBe(s0.project);
   });
 
+  it("notes for another synth go to a new track, and one undo takes the new tracks away again", () => {
+    const s0 = state(project([synthTrack("lead", { synth: "beep", volumeDb: -9 })], [region("c", "lead", 0, 1, emptyPattern(1), {
+      code: { source: "play 60\nuse_synth :prophet\nplay 62", valid: "play 60\nuse_synth :prophet\nplay 62", seed: 3 },
+    })]));
+    const r = s0.project.regions[0];
+    const conversion = codeToNotes(s0.project, r, s0.project.tracks[0], TABLE);
+    if (!conversion.ok) throw new Error(conversion.refusals.join("; "));
+    const converted = run(s0, { type: "convertCodeToNotes", regionId: "c", conversion });
+    expect(converted.project.tracks.map((t) => [t.name, t.synth, t.volumeDb])).toEqual([["lead", "beep", -9], ["lead (beep)", "beep", -9], ["lead (prophet)", "prophet", -9]]);
+    expect(converted.project.regions.map((x) => x.trackId)).toEqual([converted.project.tracks[1].id, converted.project.tracks[2].id]);
+    expect(run(converted, { type: "undo" }).project).toBe(s0.project);
+  });
+
   it("a region without code is left alone", () => {
     const s0 = state(project([synthTrack("lead")], [region("n", "lead", 0, 1, notePattern(1, [note(0, 60)]))]));
-    const conversion = { ok: true as const, notes: [], bars: 1, synth: "beep", switchSynth: false, overridden: [] };
+    const conversion = { ok: true as const, placement: "inPlace" as const, bars: 1, stepsPerBar: 16, parts: [{ synth: "beep", notes: [] }], overridden: [], overriddenRandom: [], removed: [] };
     expect(run(s0, { type: "convertCodeToNotes", regionId: "n", conversion })).toBe(s0);
   });
 });

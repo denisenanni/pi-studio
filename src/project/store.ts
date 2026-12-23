@@ -3,7 +3,7 @@
 import { useCallback, useReducer } from "react";
 import { makeDemoProject } from "./demo";
 import { parse } from "../code/parser";
-import { regionAsNotes, type ToNotes } from "../code/toNotes";
+import { applyConversion, type ToNotes } from "../code/toNotes";
 import { overlapsTake, placeTake, type RecMode, type Take } from "./takes";
 import { emptyPattern, newId, TRACK_COLORS, type Pattern, type Project, type Region, type Track } from "./types";
 
@@ -253,7 +253,7 @@ export function reducer(state: StoreState, action: Action): StoreState {
       const r = p.regions.find((x) => x.id === action.regionId);
       const t = r?.code ? p.tracks.find((x) => x.id === r.trackId) : undefined;
       if (!r || !t) return state;
-      return commit(state, regionAsNotes(p, r, t, action.conversion));
+      return commit(state, applyConversion(p, r, t, action.conversion, newId));
     }
 
     case "setCode": {

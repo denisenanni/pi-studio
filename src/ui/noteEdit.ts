@@ -10,11 +10,13 @@ export function resizedNote(n: Note, duration: number, steps: number): Note {
   return { ...n, duration: next, params };
 }
 
-/** What the track's stored knobs no longer do to this note, or null when none overlap. */
+/** What the track's stored knobs and random ranges no longer do to this note, or null when none overlap. */
 export function noteNotice(n: Note, track: Track): string | null {
-  const overridden = Object.keys(track.params).filter((k) => k in n.params);
-  if (!overridden.length) return null;
-  return overridden
-    .map((k) => `The track's stored ${k} (${track.params[k]}) no longer changes this note: it stores its own value.`)
-    .join(" ");
+  const knobs = Object.keys(track.params).filter((k) => k in n.params);
+  const random = Object.keys(track.rrandParams).filter((k) => k in n.params);
+  const lines = [
+    ...knobs.map((k) => `The track's stored ${k} (${track.params[k]}) no longer changes this note: it stores its own value.`),
+    ...random.map((k) => `The track's random ${k} no longer changes this note: it pins its own value.`),
+  ];
+  return lines.length ? lines.join(" ") : null;
 }

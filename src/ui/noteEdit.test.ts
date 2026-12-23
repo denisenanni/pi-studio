@@ -29,6 +29,12 @@ describe("noteNotice", () => {
     expect(noteNotice(n, track)).toBe("The track's stored release (0.2) no longer changes this note: it stores its own value.");
   });
 
+  it("a random range the note pins is named too", () => {
+    const rt = synthTrack("t", { params: {}, rrandParams: { amp: [0.5, 1] } });
+    const n = { ...note(0, 60), params: { amp: 1 }, rrandParams: { amp: [1, 1] as [number, number] } };
+    expect(noteNotice(n, rt)).toBe("The track's random amp no longer changes this note: it pins its own value.");
+  });
+
   it("a note with no stored param its track also has has no notice", () => {
     expect(noteNotice(note(0, 60), track)).toBeNull();
     expect(noteNotice({ ...note(0, 60), params: { amp: 0.3 } }, track)).toBeNull();

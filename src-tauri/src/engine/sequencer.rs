@@ -1072,4 +1072,71 @@ pub(crate) mod tests {
         h.run_until(T0 + 2_000.0);
         assert!(h.notes().is_empty(), "a timed note reached a sample track: {:?}", h.notes());
     }
+
+    /// A conversion case from the frontend fixture: the code region's snapshot and its converted notes' snapshot.
+    #[derive(serde::Deserialize)]
+    struct ConversionCase { name: String, placement: String, before: Snapshot, after: Snapshot }
+
+    fn conversion_cases() -> Vec<ConversionCase> {
+        serde_json::from_str(include_str!("../../tests/fixtures/conversion.cases.json")).unwrap()
+    }
+
+    /// Every note a snapshot sends, in a fixed order: by time (rounded to 1 µs), then synth, then pitch.
+    fn sent_notes(snap: Snapshot) -> Vec<Played> {
+        let bar_ms = 4.0 * 60_000.0 / snap.bpm;
+        let bars = snap.tracks.iter().flat_map(|t| t.regions.iter()).map(|r| r.start_bar + r.length_bars).fold(0.0, f64::max);
+        let mut h = Harness::new(1);
+        h.play(snap, 0.0, 0.0, T0);
+        h.run_until(T0 + bars * bar_ms + 1_000.0);
+        let mut v: Vec<Played> = h.notes().into_iter().filter(|n| !n.is_click()).collect();
+        v.sort_by(|a, b| {
+            ((a.at * 1000.0).round() as i64).cmp(&((b.at * 1000.0).round() as i64))
+                .then(a.synthdef.cmp(&b.synthdef))
+                .then(a.p("note").total_cmp(&b.p("note")))
+        });
+        v
+    }
+
+    #[test]
+    fn converted_notes_send_what_the_code_sends() {
+        let cases = conversion_cases();
+        assert!(!cases.is_empty());
+        for c in cases {
+            let before = sent_notes(c.before);
+            let after = sent_notes(c.after);
+            assert!(!before.is_empty(), "{}: the code plays nothing to compare", c.name);
+            assert_eq!(before.len(), after.len(), "{}: number of notes", c.name);
+            for (b, a) in before.iter().zip(&after) {
+                // Times are the same bar arithmetic on both paths; 1e-6 ms is float noise, not a difference.
+                assert!((b.at - a.at).abs() < 1e-6, "{}: time {} vs {}", c.name, b.at, a.at);
+                assert_eq!(b.synthdef, a.synthdef, "{}: synth at {}", c.name, b.at);
+                // out_bus is the track's bus. A new track has its own bus; any other conversion keeps the track's.
+                let (mut bp, mut ap) = (b.params.clone(), a.params.clone());
+                if c.placement == "newTracks" {
+                    bp.remove("out_bus");
+                    ap.remove("out_bus");
+                }
+                assert_eq!(bp, ap, "{}: args of the note at {}", c.name, b.at);
+            }
+        }
+    }
+
+    #[test]
+    fn a_converted_notes_velocity_scales_the_amp_it_sends() {
+        let case = conversion_cases().into_iter().find(|c| c.name == "one synth").unwrap();
+        let mut halved = case.after.clone();
+        for t in &mut halved.tracks {
+            for r in &mut t.regions {
+                for n in &mut r.notes {
+                    n.velocity *= 0.5;
+                }
+            }
+        }
+        let full = sent_notes(case.after);
+        let half = sent_notes(halved);
+        assert_eq!(full.len(), half.len());
+        for (f, h) in full.iter().zip(&half) {
+            assert_eq!(h.p("amp"), f.p("amp") * 0.5, "the note at {}", f.at);
+        }
+    }
 }

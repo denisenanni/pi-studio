@@ -217,7 +217,7 @@ describe("convert to notes", () => {
     fireEvent.click(screen.getByRole("button", { name: "Convert" }));
     const sent = dispatch.mock.calls.map(([a]) => a as Action).find((a) => a.type === "convertCodeToNotes");
     // The region is 4 bars and its pass is 1: the typed `play 72` is one note in each of the 4 passes.
-    expect(sent?.type === "convertCodeToNotes" && sent.conversion.ok && sent.conversion.notes.map((n) => n.note)).toEqual([72, 72, 72, 72]);
+    expect(sent?.type === "convertCodeToNotes" && sent.conversion.ok && sent.conversion.parts[0].notes.map((n) => n.note)).toEqual([72, 72, 72, 72]);
   });
 
   it("typing while the dialog is open closes it, so Convert never acts on older code", () => {

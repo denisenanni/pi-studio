@@ -1,12 +1,16 @@
 // Fixtures shared with the Rust tests (src-tauri/tests/fixtures): the demo song as a sequencer
 // snapshot, built by the real buildSnapshot. If the frontend's snapshot shape or routing changes,
 // this test fails until the fixture is regenerated: UPDATE_FIXTURES=1 npm test
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { FAKE_SAMPLES, freshEngine, sentMessages } from "./engine";
 import { hitPattern, note, notePattern, project, region, sampleTrack, synthTrack } from "./builders";
 import { makeDemoProject } from "../project/demo";
+import { applyConversion, codeToNotes } from "../code/toNotes";
+import { RandomTable } from "../code/randomTable";
+import { STREAM_LENGTH } from "../code/random";
+import { emptyPattern, type Project } from "../project/types";
 
 const DIR = join(__dirname, "../../src-tauri/tests/fixtures");
 
@@ -64,5 +68,37 @@ describe("fixtures for the Rust sequencer tests", () => {
     const { transport } = await freshEngine();
     const snapshot = transport.buildSnapshot(song); // sends the mixer + FX setup
     checkFixture("bounce-reverb.song.json", { setup: sentMessages(), snapshot, samples: [] });
+  });
+  it("conversion: each code region and its converted notes send the same messages (Rust: converted_notes_send_what_the_code_sends)", async () => {
+    // A synthetic random table, so the code's draws are the same in both snapshots.
+    const table = new Float64Array(STREAM_LENGTH).map((_, i) => ((i * 7919) % 10007) / 10007);
+    vi.spyOn(RandomTable.prototype, "table").mockReturnValue(table);
+    vi.spyOn(RandomTable.prototype, "current", "get").mockReturnValue({ status: "ready", table });
+    const { transport } = await freshEngine();
+    const codeRegion = (id: string, trackId: string, source: string, over: { lengthBars?: number; offsetBars?: number; bars?: number } = {}) => ({
+      ...region(id, trackId, 0, over.lengthBars ?? 1, emptyPattern(over.bars ?? 1)),
+      code: { source, valid: source, seed: 7, ...(over.offsetBars ? { offsetBars: over.offsetBars } : {}) },
+    });
+    const cases: { name: string; project: Project; regionId: string }[] = [
+      { name: "one synth", regionId: "r", project: project([synthTrack("t", { synth: "beep" })], [codeRegion("r", "t", "play 60, amp: 0.4\nsleep 0.5\nplay 64, release: 0.25")]) },
+      { name: "two synths", regionId: "r", project: project([synthTrack("t", { synth: "beep" })], [codeRegion("r", "t", "play 60\nuse_synth :prophet\nplay 64\nuse_synth :beep\nsleep 0.5\nplay 67")]) },
+      { name: "a split half", regionId: "r", project: project([synthTrack("t", { synth: "beep" })], [codeRegion("r", "t", "play 60\nsleep 1\nplay 62\nsleep 1\nplay 64\nsleep 1\nplay 67\nsleep 1\nplay 69\nsleep 1\nplay 71\nsleep 1\nplay 72\nsleep 1\nplay 74", { lengthBars: 1, offsetBars: 1, bars: 2 })]) },
+      { name: "triplets", regionId: "r", project: project([synthTrack("t", { synth: "beep" })], [codeRegion("r", "t", "play 60\nsleep 0.333333333333\nplay 62\nsleep 0.333333333333\nplay 64")]) },
+      { name: "a chord with a rest", regionId: "r", project: project([synthTrack("t", { synth: "beep" })], [codeRegion("r", "t", "play [60, 64, :r, 67]")]) },
+      { name: "a split's left half", regionId: "r", project: project([synthTrack("t", { synth: "beep" })], [codeRegion("r", "t", "play 60\nsleep 1\nplay 62\nsleep 1\nplay 64\nsleep 1\nplay 67\nsleep 1\nplay 69\nsleep 1\nplay 71\nsleep 1\nplay 72\nsleep 1\nplay 74", { lengthBars: 1, bars: 2 })]) },
+      { name: "a note cut at the region's end", regionId: "r", project: project([synthTrack("t", { synth: "beep" })], [codeRegion("r", "t", "sleep 3\nplay 60, release: 3")]) },
+      { name: "a fractional pitch", regionId: "r", project: project([synthTrack("t", { synth: "beep" })], [codeRegion("r", "t", "play 53.123456789, release: 0.5")]) },
+      { name: "a track with knobs set", regionId: "r", project: project([synthTrack("t", { synth: "beep", params: { release: 0.2 }, rrandParams: { amp: [0.5, 1] } })], [codeRegion("r", "t", "play 60\nsleep 1\nplay 64")]) },
+    ];
+    const newIds = () => { let n = 0; return (prefix: string) => `${prefix}${++n}`; };
+    const out = cases.map((c) => {
+      const t = c.project.tracks[0];
+      const r = c.project.regions[0];
+      const conv = codeToNotes(c.project, r, t, { status: "ready", table });
+      if (!conv.ok) throw new Error(`${c.name}: ${conv.refusals.join("; ")}`);
+      const after = applyConversion(c.project, r, t, conv, newIds());
+      return { name: c.name, placement: conv.placement, before: stable(transport.buildSnapshot(c.project)), after: stable(transport.buildSnapshot(after)) };
+    });
+    checkFixture("conversion.cases.json", out);
   });
 });

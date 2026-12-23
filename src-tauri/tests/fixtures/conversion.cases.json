@@ -1,0 +1,1939 @@
+[
+  {
+    "name": "one synth",
+    "placement": "inPlace",
+    "before": {
+      "bpm": 120,
+      "beatsPerBar": 4,
+      "lengthBars": 16,
+      "cycle": null,
+      "tracks": [
+        {
+          "id": "track1",
+          "audible": true,
+          "group": 31101,
+          "bus": 32,
+          "synthdef": "sonic-pi-beep",
+          "bufnum": null,
+          "params": {},
+          "rrand": {},
+          "regions": [
+            {
+              "startBar": 0,
+              "lengthBars": 1,
+              "patternOffset": 0,
+              "patternBars": 1,
+              "steps": 16,
+              "notes": [],
+              "hits": [],
+              "hitParams": {},
+              "timed": [
+                {
+                  "offsetBars": 0,
+                  "synthdef": "sonic-pi-beep",
+                  "note": 60,
+                  "params": {
+                    "note_slide": 0,
+                    "note_slide_shape": 1,
+                    "note_slide_curve": 0,
+                    "amp": 0.4,
+                    "amp_slide": 0,
+                    "amp_slide_shape": 1,
+                    "amp_slide_curve": 0,
+                    "pan": 0,
+                    "pan_slide": 0,
+                    "pan_slide_shape": 1,
+                    "pan_slide_curve": 0,
+                    "attack": 0,
+                    "decay": 0,
+                    "sustain": 0,
+                    "release": 1,
+                    "attack_level": 1,
+                    "decay_level": -1,
+                    "sustain_level": 1,
+                    "env_curve": 1
+                  }
+                },
+                {
+                  "offsetBars": 0.125,
+                  "synthdef": "sonic-pi-beep",
+                  "note": 64,
+                  "params": {
+                    "note_slide": 0,
+                    "note_slide_shape": 1,
+                    "note_slide_curve": 0,
+                    "amp": 1,
+                    "amp_slide": 0,
+                    "amp_slide_shape": 1,
+                    "amp_slide_curve": 0,
+                    "pan": 0,
+                    "pan_slide": 0,
+                    "pan_slide_shape": 1,
+                    "pan_slide_curve": 0,
+                    "attack": 0,
+                    "decay": 0,
+                    "sustain": 0,
+                    "release": 0.25,
+                    "attack_level": 1,
+                    "decay_level": -1,
+                    "sustain_level": 1,
+                    "env_curve": 1
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "metronome": null
+    },
+    "after": {
+      "bpm": 120,
+      "beatsPerBar": 4,
+      "lengthBars": 16,
+      "cycle": null,
+      "tracks": [
+        {
+          "id": "track1",
+          "audible": true,
+          "group": 31101,
+          "bus": 32,
+          "synthdef": "sonic-pi-beep",
+          "bufnum": null,
+          "params": {},
+          "rrand": {},
+          "regions": [
+            {
+              "startBar": 0,
+              "lengthBars": 1,
+              "patternOffset": 0,
+              "patternBars": 1,
+              "steps": 16,
+              "notes": [
+                {
+                  "step": 0,
+                  "note": 60,
+                  "duration": 4,
+                  "velocity": 0.4,
+                  "params": {
+                    "note_slide": 0,
+                    "note_slide_shape": 1,
+                    "note_slide_curve": 0,
+                    "amp": 1,
+                    "amp_slide": 0,
+                    "amp_slide_shape": 1,
+                    "amp_slide_curve": 0,
+                    "pan": 0,
+                    "pan_slide": 0,
+                    "pan_slide_shape": 1,
+                    "pan_slide_curve": 0,
+                    "attack": 0,
+                    "decay": 0,
+                    "sustain": 0,
+                    "release": 1,
+                    "attack_level": 1,
+                    "decay_level": -1,
+                    "sustain_level": 1,
+                    "env_curve": 1
+                  },
+                  "rrand": {}
+                },
+                {
+                  "step": 2,
+                  "note": 64,
+                  "duration": 1,
+                  "velocity": 1,
+                  "params": {
+                    "note_slide": 0,
+                    "note_slide_shape": 1,
+                    "note_slide_curve": 0,
+                    "amp": 1,
+                    "amp_slide": 0,
+                    "amp_slide_shape": 1,
+                    "amp_slide_curve": 0,
+                    "pan": 0,
+                    "pan_slide": 0,
+                    "pan_slide_shape": 1,
+                    "pan_slide_curve": 0,
+                    "attack": 0,
+                    "decay": 0,
+                    "sustain": 0,
+                    "release": 0.25,
+                    "attack_level": 1,
+                    "decay_level": -1,
+                    "sustain_level": 1,
+                    "env_curve": 1
+                  },
+                  "rrand": {}
+                }
+              ],
+              "hits": [],
+              "hitParams": {}
+            }
+          ]
+        }
+      ],
+      "metronome": null
+    }
+  },
+  {
+    "name": "two synths",
+    "placement": "newTracks",
+    "before": {
+      "bpm": 120,
+      "beatsPerBar": 4,
+      "lengthBars": 16,
+      "cycle": null,
+      "tracks": [
+        {
+          "id": "track1",
+          "audible": true,
+          "group": 31101,
+          "bus": 32,
+          "synthdef": "sonic-pi-beep",
+          "bufnum": null,
+          "params": {},
+          "rrand": {},
+          "regions": [
+            {
+              "startBar": 0,
+              "lengthBars": 1,
+              "patternOffset": 0,
+              "patternBars": 1,
+              "steps": 16,
+              "notes": [],
+              "hits": [],
+              "hitParams": {},
+              "timed": [
+                {
+                  "offsetBars": 0,
+                  "synthdef": "sonic-pi-beep",
+                  "note": 60,
+                  "params": {
+                    "note_slide": 0,
+                    "note_slide_shape": 1,
+                    "note_slide_curve": 0,
+                    "amp": 1,
+                    "amp_slide": 0,
+                    "amp_slide_shape": 1,
+                    "amp_slide_curve": 0,
+                    "pan": 0,
+                    "pan_slide": 0,
+                    "pan_slide_shape": 1,
+                    "pan_slide_curve": 0,
+                    "attack": 0,
+                    "decay": 0,
+                    "sustain": 0,
+                    "release": 1,
+                    "attack_level": 1,
+                    "decay_level": -1,
+                    "sustain_level": 1,
+                    "env_curve": 1
+                  }
+                },
+                {
+                  "offsetBars": 0,
+                  "synthdef": "sonic-pi-prophet",
+                  "note": 64,
+                  "params": {
+                    "note_slide": 0,
+                    "note_slide_shape": 1,
+                    "note_slide_curve": 0,
+                    "amp": 1,
+                    "amp_slide": 0,
+                    "amp_slide_shape": 1,
+                    "amp_slide_curve": 0,
+                    "pan": 0,
+                    "pan_slide": 0,
+                    "pan_slide_shape": 1,
+                    "pan_slide_curve": 0,
+                    "attack": 0.01,
+                    "decay": 0,
+                    "sustain": 0,
+                    "release": 1,
+                    "attack_level": 1,
+                    "decay_level": -1,
+                    "sustain_level": 1,
+                    "env_curve": 1,
+                    "cutoff": 110,
+                    "cutoff_slide": 0,
+                    "cutoff_slide_shape": 1,
+                    "cutoff_slide_curve": 0,
+                    "res": 0.7,
+                    "res_slide": 0,
+                    "res_slide_shape": 1,
+                    "res_slide_curve": 0
+                  }
+                },
+                {
+                  "offsetBars": 0.125,
+                  "synthdef": "sonic-pi-beep",
+                  "note": 67,
+                  "params": {
+                    "note_slide": 0,
+                    "note_slide_shape": 1,
+                    "note_slide_curve": 0,
+                    "amp": 1,
+                    "amp_slide": 0,
+                    "amp_slide_shape": 1,
+                    "amp_slide_curve": 0,
+                    "pan": 0,
+                    "pan_slide": 0,
+                    "pan_slide_shape": 1,
+                    "pan_slide_curve": 0,
+                    "attack": 0,
+                    "decay": 0,
+                    "sustain": 0,
+                    "release": 1,
+                    "attack_level": 1,
+                    "decay_level": -1,
+                    "sustain_level": 1,
+                    "env_curve": 1
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "metronome": null
+    },
+    "after": {
+      "bpm": 120,
+      "beatsPerBar": 4,
+      "lengthBars": 16,
+      "cycle": null,
+      "tracks": [
+        {
+          "id": "track1",
+          "audible": true,
+          "group": 31101,
+          "bus": 32,
+          "synthdef": "sonic-pi-beep",
+          "bufnum": null,
+          "params": {},
+          "rrand": {},
+          "regions": []
+        },
+        {
+          "id": "track2",
+          "audible": true,
+          "group": 31106,
+          "bus": 48,
+          "synthdef": "sonic-pi-beep",
+          "bufnum": null,
+          "params": {},
+          "rrand": {},
+          "regions": [
+            {
+              "startBar": 0,
+              "lengthBars": 1,
+              "patternOffset": 0,
+              "patternBars": 1,
+              "steps": 16,
+              "notes": [
+                {
+                  "step": 0,
+                  "note": 60,
+                  "duration": 4,
+                  "velocity": 1,
+                  "params": {
+                    "note_slide": 0,
+                    "note_slide_shape": 1,
+                    "note_slide_curve": 0,
+                    "amp": 1,
+                    "amp_slide": 0,
+                    "amp_slide_shape": 1,
+                    "amp_slide_curve": 0,
+                    "pan": 0,
+                    "pan_slide": 0,
+                    "pan_slide_shape": 1,
+                    "pan_slide_curve": 0,
+                    "attack": 0,
+                    "decay": 0,
+                    "sustain": 0,
+                    "release": 1,
+                    "attack_level": 1,
+                    "decay_level": -1,
+                    "sustain_level": 1,
+                    "env_curve": 1
+                  },
+                  "rrand": {}
+                },
+                {
+                  "step": 2,
+                  "note": 67,
+                  "duration": 4,
+                  "velocity": 1,
+                  "params": {
+                    "note_slide": 0,
+                    "note_slide_shape": 1,
+                    "note_slide_curve": 0,
+                    "amp": 1,
+                    "amp_slide": 0,
+                    "amp_slide_shape": 1,
+                    "amp_slide_curve": 0,
+                    "pan": 0,
+                    "pan_slide": 0,
+                    "pan_slide_shape": 1,
+                    "pan_slide_curve": 0,
+                    "attack": 0,
+                    "decay": 0,
+                    "sustain": 0,
+                    "release": 1,
+                    "attack_level": 1,
+                    "decay_level": -1,
+                    "sustain_level": 1,
+                    "env_curve": 1
+                  },
+                  "rrand": {}
+                }
+              ],
+              "hits": [],
+              "hitParams": {}
+            }
+          ]
+        },
+        {
+          "id": "track3",
+          "audible": true,
+          "group": 31111,
+          "bus": 64,
+          "synthdef": "sonic-pi-prophet",
+          "bufnum": null,
+          "params": {},
+          "rrand": {},
+          "regions": [
+            {
+              "startBar": 0,
+              "lengthBars": 1,
+              "patternOffset": 0,
+              "patternBars": 1,
+              "steps": 16,
+              "notes": [
+                {
+                  "step": 0,
+                  "note": 64,
+                  "duration": 4.04,
+                  "velocity": 1,
+                  "params": {
+                    "note_slide": 0,
+                    "note_slide_shape": 1,
+                    "note_slide_curve": 0,
+                    "amp": 1,
+                    "amp_slide": 0,
+                    "amp_slide_shape": 1,
+                    "amp_slide_curve": 0,
+                    "pan": 0,
+                    "pan_slide": 0,
+                    "pan_slide_shape": 1,
+                    "pan_slide_curve": 0,
+                    "attack": 0.01,
+                    "decay": 0,
+                    "sustain": 0,
+                    "release": 1,
+                    "attack_level": 1,
+                    "decay_level": -1,
+                    "sustain_level": 1,
+                    "env_curve": 1,
+                    "cutoff": 110,
+                    "cutoff_slide": 0,
+                    "cutoff_slide_shape": 1,
+                    "cutoff_slide_curve": 0,
+                    "res": 0.7,
+                    "res_slide": 0,
+                    "res_slide_shape": 1,
+                    "res_slide_curve": 0
+                  },
+                  "rrand": {}
+                }
+              ],
+              "hits": [],
+              "hitParams": {}
+            }
+          ]
+        }
+      ],
+      "metronome": null
+    }
+  },
+  {
+    "name": "a split half",
+    "placement": "inPlace",
+    "before": {
+      "bpm": 120,
+      "beatsPerBar": 4,
+      "lengthBars": 16,
+      "cycle": null,
+      "tracks": [
+        {
+          "id": "track1",
+          "audible": true,
+          "group": 31101,
+          "bus": 32,
+          "synthdef": "sonic-pi-beep",
+          "bufnum": null,
+          "params": {},
+          "rrand": {},
+          "regions": [
+            {
+              "startBar": 0,
+              "lengthBars": 1,
+              "patternOffset": 0,
+              "patternBars": 2,
+              "steps": 32,
+              "notes": [],
+              "hits": [],
+              "hitParams": {},
+              "timed": [
+                {
+                  "offsetBars": 0,
+                  "synthdef": "sonic-pi-beep",
+                  "note": 69,
+                  "params": {
+                    "note_slide": 0,
+                    "note_slide_shape": 1,
+                    "note_slide_curve": 0,
+                    "amp": 1,
+                    "amp_slide": 0,
+                    "amp_slide_shape": 1,
+                    "amp_slide_curve": 0,
+                    "pan": 0,
+                    "pan_slide": 0,
+                    "pan_slide_shape": 1,
+                    "pan_slide_curve": 0,
+                    "attack": 0,
+                    "decay": 0,
+                    "sustain": 0,
+                    "release": 1,
+                    "attack_level": 1,
+                    "decay_level": -1,
+                    "sustain_level": 1,
+                    "env_curve": 1
+                  }
+                },
+                {
+                  "offsetBars": 0.25,
+                  "synthdef": "sonic-pi-beep",
+                  "note": 71,
+                  "params": {
+                    "note_slide": 0,
+                    "note_slide_shape": 1,
+                    "note_slide_curve": 0,
+                    "amp": 1,
+                    "amp_slide": 0,
+                    "amp_slide_shape": 1,
+                    "amp_slide_curve": 0,
+                    "pan": 0,
+                    "pan_slide": 0,
+                    "pan_slide_shape": 1,
+                    "pan_slide_curve": 0,
+                    "attack": 0,
+                    "decay": 0,
+                    "sustain": 0,
+                    "release": 1,
+                    "attack_level": 1,
+                    "decay_level": -1,
+                    "sustain_level": 1,
+                    "env_curve": 1
+                  }
+                },
+                {
+                  "offsetBars": 0.5,
+                  "synthdef": "sonic-pi-beep",
+                  "note": 72,
+                  "params": {
+                    "note_slide": 0,
+                    "note_slide_shape": 1,
+                    "note_slide_curve": 0,
+                    "amp": 1,
+                    "amp_slide": 0,
+                    "amp_slide_shape": 1,
+                    "amp_slide_curve": 0,
+                    "pan": 0,
+                    "pan_slide": 0,
+                    "pan_slide_shape": 1,
+                    "pan_slide_curve": 0,
+                    "attack": 0,
+                    "decay": 0,
+                    "sustain": 0,
+                    "release": 1,
+                    "attack_level": 1,
+                    "decay_level": -1,
+                    "sustain_level": 1,
+                    "env_curve": 1
+                  }
+                },
+                {
+                  "offsetBars": 0.75,
+                  "synthdef": "sonic-pi-beep",
+                  "note": 74,
+                  "params": {
+                    "note_slide": 0,
+                    "note_slide_shape": 1,
+                    "note_slide_curve": 0,
+                    "amp": 1,
+                    "amp_slide": 0,
+                    "amp_slide_shape": 1,
+                    "amp_slide_curve": 0,
+                    "pan": 0,
+                    "pan_slide": 0,
+                    "pan_slide_shape": 1,
+                    "pan_slide_curve": 0,
+                    "attack": 0,
+                    "decay": 0,
+                    "sustain": 0,
+                    "release": 1,
+                    "attack_level": 1,
+                    "decay_level": -1,
+                    "sustain_level": 1,
+                    "env_curve": 1
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "metronome": null
+    },
+    "after": {
+      "bpm": 120,
+      "beatsPerBar": 4,
+      "lengthBars": 16,
+      "cycle": null,
+      "tracks": [
+        {
+          "id": "track1",
+          "audible": true,
+          "group": 31101,
+          "bus": 32,
+          "synthdef": "sonic-pi-beep",
+          "bufnum": null,
+          "params": {},
+          "rrand": {},
+          "regions": [
+            {
+              "startBar": 0,
+              "lengthBars": 1,
+              "patternOffset": 0,
+              "patternBars": 1,
+              "steps": 16,
+              "notes": [
+                {
+                  "step": 0,
+                  "note": 69,
+                  "duration": 4,
+                  "velocity": 1,
+                  "params": {
+                    "note_slide": 0,
+                    "note_slide_shape": 1,
+                    "note_slide_curve": 0,
+                    "amp": 1,
+                    "amp_slide": 0,
+                    "amp_slide_shape": 1,
+                    "amp_slide_curve": 0,
+                    "pan": 0,
+                    "pan_slide": 0,
+                    "pan_slide_shape": 1,
+                    "pan_slide_curve": 0,
+                    "attack": 0,
+                    "decay": 0,
+                    "sustain": 0,
+                    "release": 1,
+                    "attack_level": 1,
+                    "decay_level": -1,
+                    "sustain_level": 1,
+                    "env_curve": 1
+                  },
+                  "rrand": {}
+                },
+                {
+                  "step": 4,
+                  "note": 71,
+                  "duration": 4,
+                  "velocity": 1,
+                  "params": {
+                    "note_slide": 0,
+                    "note_slide_shape": 1,
+                    "note_slide_curve": 0,
+                    "amp": 1,
+                    "amp_slide": 0,
+                    "amp_slide_shape": 1,
+                    "amp_slide_curve": 0,
+                    "pan": 0,
+                    "pan_slide": 0,
+                    "pan_slide_shape": 1,
+                    "pan_slide_curve": 0,
+                    "attack": 0,
+                    "decay": 0,
+                    "sustain": 0,
+                    "release": 1,
+                    "attack_level": 1,
+                    "decay_level": -1,
+                    "sustain_level": 1,
+                    "env_curve": 1
+                  },
+                  "rrand": {}
+                },
+                {
+                  "step": 8,
+                  "note": 72,
+                  "duration": 4,
+                  "velocity": 1,
+                  "params": {
+                    "note_slide": 0,
+                    "note_slide_shape": 1,
+                    "note_slide_curve": 0,
+                    "amp": 1,
+                    "amp_slide": 0,
+                    "amp_slide_shape": 1,
+                    "amp_slide_curve": 0,
+                    "pan": 0,
+                    "pan_slide": 0,
+                    "pan_slide_shape": 1,
+                    "pan_slide_curve": 0,
+                    "attack": 0,
+                    "decay": 0,
+                    "sustain": 0,
+                    "release": 1,
+                    "attack_level": 1,
+                    "decay_level": -1,
+                    "sustain_level": 1,
+                    "env_curve": 1
+                  },
+                  "rrand": {}
+                },
+                {
+                  "step": 12,
+                  "note": 74,
+                  "duration": 4,
+                  "velocity": 1,
+                  "params": {
+                    "note_slide": 0,
+                    "note_slide_shape": 1,
+                    "note_slide_curve": 0,
+                    "amp": 1,
+                    "amp_slide": 0,
+                    "amp_slide_shape": 1,
+                    "amp_slide_curve": 0,
+                    "pan": 0,
+                    "pan_slide": 0,
+                    "pan_slide_shape": 1,
+                    "pan_slide_curve": 0,
+                    "attack": 0,
+                    "decay": 0,
+                    "sustain": 0,
+                    "release": 1,
+                    "attack_level": 1,
+                    "decay_level": -1,
+                    "sustain_level": 1,
+                    "env_curve": 1
+                  },
+                  "rrand": {}
+                }
+              ],
+              "hits": [],
+              "hitParams": {}
+            }
+          ]
+        }
+      ],
+      "metronome": null
+    }
+  },
+  {
+    "name": "triplets",
+    "placement": "inPlace",
+    "before": {
+      "bpm": 120,
+      "beatsPerBar": 4,
+      "lengthBars": 16,
+      "cycle": null,
+      "tracks": [
+        {
+          "id": "track1",
+          "audible": true,
+          "group": 31101,
+          "bus": 32,
+          "synthdef": "sonic-pi-beep",
+          "bufnum": null,
+          "params": {},
+          "rrand": {},
+          "regions": [
+            {
+              "startBar": 0,
+              "lengthBars": 1,
+              "patternOffset": 0,
+              "patternBars": 1,
+              "steps": 16,
+              "notes": [],
+              "hits": [],
+              "hitParams": {},
+              "timed": [
+                {
+                  "offsetBars": 0,
+                  "synthdef": "sonic-pi-beep",
+                  "note": 60,
+                  "params": {
+                    "note_slide": 0,
+                    "note_slide_shape": 1,
+                    "note_slide_curve": 0,
+                    "amp": 1,
+                    "amp_slide": 0,
+                    "amp_slide_shape": 1,
+                    "amp_slide_curve": 0,
+                    "pan": 0,
+                    "pan_slide": 0,
+                    "pan_slide_shape": 1,
+                    "pan_slide_curve": 0,
+                    "attack": 0,
+                    "decay": 0,
+                    "sustain": 0,
+                    "release": 1,
+                    "attack_level": 1,
+                    "decay_level": -1,
+                    "sustain_level": 1,
+                    "env_curve": 1
+                  }
+                },
+                {
+                  "offsetBars": 0.08333333333325,
+                  "synthdef": "sonic-pi-beep",
+                  "note": 62,
+                  "params": {
+                    "note_slide": 0,
+                    "note_slide_shape": 1,
+                    "note_slide_curve": 0,
+                    "amp": 1,
+                    "amp_slide": 0,
+                    "amp_slide_shape": 1,
+                    "amp_slide_curve": 0,
+                    "pan": 0,
+                    "pan_slide": 0,
+                    "pan_slide_shape": 1,
+                    "pan_slide_curve": 0,
+                    "attack": 0,
+                    "decay": 0,
+                    "sustain": 0,
+                    "release": 1,
+                    "attack_level": 1,
+                    "decay_level": -1,
+                    "sustain_level": 1,
+                    "env_curve": 1
+                  }
+                },
+                {
+                  "offsetBars": 0.1666666666665,
+                  "synthdef": "sonic-pi-beep",
+                  "note": 64,
+                  "params": {
+                    "note_slide": 0,
+                    "note_slide_shape": 1,
+                    "note_slide_curve": 0,
+                    "amp": 1,
+                    "amp_slide": 0,
+                    "amp_slide_shape": 1,
+                    "amp_slide_curve": 0,
+                    "pan": 0,
+                    "pan_slide": 0,
+                    "pan_slide_shape": 1,
+                    "pan_slide_curve": 0,
+                    "attack": 0,
+                    "decay": 0,
+                    "sustain": 0,
+                    "release": 1,
+                    "attack_level": 1,
+                    "decay_level": -1,
+                    "sustain_level": 1,
+                    "env_curve": 1
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "metronome": null
+    },
+    "after": {
+      "bpm": 120,
+      "beatsPerBar": 4,
+      "lengthBars": 16,
+      "cycle": null,
+      "tracks": [
+        {
+          "id": "track1",
+          "audible": true,
+          "group": 31101,
+          "bus": 32,
+          "synthdef": "sonic-pi-beep",
+          "bufnum": null,
+          "params": {},
+          "rrand": {},
+          "regions": [
+            {
+              "startBar": 0,
+              "lengthBars": 1,
+              "patternOffset": 0,
+              "patternBars": 1,
+              "steps": 24,
+              "notes": [
+                {
+                  "step": 0,
+                  "note": 60,
+                  "duration": 6,
+                  "velocity": 1,
+                  "params": {
+                    "note_slide": 0,
+                    "note_slide_shape": 1,
+                    "note_slide_curve": 0,
+                    "amp": 1,
+                    "amp_slide": 0,
+                    "amp_slide_shape": 1,
+                    "amp_slide_curve": 0,
+                    "pan": 0,
+                    "pan_slide": 0,
+                    "pan_slide_shape": 1,
+                    "pan_slide_curve": 0,
+                    "attack": 0,
+                    "decay": 0,
+                    "sustain": 0,
+                    "release": 1,
+                    "attack_level": 1,
+                    "decay_level": -1,
+                    "sustain_level": 1,
+                    "env_curve": 1
+                  },
+                  "rrand": {}
+                },
+                {
+                  "step": 2,
+                  "note": 62,
+                  "duration": 6,
+                  "velocity": 1,
+                  "params": {
+                    "note_slide": 0,
+                    "note_slide_shape": 1,
+                    "note_slide_curve": 0,
+                    "amp": 1,
+                    "amp_slide": 0,
+                    "amp_slide_shape": 1,
+                    "amp_slide_curve": 0,
+                    "pan": 0,
+                    "pan_slide": 0,
+                    "pan_slide_shape": 1,
+                    "pan_slide_curve": 0,
+                    "attack": 0,
+                    "decay": 0,
+                    "sustain": 0,
+                    "release": 1,
+                    "attack_level": 1,
+                    "decay_level": -1,
+                    "sustain_level": 1,
+                    "env_curve": 1
+                  },
+                  "rrand": {}
+                },
+                {
+                  "step": 4,
+                  "note": 64,
+                  "duration": 6,
+                  "velocity": 1,
+                  "params": {
+                    "note_slide": 0,
+                    "note_slide_shape": 1,
+                    "note_slide_curve": 0,
+                    "amp": 1,
+                    "amp_slide": 0,
+                    "amp_slide_shape": 1,
+                    "amp_slide_curve": 0,
+                    "pan": 0,
+                    "pan_slide": 0,
+                    "pan_slide_shape": 1,
+                    "pan_slide_curve": 0,
+                    "attack": 0,
+                    "decay": 0,
+                    "sustain": 0,
+                    "release": 1,
+                    "attack_level": 1,
+                    "decay_level": -1,
+                    "sustain_level": 1,
+                    "env_curve": 1
+                  },
+                  "rrand": {}
+                }
+              ],
+              "hits": [],
+              "hitParams": {}
+            }
+          ]
+        }
+      ],
+      "metronome": null
+    }
+  },
+  {
+    "name": "a chord with a rest",
+    "placement": "inPlace",
+    "before": {
+      "bpm": 120,
+      "beatsPerBar": 4,
+      "lengthBars": 16,
+      "cycle": null,
+      "tracks": [
+        {
+          "id": "track1",
+          "audible": true,
+          "group": 31101,
+          "bus": 32,
+          "synthdef": "sonic-pi-beep",
+          "bufnum": null,
+          "params": {},
+          "rrand": {},
+          "regions": [
+            {
+              "startBar": 0,
+              "lengthBars": 1,
+              "patternOffset": 0,
+              "patternBars": 1,
+              "steps": 16,
+              "notes": [],
+              "hits": [],
+              "hitParams": {},
+              "timed": [
+                {
+                  "offsetBars": 0,
+                  "synthdef": "sonic-pi-beep",
+                  "note": 60,
+                  "params": {
+                    "note_slide": 0,
+                    "note_slide_shape": 1,
+                    "note_slide_curve": 0,
+                    "amp": 0.25,
+                    "amp_slide": 0,
+                    "amp_slide_shape": 1,
+                    "amp_slide_curve": 0,
+                    "pan": 0,
+                    "pan_slide": 0,
+                    "pan_slide_shape": 1,
+                    "pan_slide_curve": 0,
+                    "attack": 0,
+                    "decay": 0,
+                    "sustain": 0,
+                    "release": 1,
+                    "attack_level": 1,
+                    "decay_level": -1,
+                    "sustain_level": 1,
+                    "env_curve": 1
+                  }
+                },
+                {
+                  "offsetBars": 0,
+                  "synthdef": "sonic-pi-beep",
+                  "note": 64,
+                  "params": {
+                    "note_slide": 0,
+                    "note_slide_shape": 1,
+                    "note_slide_curve": 0,
+                    "amp": 0.25,
+                    "amp_slide": 0,
+                    "amp_slide_shape": 1,
+                    "amp_slide_curve": 0,
+                    "pan": 0,
+                    "pan_slide": 0,
+                    "pan_slide_shape": 1,
+                    "pan_slide_curve": 0,
+                    "attack": 0,
+                    "decay": 0,
+                    "sustain": 0,
+                    "release": 1,
+                    "attack_level": 1,
+                    "decay_level": -1,
+                    "sustain_level": 1,
+                    "env_curve": 1
+                  }
+                },
+                {
+                  "offsetBars": 0,
+                  "synthdef": "sonic-pi-beep",
+                  "note": 67,
+                  "params": {
+                    "note_slide": 0,
+                    "note_slide_shape": 1,
+                    "note_slide_curve": 0,
+                    "amp": 0.25,
+                    "amp_slide": 0,
+                    "amp_slide_shape": 1,
+                    "amp_slide_curve": 0,
+                    "pan": 0,
+                    "pan_slide": 0,
+                    "pan_slide_shape": 1,
+                    "pan_slide_curve": 0,
+                    "attack": 0,
+                    "decay": 0,
+                    "sustain": 0,
+                    "release": 1,
+                    "attack_level": 1,
+                    "decay_level": -1,
+                    "sustain_level": 1,
+                    "env_curve": 1
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "metronome": null
+    },
+    "after": {
+      "bpm": 120,
+      "beatsPerBar": 4,
+      "lengthBars": 16,
+      "cycle": null,
+      "tracks": [
+        {
+          "id": "track1",
+          "audible": true,
+          "group": 31101,
+          "bus": 32,
+          "synthdef": "sonic-pi-beep",
+          "bufnum": null,
+          "params": {},
+          "rrand": {},
+          "regions": [
+            {
+              "startBar": 0,
+              "lengthBars": 1,
+              "patternOffset": 0,
+              "patternBars": 1,
+              "steps": 16,
+              "notes": [
+                {
+                  "step": 0,
+                  "note": 60,
+                  "duration": 4,
+                  "velocity": 0.25,
+                  "params": {
+                    "note_slide": 0,
+                    "note_slide_shape": 1,
+                    "note_slide_curve": 0,
+                    "amp": 1,
+                    "amp_slide": 0,
+                    "amp_slide_shape": 1,
+                    "amp_slide_curve": 0,
+                    "pan": 0,
+                    "pan_slide": 0,
+                    "pan_slide_shape": 1,
+                    "pan_slide_curve": 0,
+                    "attack": 0,
+                    "decay": 0,
+                    "sustain": 0,
+                    "release": 1,
+                    "attack_level": 1,
+                    "decay_level": -1,
+                    "sustain_level": 1,
+                    "env_curve": 1
+                  },
+                  "rrand": {}
+                },
+                {
+                  "step": 0,
+                  "note": 64,
+                  "duration": 4,
+                  "velocity": 0.25,
+                  "params": {
+                    "note_slide": 0,
+                    "note_slide_shape": 1,
+                    "note_slide_curve": 0,
+                    "amp": 1,
+                    "amp_slide": 0,
+                    "amp_slide_shape": 1,
+                    "amp_slide_curve": 0,
+                    "pan": 0,
+                    "pan_slide": 0,
+                    "pan_slide_shape": 1,
+                    "pan_slide_curve": 0,
+                    "attack": 0,
+                    "decay": 0,
+                    "sustain": 0,
+                    "release": 1,
+                    "attack_level": 1,
+                    "decay_level": -1,
+                    "sustain_level": 1,
+                    "env_curve": 1
+                  },
+                  "rrand": {}
+                },
+                {
+                  "step": 0,
+                  "note": 67,
+                  "duration": 4,
+                  "velocity": 0.25,
+                  "params": {
+                    "note_slide": 0,
+                    "note_slide_shape": 1,
+                    "note_slide_curve": 0,
+                    "amp": 1,
+                    "amp_slide": 0,
+                    "amp_slide_shape": 1,
+                    "amp_slide_curve": 0,
+                    "pan": 0,
+                    "pan_slide": 0,
+                    "pan_slide_shape": 1,
+                    "pan_slide_curve": 0,
+                    "attack": 0,
+                    "decay": 0,
+                    "sustain": 0,
+                    "release": 1,
+                    "attack_level": 1,
+                    "decay_level": -1,
+                    "sustain_level": 1,
+                    "env_curve": 1
+                  },
+                  "rrand": {}
+                }
+              ],
+              "hits": [],
+              "hitParams": {}
+            }
+          ]
+        }
+      ],
+      "metronome": null
+    }
+  },
+  {
+    "name": "a split's left half",
+    "placement": "inPlace",
+    "before": {
+      "bpm": 120,
+      "beatsPerBar": 4,
+      "lengthBars": 16,
+      "cycle": null,
+      "tracks": [
+        {
+          "id": "track1",
+          "audible": true,
+          "group": 31101,
+          "bus": 32,
+          "synthdef": "sonic-pi-beep",
+          "bufnum": null,
+          "params": {},
+          "rrand": {},
+          "regions": [
+            {
+              "startBar": 0,
+              "lengthBars": 1,
+              "patternOffset": 0,
+              "patternBars": 2,
+              "steps": 32,
+              "notes": [],
+              "hits": [],
+              "hitParams": {},
+              "timed": [
+                {
+                  "offsetBars": 0,
+                  "synthdef": "sonic-pi-beep",
+                  "note": 60,
+                  "params": {
+                    "note_slide": 0,
+                    "note_slide_shape": 1,
+                    "note_slide_curve": 0,
+                    "amp": 1,
+                    "amp_slide": 0,
+                    "amp_slide_shape": 1,
+                    "amp_slide_curve": 0,
+                    "pan": 0,
+                    "pan_slide": 0,
+                    "pan_slide_shape": 1,
+                    "pan_slide_curve": 0,
+                    "attack": 0,
+                    "decay": 0,
+                    "sustain": 0,
+                    "release": 1,
+                    "attack_level": 1,
+                    "decay_level": -1,
+                    "sustain_level": 1,
+                    "env_curve": 1
+                  }
+                },
+                {
+                  "offsetBars": 0.25,
+                  "synthdef": "sonic-pi-beep",
+                  "note": 62,
+                  "params": {
+                    "note_slide": 0,
+                    "note_slide_shape": 1,
+                    "note_slide_curve": 0,
+                    "amp": 1,
+                    "amp_slide": 0,
+                    "amp_slide_shape": 1,
+                    "amp_slide_curve": 0,
+                    "pan": 0,
+                    "pan_slide": 0,
+                    "pan_slide_shape": 1,
+                    "pan_slide_curve": 0,
+                    "attack": 0,
+                    "decay": 0,
+                    "sustain": 0,
+                    "release": 1,
+                    "attack_level": 1,
+                    "decay_level": -1,
+                    "sustain_level": 1,
+                    "env_curve": 1
+                  }
+                },
+                {
+                  "offsetBars": 0.5,
+                  "synthdef": "sonic-pi-beep",
+                  "note": 64,
+                  "params": {
+                    "note_slide": 0,
+                    "note_slide_shape": 1,
+                    "note_slide_curve": 0,
+                    "amp": 1,
+                    "amp_slide": 0,
+                    "amp_slide_shape": 1,
+                    "amp_slide_curve": 0,
+                    "pan": 0,
+                    "pan_slide": 0,
+                    "pan_slide_shape": 1,
+                    "pan_slide_curve": 0,
+                    "attack": 0,
+                    "decay": 0,
+                    "sustain": 0,
+                    "release": 1,
+                    "attack_level": 1,
+                    "decay_level": -1,
+                    "sustain_level": 1,
+                    "env_curve": 1
+                  }
+                },
+                {
+                  "offsetBars": 0.75,
+                  "synthdef": "sonic-pi-beep",
+                  "note": 67,
+                  "params": {
+                    "note_slide": 0,
+                    "note_slide_shape": 1,
+                    "note_slide_curve": 0,
+                    "amp": 1,
+                    "amp_slide": 0,
+                    "amp_slide_shape": 1,
+                    "amp_slide_curve": 0,
+                    "pan": 0,
+                    "pan_slide": 0,
+                    "pan_slide_shape": 1,
+                    "pan_slide_curve": 0,
+                    "attack": 0,
+                    "decay": 0,
+                    "sustain": 0,
+                    "release": 1,
+                    "attack_level": 1,
+                    "decay_level": -1,
+                    "sustain_level": 1,
+                    "env_curve": 1
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "metronome": null
+    },
+    "after": {
+      "bpm": 120,
+      "beatsPerBar": 4,
+      "lengthBars": 16,
+      "cycle": null,
+      "tracks": [
+        {
+          "id": "track1",
+          "audible": true,
+          "group": 31101,
+          "bus": 32,
+          "synthdef": "sonic-pi-beep",
+          "bufnum": null,
+          "params": {},
+          "rrand": {},
+          "regions": [
+            {
+              "startBar": 0,
+              "lengthBars": 1,
+              "patternOffset": 0,
+              "patternBars": 1,
+              "steps": 16,
+              "notes": [
+                {
+                  "step": 0,
+                  "note": 60,
+                  "duration": 4,
+                  "velocity": 1,
+                  "params": {
+                    "note_slide": 0,
+                    "note_slide_shape": 1,
+                    "note_slide_curve": 0,
+                    "amp": 1,
+                    "amp_slide": 0,
+                    "amp_slide_shape": 1,
+                    "amp_slide_curve": 0,
+                    "pan": 0,
+                    "pan_slide": 0,
+                    "pan_slide_shape": 1,
+                    "pan_slide_curve": 0,
+                    "attack": 0,
+                    "decay": 0,
+                    "sustain": 0,
+                    "release": 1,
+                    "attack_level": 1,
+                    "decay_level": -1,
+                    "sustain_level": 1,
+                    "env_curve": 1
+                  },
+                  "rrand": {}
+                },
+                {
+                  "step": 4,
+                  "note": 62,
+                  "duration": 4,
+                  "velocity": 1,
+                  "params": {
+                    "note_slide": 0,
+                    "note_slide_shape": 1,
+                    "note_slide_curve": 0,
+                    "amp": 1,
+                    "amp_slide": 0,
+                    "amp_slide_shape": 1,
+                    "amp_slide_curve": 0,
+                    "pan": 0,
+                    "pan_slide": 0,
+                    "pan_slide_shape": 1,
+                    "pan_slide_curve": 0,
+                    "attack": 0,
+                    "decay": 0,
+                    "sustain": 0,
+                    "release": 1,
+                    "attack_level": 1,
+                    "decay_level": -1,
+                    "sustain_level": 1,
+                    "env_curve": 1
+                  },
+                  "rrand": {}
+                },
+                {
+                  "step": 8,
+                  "note": 64,
+                  "duration": 4,
+                  "velocity": 1,
+                  "params": {
+                    "note_slide": 0,
+                    "note_slide_shape": 1,
+                    "note_slide_curve": 0,
+                    "amp": 1,
+                    "amp_slide": 0,
+                    "amp_slide_shape": 1,
+                    "amp_slide_curve": 0,
+                    "pan": 0,
+                    "pan_slide": 0,
+                    "pan_slide_shape": 1,
+                    "pan_slide_curve": 0,
+                    "attack": 0,
+                    "decay": 0,
+                    "sustain": 0,
+                    "release": 1,
+                    "attack_level": 1,
+                    "decay_level": -1,
+                    "sustain_level": 1,
+                    "env_curve": 1
+                  },
+                  "rrand": {}
+                },
+                {
+                  "step": 12,
+                  "note": 67,
+                  "duration": 4,
+                  "velocity": 1,
+                  "params": {
+                    "note_slide": 0,
+                    "note_slide_shape": 1,
+                    "note_slide_curve": 0,
+                    "amp": 1,
+                    "amp_slide": 0,
+                    "amp_slide_shape": 1,
+                    "amp_slide_curve": 0,
+                    "pan": 0,
+                    "pan_slide": 0,
+                    "pan_slide_shape": 1,
+                    "pan_slide_curve": 0,
+                    "attack": 0,
+                    "decay": 0,
+                    "sustain": 0,
+                    "release": 1,
+                    "attack_level": 1,
+                    "decay_level": -1,
+                    "sustain_level": 1,
+                    "env_curve": 1
+                  },
+                  "rrand": {}
+                }
+              ],
+              "hits": [],
+              "hitParams": {}
+            }
+          ]
+        }
+      ],
+      "metronome": null
+    }
+  },
+  {
+    "name": "a note cut at the region's end",
+    "placement": "inPlace",
+    "before": {
+      "bpm": 120,
+      "beatsPerBar": 4,
+      "lengthBars": 16,
+      "cycle": null,
+      "tracks": [
+        {
+          "id": "track1",
+          "audible": true,
+          "group": 31101,
+          "bus": 32,
+          "synthdef": "sonic-pi-beep",
+          "bufnum": null,
+          "params": {},
+          "rrand": {},
+          "regions": [
+            {
+              "startBar": 0,
+              "lengthBars": 1,
+              "patternOffset": 0,
+              "patternBars": 1,
+              "steps": 16,
+              "notes": [],
+              "hits": [],
+              "hitParams": {},
+              "timed": [
+                {
+                  "offsetBars": 0.75,
+                  "synthdef": "sonic-pi-beep",
+                  "note": 60,
+                  "params": {
+                    "note_slide": 0,
+                    "note_slide_shape": 1,
+                    "note_slide_curve": 0,
+                    "amp": 1,
+                    "amp_slide": 0,
+                    "amp_slide_shape": 1,
+                    "amp_slide_curve": 0,
+                    "pan": 0,
+                    "pan_slide": 0,
+                    "pan_slide_shape": 1,
+                    "pan_slide_curve": 0,
+                    "attack": 0,
+                    "decay": 0,
+                    "sustain": 0,
+                    "release": 3,
+                    "attack_level": 1,
+                    "decay_level": -1,
+                    "sustain_level": 1,
+                    "env_curve": 1
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "metronome": null
+    },
+    "after": {
+      "bpm": 120,
+      "beatsPerBar": 4,
+      "lengthBars": 16,
+      "cycle": null,
+      "tracks": [
+        {
+          "id": "track1",
+          "audible": true,
+          "group": 31101,
+          "bus": 32,
+          "synthdef": "sonic-pi-beep",
+          "bufnum": null,
+          "params": {},
+          "rrand": {},
+          "regions": [
+            {
+              "startBar": 0,
+              "lengthBars": 1,
+              "patternOffset": 0,
+              "patternBars": 1,
+              "steps": 16,
+              "notes": [
+                {
+                  "step": 12,
+                  "note": 60,
+                  "duration": 4,
+                  "velocity": 1,
+                  "params": {
+                    "note_slide": 0,
+                    "note_slide_shape": 1,
+                    "note_slide_curve": 0,
+                    "amp": 1,
+                    "amp_slide": 0,
+                    "amp_slide_shape": 1,
+                    "amp_slide_curve": 0,
+                    "pan": 0,
+                    "pan_slide": 0,
+                    "pan_slide_shape": 1,
+                    "pan_slide_curve": 0,
+                    "attack": 0,
+                    "decay": 0,
+                    "sustain": 0,
+                    "release": 3,
+                    "attack_level": 1,
+                    "decay_level": -1,
+                    "sustain_level": 1,
+                    "env_curve": 1
+                  },
+                  "rrand": {}
+                }
+              ],
+              "hits": [],
+              "hitParams": {}
+            }
+          ]
+        }
+      ],
+      "metronome": null
+    }
+  },
+  {
+    "name": "a fractional pitch",
+    "placement": "inPlace",
+    "before": {
+      "bpm": 120,
+      "beatsPerBar": 4,
+      "lengthBars": 16,
+      "cycle": null,
+      "tracks": [
+        {
+          "id": "track1",
+          "audible": true,
+          "group": 31101,
+          "bus": 32,
+          "synthdef": "sonic-pi-beep",
+          "bufnum": null,
+          "params": {},
+          "rrand": {},
+          "regions": [
+            {
+              "startBar": 0,
+              "lengthBars": 1,
+              "patternOffset": 0,
+              "patternBars": 1,
+              "steps": 16,
+              "notes": [],
+              "hits": [],
+              "hitParams": {},
+              "timed": [
+                {
+                  "offsetBars": 0,
+                  "synthdef": "sonic-pi-beep",
+                  "note": 53.123456789,
+                  "params": {
+                    "note_slide": 0,
+                    "note_slide_shape": 1,
+                    "note_slide_curve": 0,
+                    "amp": 1,
+                    "amp_slide": 0,
+                    "amp_slide_shape": 1,
+                    "amp_slide_curve": 0,
+                    "pan": 0,
+                    "pan_slide": 0,
+                    "pan_slide_shape": 1,
+                    "pan_slide_curve": 0,
+                    "attack": 0,
+                    "decay": 0,
+                    "sustain": 0,
+                    "release": 0.5,
+                    "attack_level": 1,
+                    "decay_level": -1,
+                    "sustain_level": 1,
+                    "env_curve": 1
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "metronome": null
+    },
+    "after": {
+      "bpm": 120,
+      "beatsPerBar": 4,
+      "lengthBars": 16,
+      "cycle": null,
+      "tracks": [
+        {
+          "id": "track1",
+          "audible": true,
+          "group": 31101,
+          "bus": 32,
+          "synthdef": "sonic-pi-beep",
+          "bufnum": null,
+          "params": {},
+          "rrand": {},
+          "regions": [
+            {
+              "startBar": 0,
+              "lengthBars": 1,
+              "patternOffset": 0,
+              "patternBars": 1,
+              "steps": 16,
+              "notes": [
+                {
+                  "step": 0,
+                  "note": 53.123456789,
+                  "duration": 2,
+                  "velocity": 1,
+                  "params": {
+                    "note_slide": 0,
+                    "note_slide_shape": 1,
+                    "note_slide_curve": 0,
+                    "amp": 1,
+                    "amp_slide": 0,
+                    "amp_slide_shape": 1,
+                    "amp_slide_curve": 0,
+                    "pan": 0,
+                    "pan_slide": 0,
+                    "pan_slide_shape": 1,
+                    "pan_slide_curve": 0,
+                    "attack": 0,
+                    "decay": 0,
+                    "sustain": 0,
+                    "release": 0.5,
+                    "attack_level": 1,
+                    "decay_level": -1,
+                    "sustain_level": 1,
+                    "env_curve": 1
+                  },
+                  "rrand": {}
+                }
+              ],
+              "hits": [],
+              "hitParams": {}
+            }
+          ]
+        }
+      ],
+      "metronome": null
+    }
+  },
+  {
+    "name": "a track with knobs set",
+    "placement": "inPlace",
+    "before": {
+      "bpm": 120,
+      "beatsPerBar": 4,
+      "lengthBars": 16,
+      "cycle": null,
+      "tracks": [
+        {
+          "id": "track1",
+          "audible": true,
+          "group": 31101,
+          "bus": 32,
+          "synthdef": "sonic-pi-beep",
+          "bufnum": null,
+          "params": {
+            "release": 0.2
+          },
+          "rrand": {
+            "amp": [
+              0.5,
+              1
+            ]
+          },
+          "regions": [
+            {
+              "startBar": 0,
+              "lengthBars": 1,
+              "patternOffset": 0,
+              "patternBars": 1,
+              "steps": 16,
+              "notes": [],
+              "hits": [],
+              "hitParams": {},
+              "timed": [
+                {
+                  "offsetBars": 0,
+                  "synthdef": "sonic-pi-beep",
+                  "note": 60,
+                  "params": {
+                    "note_slide": 0,
+                    "note_slide_shape": 1,
+                    "note_slide_curve": 0,
+                    "amp": 1,
+                    "amp_slide": 0,
+                    "amp_slide_shape": 1,
+                    "amp_slide_curve": 0,
+                    "pan": 0,
+                    "pan_slide": 0,
+                    "pan_slide_shape": 1,
+                    "pan_slide_curve": 0,
+                    "attack": 0,
+                    "decay": 0,
+                    "sustain": 0,
+                    "release": 1,
+                    "attack_level": 1,
+                    "decay_level": -1,
+                    "sustain_level": 1,
+                    "env_curve": 1
+                  }
+                },
+                {
+                  "offsetBars": 0.25,
+                  "synthdef": "sonic-pi-beep",
+                  "note": 64,
+                  "params": {
+                    "note_slide": 0,
+                    "note_slide_shape": 1,
+                    "note_slide_curve": 0,
+                    "amp": 1,
+                    "amp_slide": 0,
+                    "amp_slide_shape": 1,
+                    "amp_slide_curve": 0,
+                    "pan": 0,
+                    "pan_slide": 0,
+                    "pan_slide_shape": 1,
+                    "pan_slide_curve": 0,
+                    "attack": 0,
+                    "decay": 0,
+                    "sustain": 0,
+                    "release": 1,
+                    "attack_level": 1,
+                    "decay_level": -1,
+                    "sustain_level": 1,
+                    "env_curve": 1
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "metronome": null
+    },
+    "after": {
+      "bpm": 120,
+      "beatsPerBar": 4,
+      "lengthBars": 16,
+      "cycle": null,
+      "tracks": [
+        {
+          "id": "track1",
+          "audible": true,
+          "group": 31101,
+          "bus": 32,
+          "synthdef": "sonic-pi-beep",
+          "bufnum": null,
+          "params": {
+            "release": 0.2
+          },
+          "rrand": {
+            "amp": [
+              0.5,
+              1
+            ]
+          },
+          "regions": [
+            {
+              "startBar": 0,
+              "lengthBars": 1,
+              "patternOffset": 0,
+              "patternBars": 1,
+              "steps": 16,
+              "notes": [
+                {
+                  "step": 0,
+                  "note": 60,
+                  "duration": 4,
+                  "velocity": 1,
+                  "params": {
+                    "note_slide": 0,
+                    "note_slide_shape": 1,
+                    "note_slide_curve": 0,
+                    "amp": 1,
+                    "amp_slide": 0,
+                    "amp_slide_shape": 1,
+                    "amp_slide_curve": 0,
+                    "pan": 0,
+                    "pan_slide": 0,
+                    "pan_slide_shape": 1,
+                    "pan_slide_curve": 0,
+                    "attack": 0,
+                    "decay": 0,
+                    "sustain": 0,
+                    "release": 1,
+                    "attack_level": 1,
+                    "decay_level": -1,
+                    "sustain_level": 1,
+                    "env_curve": 1
+                  },
+                  "rrand": {
+                    "amp": [
+                      1,
+                      1
+                    ]
+                  }
+                },
+                {
+                  "step": 4,
+                  "note": 64,
+                  "duration": 4,
+                  "velocity": 1,
+                  "params": {
+                    "note_slide": 0,
+                    "note_slide_shape": 1,
+                    "note_slide_curve": 0,
+                    "amp": 1,
+                    "amp_slide": 0,
+                    "amp_slide_shape": 1,
+                    "amp_slide_curve": 0,
+                    "pan": 0,
+                    "pan_slide": 0,
+                    "pan_slide_shape": 1,
+                    "pan_slide_curve": 0,
+                    "attack": 0,
+                    "decay": 0,
+                    "sustain": 0,
+                    "release": 1,
+                    "attack_level": 1,
+                    "decay_level": -1,
+                    "sustain_level": 1,
+                    "env_curve": 1
+                  },
+                  "rrand": {
+                    "amp": [
+                      1,
+                      1
+                    ]
+                  }
+                }
+              ],
+              "hits": [],
+              "hitParams": {}
+            }
+          ]
+        }
+      ],
+      "metronome": null
+    }
+  }
+]

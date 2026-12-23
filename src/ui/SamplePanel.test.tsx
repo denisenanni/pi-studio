@@ -84,4 +84,60 @@ describe("SamplePanel: Rate and Reverse", () => {
     fireEvent.keyDown(box, { key: "Enter" });
     expect(last().patch.params).toEqual({ rate: 2 });
   });
+
+  it("Start and Finish are shown as percentages, 0 and 100 by default", () => {
+    setup();
+    expect((screen.getByLabelText("Start") as HTMLInputElement).value).toBe("0");
+    expect((screen.getByLabelText("Finish") as HTMLInputElement).value).toBe("100");
+  });
+
+  it("a Start typed as a percentage is stored as a fraction, on Enter", () => {
+    const { last } = setup({ release: 0.5 });
+    const box = screen.getByLabelText("Start") as HTMLInputElement;
+    fireEvent.change(box, { target: { value: "25" } });
+    fireEvent.keyDown(box, { key: "Enter" });
+    expect(last().patch.params).toEqual({ release: 0.5, start: 0.25 });
+  });
+
+  it("a Start above Finish is held just below it", () => {
+    const { last } = setup({ finish: 0.4 });
+    const box = screen.getByLabelText("Start") as HTMLInputElement;
+    fireEvent.change(box, { target: { value: "90" } });
+    fireEvent.blur(box);
+    expect(last().patch.params!.start).toBeCloseTo(0.4 - 0.01, 12);
+  });
+
+  it("a Finish typed back to 100% is not stored", () => {
+    const { last } = setup({ finish: 0.5 });
+    const box = screen.getByLabelText("Finish") as HTMLInputElement;
+    fireEvent.change(box, { target: { value: "100" } });
+    fireEvent.blur(box);
+    expect(last().patch.params).toEqual({});
+  });
+
+  it("a decimal comma is read as a decimal point", () => {
+    const { last } = setup();
+    const box = screen.getByLabelText("Finish") as HTMLInputElement;
+    fireEvent.change(box, { target: { value: "50,5" } });
+    fireEvent.keyDown(box, { key: "Enter" });
+    expect(last().patch.params).toEqual({ finish: 0.505 });
+  });
+
+  it("Escape cancels a typed Start: the blur that follows writes nothing", () => {
+    const { sent } = setup();
+    const box = screen.getByLabelText("Start") as HTMLInputElement;
+    fireEvent.change(box, { target: { value: "90" } });
+    fireEvent.keyDown(box, { key: "Escape" });
+    fireEvent.blur(box);
+    expect(sent()).toHaveLength(0);
+    expect(box.value).toBe("0");
+  });
+
+  it("text that is not a number is not stored (25abc is not 25)", () => {
+    const { sent } = setup();
+    const box = screen.getByLabelText("Start") as HTMLInputElement;
+    fireEvent.change(box, { target: { value: "25abc" } });
+    fireEvent.blur(box);
+    expect(sent()).toHaveLength(0);
+  });
 });

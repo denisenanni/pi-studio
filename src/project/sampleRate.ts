@@ -19,3 +19,35 @@ export function rateControl(rate: number | undefined): { speed: number; reverse:
   const speed = Math.min(RATE_MAX, Math.max(RATE_MIN, Math.abs(rate)));
   return { speed, reverse: rate < 0 };
 }
+
+// Start and Finish: fractions of the sample (Sonic Pi's start: and finish:). The defaults 0 and 1 are not stored.
+// Start is kept below Finish by at least WINDOW_GAP (both within 0 to 1).
+
+export const WINDOW_GAP = 0.01;
+
+/** The window a track plays, with the defaults filled in; shown as the values a write would store (0 to 1). */
+export function windowOf(params: Record<string, number>): { start: number; finish: number } {
+  return { start: clamp(params.start ?? 0, 0, 1), finish: clamp(params.finish ?? 1, 0, 1) };
+}
+
+/** A typed number: a decimal comma is a decimal point, and anything but a whole number is NaN ("25abc" is not 25). */
+export function parseTyped(text: string): number {
+  const t = text.trim().replace(",", ".");
+  return t === "" ? Number.NaN : Number(t);
+}
+
+/** The params after an edit to Start or Finish (one of them). Defaults are removed from params. */
+export function setWindow(params: Record<string, number>, edit: { start?: number; finish?: number }): Record<string, number> {
+  const cur = windowOf(params);
+  let { start, finish } = cur;
+  if (edit.start !== undefined && Number.isFinite(edit.start)) start = clamp(edit.start, 0, cur.finish - WINDOW_GAP);
+  if (edit.finish !== undefined && Number.isFinite(edit.finish)) finish = clamp(edit.finish, cur.start + WINDOW_GAP, 1);
+  const out = { ...params };
+  if (start === 0) delete out.start; else out.start = start;
+  if (finish === 1) delete out.finish; else out.finish = finish;
+  return out;
+}
+
+function clamp(v: number, lo: number, hi: number): number {
+  return Math.min(hi, Math.max(lo, v));
+}

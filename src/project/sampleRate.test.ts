@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { rateControl, rateValue, RATE_MAX, RATE_MIN } from "./sampleRate";
+import { rateControl, rateValue, RATE_MAX, RATE_MIN, setWindow, WINDOW_GAP, windowOf } from "./sampleRate";
 
 describe("S3: the Rate control: speed shown positive, Reverse negates the stored rate", () => {
   it("the default speed 1 forward is no rate at all (left out of the message and the export)", () => {
@@ -43,5 +43,42 @@ describe("S3: a stored rate outside the range shows as the range's end", () => {
   it("what is shown is what a write would store", () => {
     expect(rateControl(20)).toEqual({ speed: RATE_MAX, reverse: false });
     expect(rateControl(-0.005)).toEqual({ speed: RATE_MIN, reverse: true });
+  });
+});
+
+describe("S4: Start and Finish: fractions of the sample, Start kept below Finish", () => {
+  it("the default window is 0 to 1 (shown as 0% and 100%)", () => {
+    expect(windowOf({})).toEqual({ start: 0, finish: 1 });
+  });
+
+  it("a value that is not the default is stored; a default is not", () => {
+    expect(setWindow({}, { start: 0.25 })).toEqual({ start: 0.25 });
+    expect(setWindow({ start: 0.25 }, { start: 0 })).toEqual({});
+    expect(setWindow({ finish: 0.5 }, { finish: 1 })).toEqual({});
+    expect(setWindow({}, { finish: 0.5 })).toEqual({ finish: 0.5 });
+  });
+
+  it("Start is kept below Finish, and Finish above Start", () => {
+    expect(setWindow({ finish: 0.4 }, { start: 0.7 })).toEqual({ finish: 0.4, start: 0.4 - WINDOW_GAP });
+    expect(setWindow({ start: 0.5 }, { finish: 0.3 })).toEqual({ start: 0.5, finish: 0.5 + WINDOW_GAP });
+  });
+
+  it("Start and Finish stay in 0 to 1", () => {
+    expect(setWindow({}, { start: -1 })).toEqual({});
+    expect(setWindow({}, { finish: 3 })).toEqual({});
+  });
+
+  it("an invalid entry leaves the window as it was", () => {
+    expect(setWindow({ start: 0.25 }, { start: Number.NaN })).toEqual({ start: 0.25 });
+  });
+
+  it("the other params are kept", () => {
+    expect(setWindow({ release: 0.5 }, { start: 0.1 })).toEqual({ release: 0.5, start: 0.1 });
+  });
+});
+
+describe("S4: a stored window outside 0 to 1 is shown as the end it is held to", () => {
+  it("what is shown is what a write would store", () => {
+    expect(windowOf({ start: 1.5, finish: -2 })).toEqual({ start: 1, finish: 0 });
   });
 });

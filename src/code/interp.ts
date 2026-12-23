@@ -8,8 +8,8 @@
 //   straight through.
 
 import { parse, CodeError, type Block, type Node, type Pos } from "./parser";
-import { RandomTableMissing, type SpRandom } from "./random";
-import { noteFromName, sharpMessage } from "./theory";
+import { RandomTableMissing, SpRandom } from "./random";
+import { chordNotes, degreeChord, degreeNote, invert, noteFromName, scaleNotes, sharpMessage, TheoryError, type Num } from "./theory";
 
 export type Opts = Record<string, number | string | boolean>;
 export type NoteEvent = { beat: number; kind: "note"; synth: string; note: number; opts: Opts; fx: string[] };
@@ -308,16 +308,56 @@ class Run {
         }
         return null;
       }
+      case "scale": return this.theory(n, () => scale(args, n));
+      case "chord": return this.theory(n, () => chord(args, n, (w) => this.charge(w, n)));
+      case "chord_invert": return this.theory(n, () => {
+        arity(args, 2, 2, "chord_invert(notes, shift)", n);
+        return toRing(invert(numbers(args[0], n), number(args[1], n), (w) => this.charge(w, n)));
+      });
+      case "degree": return this.theory(n, () => {
+        arity(args, 3, 3, "degree(degree, tonic, scale)", n);
+        return fromNum(degreeNote(degreeArg(args[0], n), tonicOf(args[1], n), nameOf(args[2], n)));
+      });
+      case "chord_degree": return this.theory(n, () => chordDegree(args, n, (w) => this.charge(w, n)));
       case "ring": return new Ring(args);   // lang/core.rb:2022-2023
       case "tick": return new RInt(this.tickValue(args, n));   // lang/core.rb:1362
       case "look": return new RInt(this.lookValue(args, n));   // lang/core.rb:1468
       case "rrand": return st.rand.rrand(number(args[0], n), number(args[1], n));
       case "rrand_i": return new RInt(st.rand.rrandI(number(args[0], n), number(args[1], n)));
       case "rand": return st.rand.rand(args.length ? number(args[0], n) : 1);
-      case "choose": return st.rand.choose(list(args[0], n));
+      case "choose": return this.chooseFrom(args[0], n);
       default:
         throw new EvalError(`undefined local variable or method '${n.name}'`, n);
     }
+  }
+
+  /** Runs a theory function; its refusal is reported at the call. */
+  private theory(at: Pos, f: () => Value): Value {
+    try {
+      return f();
+    } catch (e) {
+      if (e instanceof TheoryError) throw new EvalError(e.message, at);
+      throw e;
+    }
+  }
+
+  /** `choose`: one draw, even from an empty list (core.rb:1037). An empty array gives nil (a rest); an empty
+   *  ring (a chord or a scale) raises ZeroDivisionError in Sonic Pi, so it raises here too. */
+  private chooseFrom(v: Value, at: Pos): Value {
+    const ring = v instanceof Ring;
+    const items = ring ? v.items : list(v, at);
+    const i = this.state.rand.randI(items.length);
+    if (items.length === 0) {
+      if (ring) throw new EvalError("divided by 0", at);
+      return null;
+    }
+    return items[i];
+  }
+
+  /** Counts the work a theory function does, in the units of steps: one limit for the whole pass. */
+  private charge(work: number, at: Pos): void {
+    this.steps += work;
+    if (this.steps > MAX_STEPS) throw new EvalError(`too many steps in one pass (limit ${MAX_STEPS})`, at);
   }
 
   /** The tick key and its step and offset: `tick`, `tick :k`, `tick step: 2`, `tick :k, offset: 1`. */
@@ -352,7 +392,6 @@ class Run {
   }
 
   private method(recv: Value, n: Extract<Node, { k: "call" }>, args: Value[]): Value {
-    const st = this.state;
     const name = n.name;
     // Array#ring and Range#ring (core.rb:1029, 1159) make a ring; tick and look on a list use it.
     // Only these names build the ring: any other method keeps its own error and never builds a huge range.
@@ -367,7 +406,7 @@ class Run {
     if (recv instanceof Ring) {
       if (name === "size" || name === "length") return recv.items.length;
       if (name === "to_a") return [...recv.items];
-      if (name === "choose") return st.rand.choose(recv.items);
+      if (name === "choose") return this.chooseFrom(recv, n);
     }
     const count = numOf(recv);
     if (count !== null && recv instanceof RInt && name === "times") {
@@ -378,9 +417,7 @@ class Run {
       }
       return recv;
     }
-    if (name === "choose" && (Array.isArray(recv) || recv instanceof Rng)) {
-      return st.rand.choose(toList(recv, n));
-    }
+    if (name === "choose" && (Array.isArray(recv) || recv instanceof Rng)) return this.chooseFrom(recv, n);
     if (name === "to_a" && recv instanceof Rng) return toList(recv, n);
     if (Array.isArray(recv)) {
       if (name === "size" || name === "length") return recv.length;
@@ -446,6 +483,86 @@ class Run {
   }
 }
 
+// ── theory functions' arguments (lang/western_theory.rb) ─────────────────────
+
+const fromNum = (n: Num): Value => wrap(n.v, n.int);
+const toRing = (notes: Num[]) => new Ring(notes.map(fromNum));
+
+function arity(args: Value[], min: number, max: number, usage: string, at: Pos): void {
+  if (args.length < min || args.length > max) throw new EvalError(`expected ${usage}`, at);
+}
+
+/** note.rb resolve_midi_note_without_octave: a number stays itself, a name becomes its MIDI number. */
+function tonicOf(v: Value, at: Pos): Num {
+  if (v instanceof RInt) return { v: v.v, int: true };
+  if (typeof v === "number") return { v, int: false };
+  if (v instanceof Sym || typeof v === "string") return { v: named(v instanceof Sym ? v.name : v, at), int: true };
+  throw new EvalError(`expected a note, got ${describe(v)}`, at);
+}
+
+function nameOf(v: Value, at: Pos): string {
+  if (v instanceof Sym) return v.name;
+  if (typeof v === "string") return v;
+  throw new EvalError(`expected a name such as :major, got ${describe(v)}`, at);
+}
+
+function degreeArg(v: Value, at: Pos): number | string {
+  const x = numOf(v);
+  return x !== null ? x : nameOf(v, at);
+}
+
+function numbers(v: Value, at: Pos): Num[] {
+  const items = v instanceof Ring ? v.items : Array.isArray(v) ? v : null;
+  if (!items) throw new EvalError(`expected a list of notes, got ${describe(v)}`, at);
+  return items.map((x) => {
+    if (numOf(x) === null) throw new EvalError(`expected a list of numbers, got ${describe(x)} in it`, at);
+    return { v: numOf(x)!, int: x instanceof RInt };
+  });
+}
+
+/** `scale(name)` or `scale(tonic, name)`, with num_octaves:. */
+function scale(args: Value[], at: Pos): Value {
+  arity(args, 1, 3, "scale(tonic, name)", at);
+  const [first, second, third] = args;
+  const named_ = second !== undefined && !isHash(second);
+  const opts = named_ ? third : second;
+  if ((!named_ && third !== undefined) || (opts !== undefined && !isHash(opts))) throw new EvalError("expected scale(tonic, name, num_octaves: n)", at);
+  const n = opts && isHash(opts) ? opts.num_octaves : undefined;
+  const count = n === undefined || n === null || n === false ? 1 : number(n, at);
+  return toRing(named_
+    ? scaleNotes(tonicOf(first, at), nameOf(second, at), count)
+    : scaleNotes({ v: 0, int: true }, nameOf(first, at), count));
+}
+
+/** `chord(name)` or `chord(tonic, name)`, with invert: and num_octaves:. A nil tonic gives []. */
+function chord(args: Value[], at: Pos, charge: (work: number) => void): Value {
+  arity(args, 1, 3, "chord(tonic, name)", at);
+  const [first, ...rest] = args;
+  const bare = rest.length === 0 || (rest.length === 1 && isHash(rest[0]));
+  const tonic = bare ? new RInt(0) : first;
+  const name = bare ? first : rest[0];
+  const opts = bare ? rest[0] : rest[1];
+  if (opts !== undefined && !isHash(opts)) throw new EvalError("expected chord(tonic, name, invert: n, num_octaves: n)", at);
+  if (tonic === null) return [];
+  const o = opts && isHash(opts) ? opts : {};
+  // nil and false count as the default, as in Sonic Pi.
+  const unset = (x: Value | undefined) => x === undefined || x === null || x === false;
+  const count = unset(o.num_octaves) ? 1 : number(o.num_octaves, at);
+  const notes = chordNotes(tonicOf(tonic, at), nameOf(name, at), count);
+  // Any invert: given (0 too) goes through chord_invert, which sorts.
+  return toRing(unset(o.invert) ? notes : invert(notes, number(o.invert, at), charge));
+}
+
+/** `chord_degree(degree, tonic, scale = :major, notes = 4, invert: 0)`: options only after all four. */
+function chordDegree(args: Value[], at: Pos, charge: (work: number) => void): Value {
+  arity(args, 2, 5, "chord_degree(degree, tonic, scale, notes, invert: n)", at);
+  const [degree, tonic, scaleName = new Sym("major"), count = new RInt(4), opts] = args;
+  if (opts !== undefined && !isHash(opts)) throw new EvalError("expected chord_degree(degree, tonic, scale, notes, invert: n)", at);
+  const notes = degreeChord(degreeArg(degree, at), tonicOf(tonic, at), nameOf(scaleName, at), number(count, at));
+  const shift = opts && isHash(opts) && opts.invert !== undefined ? number(opts.invert, at) : 0;
+  return toRing(invert(notes, shift, charge));
+}
+
 /** A note name's MIDI number, or an error that says what to write. */
 function named(name: string, at: Pos): number {
   const sharp = /^([a-gA-G])#(-?[0-9]*)$/.exec(name)   // only a plain letter: `cs#` is not a note to correct;
@@ -481,6 +598,7 @@ function number(v: Value | undefined, at: Pos): number {
 
 function list(v: Value | undefined, at: Pos): Value[] {
   if (Array.isArray(v)) return v;
+  if (v instanceof Ring) return v.items;   // chord(...) and scale(...) give rings
   if (v instanceof Rng) return toList(v, at);
   throw new EvalError(`choose expects a list or range, got ${describe(v ?? null)}`, at);
 }
@@ -501,6 +619,17 @@ function equal(a: Value, b: Value): boolean {
 /** Parse a region's code. Throws CodeError with the position of the problem. */
 export function compile(code: string): Node[] {
   return parse(code);
+}
+
+/** The value of the code's last expression, as plain data (tests compare it with Sonic Pi's). */
+export function evaluate(code: string): unknown {
+  const plain = (v: Value): unknown => {
+    if (v instanceof RInt) return v.v;
+    if (v instanceof Ring) return v.items.map(plain);
+    if (Array.isArray(v)) return v.map(plain);
+    return v;
+  };
+  return plain(new Run(newRunState(new SpRandom(null, 0))).exec(compile(code)));
 }
 
 /** Run one pass of `passBeats` beats (Infinity: no fixed length). Random draws, ticks and `use_synth`

@@ -43,6 +43,43 @@ describe("note names (note.rb)", () => {
   });
 });
 
+describe("choose on an empty list (Sonic Pi 4.6.0: core.rb:1037 Array#choose, RingVector#choose)", () => {
+  // Probed against Sonic Pi: [].choose is nil (a rest); an empty chord or ring raises ZeroDivisionError.
+  // Both draw one random number first, so the draws after them are unchanged.
+  it("an empty array gives nil: a rest, not a note", () => {
+    const r = run("play choose([])");
+    expect(r.error).toBeNull();
+    expect(r.events).toEqual([]);
+  });
+
+  it("an empty chord raises, as Sonic Pi's does", () => {
+    expect(run("play choose(chord(:c, :major, num_octaves: 0))").error?.message).toMatch(/divided by 0/);
+    expect(run("play chord(:c, :major, num_octaves: 0).choose").error?.message).toMatch(/divided by 0/);
+  });
+
+  it("it uses one draw, so the next draws are the ones Sonic Pi gives", () => {
+    const skipped = run("use_random_seed 7\nrrand_i(0, 100)\nplay rrand_i(0, 100)");
+    const choosing = run("use_random_seed 7\nchoose([])\nplay rrand_i(0, 100)");
+    expect(choosing.events).toEqual(skipped.events);
+  });
+});
+
+describe("theory functions inside a pass", () => {
+  it("choose(...) takes a ring, as .choose does", () => {
+    expect([48, 51, 55]).toContain(pitches("play choose(chord(:c3, :minor))")[0]);
+  });
+
+  it("an impossible degree is a code error, not a crash", () => {
+    expect(run("play degree(1.0/0, :c4, :major)").error?.message).toMatch(/invalid scale degree/);
+  });
+
+  it("long inversions count against the step budget", () => {
+    const r = run("x = chord_invert(scale(:c, :chromatic, num_octaves: 100), -1000)");
+    expect(r.error?.message).toMatch(/too many steps/);
+    expect(run("x = chord_invert(chord(:c, :major), 3)").error).toBeNull();
+  });
+});
+
 describe("# note names are an error in code regions", () => {
   it.each([["play :c#4", ":cs4"], ["play :F#", ":Fs"], ["x = [:a#2, 60]", ":as2"]])("%s suggests %s", (code, suggestion) => {
     expect(() => compile(code)).toThrow(CodeError);

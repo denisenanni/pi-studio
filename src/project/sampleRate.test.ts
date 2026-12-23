@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { envelopeOf, filterOf, HPF_MAX, LPF_MAX, rateControl, rateValue, RATE_MAX, RATE_MIN, setEnvelope, setFilter, setWindow, WINDOW_GAP, windowOf } from "./sampleRate";
+import { dragPitch, envelopeOf, filterOf, HPF_MAX, LPF_MAX, PITCH_MAX, PITCH_PX, rateControl, rateValue, RATE_MAX, RATE_MIN, setEnvelope, setFilter, setPitch, setWindow, WINDOW_GAP, windowOf } from "./sampleRate";
 
 describe("S3: the Rate control: speed shown positive, Reverse negates the stored rate", () => {
   it("the default speed 1 forward is no rate at all (left out of the message and the export)", () => {
@@ -148,5 +148,32 @@ describe("S6: a stored filter of 0 or less is off, and a very large note is the 
 
   it("an infinite note is held to the top, like any large note", () => {
     expect(setFilter({}, "lpf", Number.POSITIVE_INFINITY)).toEqual({ lpf: LPF_MAX });
+  });
+});
+
+describe("S7: pitch in semitones: the track's, and a hit's offset; 0 is not stored", () => {
+  it("a pitch is stored; 0 is not", () => {
+    expect(setPitch({}, 3)).toEqual({ rpitch: 3 });
+    expect(setPitch({ rpitch: 3 }, 0)).toEqual({});
+    expect(setPitch({ rpitch: 3, release: 0.5 }, -12)).toEqual({ rpitch: -12, release: 0.5 });
+  });
+
+  it("held to plus or minus PITCH_MAX; an invalid entry leaves it as it was", () => {
+    expect(setPitch({}, 500)).toEqual({ rpitch: PITCH_MAX });
+    expect(setPitch({}, -500)).toEqual({ rpitch: -PITCH_MAX });
+    expect(setPitch({ rpitch: 2 }, Number.NaN)).toEqual({ rpitch: 2 });
+  });
+
+  it("a drag up is positive, a drag down negative, PITCH_PX pixels to a semitone", () => {
+    expect(dragPitch(0, -2 * PITCH_PX)).toBe(2);
+    expect(dragPitch(0, PITCH_PX)).toBe(-1);
+    expect(dragPitch(3, 0)).toBe(3);
+  });
+});
+
+describe("S7: a 3 px drag is the same size either way", () => {
+  it("half a semitone rounds away from the start, up or down", () => {
+    expect(dragPitch(0, -3)).toBe(1);
+    expect(dragPitch(0, 3)).toBe(-1);
   });
 });

@@ -580,6 +580,9 @@ button { font: inherit; color: inherit; }
 .sx-step.now { outline: 2px solid #fff; outline-offset: -2px; }
 .sx-steps-levels { position: relative; flex: none; background: var(--sx-bg-1); border-radius: 4px; cursor: ns-resize; }
 .sx-steps-level { position: absolute; bottom: 2px; width: 10px; background: var(--rc); border-radius: 2px 2px 0 0; }
+/* Pitch strip: one cell per hit, under the level bar. Drag up or down; double-click resets to 0. */
+.sx-steps-pitches { position: relative; flex: none; background: var(--sx-bg-1); border-radius: 4px; cursor: ns-resize; user-select: none; }
+.sx-steps-pitch { position: absolute; top: 0; bottom: 0; line-height: 24px; text-align: center; font-size: 10px; color: var(--sx-text-dim); }
 
 /* ── Library drag & drop ────────────────────────────────── */
 

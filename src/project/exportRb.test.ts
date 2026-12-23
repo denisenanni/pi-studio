@@ -116,6 +116,17 @@ describe("sample hits in the export: the shared options", () => {
     expect(rb).toMatch(/^\s*sample :bd_haus$/m);
   });
 
+  it("a hit's pitch offset is written as the sum with the track's: none for 0, +3, -12", () => {
+    const t = sampleTrack("k", "bd_haus", { params: { rpitch: 2 }, stretch: false });
+    const p = hitPattern(1, [0, 4, 8]);
+    p.stepParams[4] = { rpitch: 1 };
+    p.stepParams[8] = { rpitch: -14 };
+    p.stepParams[0] = { rpitch: 0 };
+    const rb = exportRb(project([t], [region("r", "k", 0, 1, p)]), READY);
+    const lines = (rb.match(/^\s*sample :bd_haus.*$/gm) ?? []).map((l) => l.trim());
+    expect(lines).toEqual(["sample :bd_haus, rpitch: 2", "sample :bd_haus, rpitch: 3", "sample :bd_haus, rpitch: -12"]);
+  });
+
   it("a filter is written as its MIDI note; off is not written, and -1 never is", () => {
     const f = sampleTrack("f", "bd_haus", { params: { lpf: 90, hpf: -1 }, stretch: false });
     const rb = exportRb(project([f], [region("r", "f", 0, 1, hitPattern(1, [0]))]), READY);

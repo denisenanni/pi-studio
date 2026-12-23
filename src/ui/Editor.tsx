@@ -8,6 +8,7 @@ import { newId } from "../project/types";
 import type { Action } from "../project/store";
 import { SCALES } from "../data/scales";
 import { previewNote, previewSample } from "../engine/preview";
+import { dragPitch, setPitch } from "../project/sampleRate";
 import { useLive, type Live } from "./live";
 import { useNoteHeld } from "./midiNotes";
 import { midiName, NOTE_NAMES } from "./pitchName";
@@ -20,6 +21,11 @@ const KEYS_W = 46;
 const VEL_H = 56;
 const EDGE_PX = 6;
 const LENGTH_OPTIONS = [1, 2, 4, 8];
+
+/** A hit's pitch as the strip shows it: +3, -12, or 0. */
+function pitchLabel(semitones: number): string {
+  return semitones === 0 ? "0" : `${semitones > 0 ? "+" : ""}${semitones}`;
+}
 
 function scalePitchClasses(root: string, scale: string): Set<number> {
   const rootIdx = Math.max(0, NOTE_NAMES.findIndex((n) => n === root || n.replace("♯", "#") === root));
@@ -391,14 +397,19 @@ function StepGrid({ project, pattern, track, onCommit, playhead, region }: {
   project: Project; pattern: Pattern; track: Track; onCommit: (p: Pattern) => void; playhead: Live<number>; region: Region;
 }) {
   const [draft, setDraft] = useState<Pattern | null>(null);
-  const drag = useRef<{ kind: "paint"; value: boolean } | { kind: "level"; step: number } | null>(null);
+  const drag = useRef<
+    { kind: "paint"; value: boolean } | { kind: "level"; step: number } |
+    { kind: "pitch"; step: number; startY: number; startValue: number } | null
+  >(null);
   const draftRef = useRef<Pattern | null>(null);
   const levelRef = useRef<HTMLDivElement>(null);
+  const pitchRef = useRef<HTMLDivElement>(null);
   const p = draft ?? pattern;
   const spb = p.steps / p.bars;
   const stepsPerBeat = spb / project.timeSignature[0];
   const STEP = 30;
   const LEVEL_H = 56;
+  const PITCH_H = 24;
 
   const setD = (next: Pattern) => { draftRef.current = next; setDraft(next); };
   const onCommitRef = useRef(onCommit);
@@ -413,9 +424,15 @@ function StepGrid({ project, pattern, track, onCommit, playhead, region }: {
       setDraft(null);
       if (next) onCommitRef.current(next);
     };
+    const onPitchMove = (e: PointerEvent) => pitchMove.current(e.clientY);
+    window.addEventListener("pointermove", onPitchMove);
     window.addEventListener("pointerup", onUp);
     window.addEventListener("pointercancel", onUp);
-    return () => { window.removeEventListener("pointerup", onUp); window.removeEventListener("pointercancel", onUp); };
+    return () => {
+      window.removeEventListener("pointermove", onPitchMove);
+      window.removeEventListener("pointerup", onUp);
+      window.removeEventListener("pointercancel", onUp);
+    };
   }, []);
 
   const toggle = (s: number, value: boolean) => {
@@ -425,6 +442,25 @@ function StepGrid({ project, pattern, track, onCommit, playhead, region }: {
     activeSteps[s] = value;
     if (value) previewSample(project, track, base.stepParams[s] ?? {}, base, s);
     setD({ ...base, activeSteps });
+  };
+
+  // A hit's pitch offset (semitones); the draft is committed on pointer up, or at once on a double-click.
+  const setHitPitch = (s: number, semitones: number) => {
+    const base = draftRef.current ?? pattern;
+    setD({ ...base, stepParams: { ...base.stepParams, [s]: setPitch(base.stepParams[s] ?? {}, semitones) } });
+  };
+  const commitDraft = () => {
+    const next = draftRef.current;
+    draftRef.current = null;
+    setDraft(null);
+    if (next) onCommitRef.current(next);
+  };
+
+  // The pitch drag is followed on the window, so it keeps going when the pointer leaves the strip.
+  const pitchMove = useRef<(clientY: number) => void>(() => {});
+  pitchMove.current = (clientY) => {
+    const d = drag.current;
+    if (d?.kind === "pitch") setHitPitch(d.step, dragPitch(d.startValue, clientY - d.startY));
   };
 
   const setLevel = (s: number, clientY: number) => {
@@ -482,6 +518,32 @@ function StepGrid({ project, pattern, track, onCommit, playhead, region }: {
                 className="sx-steps-level"
                 style={{ left: s * STEP + STEP / 2 - 5, height: (p.stepParams[s]?.amp ?? 1) * (LEVEL_H - 4), ["--rc" as string]: track.color }}
               />
+            ))}
+          </div>
+        </div>
+        <div className="sx-steps-row">
+          <div className="sx-steps-label dim" title="Each hit's pitch in semitones, added to the track's Pitch. Drag up or down; double-click resets to 0.">Pitch</div>
+          <div
+            ref={pitchRef}
+            className="sx-steps-pitches"
+            style={{ height: PITCH_H, width: p.steps * STEP - 4 }}
+            onPointerDown={(e) => {
+              const r = pitchRef.current!.getBoundingClientRect();
+              const s = Math.floor((e.clientX - r.left) / STEP);
+              if (s < 0 || s >= p.steps || !p.activeSteps[s]) return;
+              drag.current = { kind: "pitch", step: s, startY: e.clientY, startValue: p.stepParams[s]?.rpitch ?? 0 };
+            }}
+          >
+            {Array.from({ length: p.steps }, (_, s) => p.activeSteps[s] && (
+              <div
+                key={s}
+                data-step={s}
+                className="sx-steps-pitch"
+                style={{ left: s * STEP, width: STEP - 4 }}
+                onDoubleClick={() => { setHitPitch(s, 0); commitDraft(); }}
+              >
+                {pitchLabel(p.stepParams[s]?.rpitch ?? 0)}
+              </div>
             ))}
           </div>
         </div>

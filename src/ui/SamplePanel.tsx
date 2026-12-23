@@ -1,7 +1,7 @@
 import { useState } from "react";
 import type { Action } from "../project/store";
 import type { Track } from "../project/types";
-import { envelopeOf, filterOf, parseTyped, rateControl, rateValue, setEnvelope, setFilter, setWindow, windowOf } from "../project/sampleRate";
+import { envelopeOf, filterOf, parseTyped, rateControl, rateValue, setEnvelope, setFilter, setPitch, setWindow, windowOf } from "../project/sampleRate";
 
 /** The Inspector's controls for a sample track's own sound. Writes the whole params object (the store
  *  replaces `params` as a whole). */
@@ -67,6 +67,8 @@ export function SamplePanel({ track, dispatch }: { track: Track; dispatch: (a: A
         shown={num(env.attack)} onCommit={(v) => writeParams(setEnvelope(track.params, "attack", v))} />
       <NumberField label="Release" suffix="beats" title="How long the sample takes to fade out after it ends, in beats."
         shown={num(env.release)} onCommit={(v) => writeParams(setEnvelope(track.params, "release", v))} />
+      <NumberField label="Pitch" suffix="semitones" title="Pitch of the whole track, in semitones (12 is an octave up). A hit can add its own pitch in the Editor."
+        shown={num(track.params.rpitch ?? 0)} onCommit={(v) => writeParams(setPitch(track.params, v))} />
       <NumberField label="Lowpass" emptyWord="off" title="Cuts the high notes, as a MIDI note (higher lets more through). off = no filter."
         shown={filterOf(track.params, "lpf") === undefined ? "off" : num(filterOf(track.params, "lpf")!)}
         onCommit={(v) => writeParams(setFilter(track.params, "lpf", v))} />

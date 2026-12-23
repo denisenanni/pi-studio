@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { Editor } from "./Editor";
 import { Modal } from "./Modal";
 import { createLive } from "./live";
-import { note, notePattern, project, region, synthTrack } from "../test/builders";
+import { hitPattern, note, notePattern, project, region, sampleTrack, synthTrack } from "../test/builders";
 
 afterEach(cleanup);
 
@@ -70,3 +70,49 @@ describe("piano roll: keys while a dialog is open", () => {
   });
 });
 
+describe("S7: the pitch strip under each hit", () => {
+  const track = sampleTrack("k", "bd_haus");
+  const pattern = hitPattern(1, [0, 4]);
+  pattern.stepParams[4] = { rpitch: 3 };
+  const r = region("r", "k", 0, 1, pattern);
+  const p = project([track], [r]);
+
+  function mount(dispatch = vi.fn()) {
+    const view = render(<Editor project={p} region={r} track={track} dispatch={dispatch} playhead={createLive(0)} />);
+    const strip = view.container.querySelector<HTMLElement>(".sx-steps-pitches")!;
+    const sent = () => dispatch.mock.calls.map(([a]) => a as { type: string; pattern?: { stepParams: Record<number, Record<string, number>> } })
+      .filter((a) => a.type === "updatePattern");
+    return { strip, sent, dispatch };
+  }
+
+  it("dragging a hit up two semitones (12 px) sets its offset to 2 on pointer up", () => {
+    const { strip, sent } = mount();
+    fireEvent.pointerDown(strip, { button: 0, clientX: 5, clientY: 100 });   // step 0
+    fireEvent.pointerMove(strip, { clientX: 5, clientY: 88 });
+    fireEvent.pointerUp(window, { button: 0, clientX: 5, clientY: 88 });
+    expect(sent().at(-1)!.pattern!.stepParams[0]).toEqual({ rpitch: 2 });
+  });
+
+  it("dragging down from a stored offset goes below it", () => {
+    const { strip, sent } = mount();
+    fireEvent.pointerDown(strip, { button: 0, clientX: 125, clientY: 100 });   // step 4, offset 3
+    fireEvent.pointerMove(strip, { clientX: 125, clientY: 106 });              // 6 px down: one semitone
+    fireEvent.pointerUp(window, { button: 0, clientX: 125, clientY: 106 });
+    expect(sent().at(-1)!.pattern!.stepParams[4]).toEqual({ rpitch: 2 });
+  });
+
+  it("double-clicking a hit's pitch resets it to 0 at once", () => {
+    const { strip, sent } = mount();
+    const hit = strip.querySelector<HTMLElement>('[data-step="4"]')!;
+    fireEvent.doubleClick(hit);
+    expect(sent().at(-1)!.pattern!.stepParams[4]).toEqual({});
+  });
+
+  it("the drag keeps going when the pointer leaves the strip (it is followed on the window)", () => {
+    const { strip, sent } = mount();
+    fireEvent.pointerDown(strip, { button: 0, clientX: 5, clientY: 100 });
+    fireEvent.pointerMove(window, { clientX: 400, clientY: 70 });   // far off the strip, 30 px up: +5
+    fireEvent.pointerUp(window, { button: 0, clientX: 400, clientY: 70 });
+    expect(sent().at(-1)!.pattern!.stepParams[0]).toEqual({ rpitch: 5 });
+  });
+});

@@ -257,4 +257,13 @@ describe("SamplePanel: Rate and Reverse", () => {
     fireEvent.keyDown(box, { key: "Enter" });
     expect(sent()).toHaveLength(0);
   });
+
+  it("Pitch is in semitones on the track; 0 is not stored", () => {
+    const { last } = setup();
+    const box = screen.getByLabelText("Pitch") as HTMLInputElement;
+    expect(box.value).toBe("0");
+    fireEvent.change(box, { target: { value: "-5" } });
+    fireEvent.keyDown(box, { key: "Enter" });
+    expect(last().patch.params).toEqual({ rpitch: -5 });
+  });
 });

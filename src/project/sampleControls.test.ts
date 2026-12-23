@@ -174,3 +174,33 @@ describe("review: reverse with a random rate", () => {
     expect(send.params).not.toHaveProperty("rate");
   });
 });
+
+describe("S7: the pitch sum, in the message and the rate (track +2 with hit -5 is -3)", () => {
+  const mono = { frames: 44100, sample_rate: 44100, channels: 1 };
+  const rateOf = (track: Track, hit: Record<string, number>) => sampleSend(track, pat(), hit, song, mono).params.rate ?? 1;
+
+  it("no offset: no rate change", () => {
+    expect(rateOf(tr(), {})).toBe(1);
+    expect(rateOf(tr({ rpitch: 0 }), { rpitch: 0 })).toBe(1);
+  });
+
+  it("a hit's +3 and -12", () => {
+    expect(rateOf(tr(), { rpitch: 3 })).toBeCloseTo(2 ** (3 / 12), 12);
+    expect(rateOf(tr(), { rpitch: -12 })).toBeCloseTo(0.5, 12);
+  });
+
+  it("the track's +2 with the hit's -5 is -3 semitones", () => {
+    expect(rateOf(tr({ rpitch: 2 }), { rpitch: -5 })).toBeCloseTo(2 ** (-3 / 12), 12);
+  });
+
+  it("rpitch is never sent to the engine", () => {
+    expect(sampleSend(tr(), pat(), { rpitch: 3 }, song, mono).params).not.toHaveProperty("rpitch");
+  });
+});
+
+describe("S7: the track's pitch and a hit's offset sum within the pitch range", () => {
+  it("48 and 48 are held to 48, and -48 and -30 to -48: the most either way", () => {
+    expect(sampleOptions(tr({ rpitch: 48 }), pat(), { rpitch: 48 }, song)).toEqual({ rpitch: 48 });
+    expect(sampleOptions(tr({ rpitch: -48 }), pat(), { rpitch: -30 }, song)).toEqual({ rpitch: -48 });
+  });
+});

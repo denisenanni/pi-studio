@@ -4,6 +4,7 @@
 import samplerArgs from "./fixtures/sampler-args.json";
 import type { Pattern, Project, Track } from "./types";
 import { stretchBeats, stretchEnabled } from "./stretch";
+import { PITCH_MAX } from "./sampleRate";
 
 
 /** The players PiStudio bundles (src-tauri/resources/engine/synthdefs). */
@@ -45,7 +46,8 @@ export function sampleOptions(t: Track, p: Pattern | undefined, hit: Record<stri
   };
   for (const [k, v] of Object.entries(t.params)) if (k !== "rpitch") add(k, v);
   for (const [k, v] of Object.entries(hit)) if (k !== "rpitch") add(k, v);
-  add("rpitch", (t.params.rpitch ?? 0) + (hit.rpitch ?? 0));
+  // The track's and the hit's pitch add, within the pitch range (PITCH_MAX either way).
+  add("rpitch", Math.min(PITCH_MAX, Math.max(-PITCH_MAX, (t.params.rpitch ?? 0) + (hit.rpitch ?? 0))));
   if (p && stretchEnabled(t)) out.beat_stretch = stretchBeats(p, project);
   return out;
 }

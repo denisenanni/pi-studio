@@ -105,3 +105,27 @@ export function setFilter(params: Record<string, number>, key: "lpf" | "hpf", no
   out[key] = Math.min(key === "lpf" ? LPF_MAX : HPF_MAX, Math.max(1, note));
   return out;
 }
+
+// Pitch in semitones: the track's (params.rpitch) and a hit's offset (stepParams[step].rpitch). The engine and the
+// export use their sum (sampleOptions); 0 is not stored.
+
+export const PITCH_MAX = 48;
+/** Pixels of drag per semitone on the pitch strip. */
+export const PITCH_PX = 6;
+
+/** The params after a pitch edit; 0 removes the key; NaN leaves it as it was. */
+export function setPitch(params: Record<string, number>, semitones: number): Record<string, number> {
+  const out = { ...params };
+  if (Number.isNaN(semitones)) return out;
+  const v = Math.min(PITCH_MAX, Math.max(-PITCH_MAX, semitones));
+  if (v === 0) delete out.rpitch;
+  else out.rpitch = v;
+  return out;
+}
+
+/** The semitones for a drag of `dy` pixels (down is positive) from `start`: up is higher. Rounds half a semitone
+ *  away from the start either way, so a 3 px drag up and one down are the same size. */
+export function dragPitch(start: number, dy: number): number {
+  const up = -dy / PITCH_PX;
+  return start + Math.sign(up) * Math.round(Math.abs(up));
+}

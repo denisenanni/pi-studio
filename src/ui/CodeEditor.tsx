@@ -68,6 +68,7 @@ export function CodeEditor({ project, region, track, dispatch }: {
   }, [code.source]);
 
   const error = useMemo(() => parseError(draft), [draft]);
+  const savedParses = useMemo(() => code.valid !== null && parses(code.valid), [code.valid]);
   const { exp, table } = useGhost(region, track, bpb);
 
   const onChange = (value: string) => {
@@ -81,7 +82,7 @@ export function CodeEditor({ project, region, track, dispatch }: {
   const status = (() => {
     if (error) {
       // Saved code from an earlier version may no longer parse: then nothing plays.
-      const tail = code.valid === null || !parses(code.valid) ? "silent until it is valid" : "the last valid code keeps playing";
+      const tail = !savedParses ? "silent until it is valid" : "the last valid code keeps playing";
       return { bad: true, text: `Not valid yet: ${error.message}. ${tail[0].toUpperCase()}${tail.slice(1)}.` };
     }
     if (exp?.status === "loading" && table.status === "error") return { bad: true, text: `The random table did not load: ${table.message}` };

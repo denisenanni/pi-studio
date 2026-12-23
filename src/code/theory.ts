@@ -31,8 +31,10 @@ export function noteFromName(name: string): number | null {
 }
 
 /** The message for a `#` note name, with the `s` spelling to write instead. */
-export function sharpMessage(letter: string, octave: string): string {
-  return `Sonic Pi writes sharps with s, not #: write :${letter}s${octave}`;
+/** `name` is the letter, with an accidental if it has one (`c`, `cs`, `eb`); the # is a comment to Ruby. */
+export function sharpMessage(name: string, octave: string): string {
+  const written = name.length === 2 ? name : `${name}s`;
+  return `Sonic Pi writes sharps with s, not #: write :${written}${octave}`;
 }
 
 function intervals(table: Record<string, number[]>, name: string, what: string): number[] {

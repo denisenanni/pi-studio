@@ -545,7 +545,10 @@ class Run {
   private addNote(note: number, opts: Opts, at: Pos): void {
     const { pitch, duration, ...params } = opts;
     const shift = typeof pitch === "number" ? pitch : 0;
-    const env = duration !== undefined && params.sustain === undefined ? { ...params, sustain: sustainFor(duration, params, at) } : params;
+    // calculate_sustain! deletes :duration only when it computes a sustain; a given sustain keeps it.
+    const env = duration === undefined ? params
+      : params.sustain === undefined ? { ...params, sustain: sustainFor(duration, params, at) }
+      : { ...params, duration };
     this.addEvent({ beat: this.beat, kind: "note", synth: this.state.synth, note: note + shift, opts: env, fx: [...this.fx] }, at);
   }
 

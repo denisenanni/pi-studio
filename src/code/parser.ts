@@ -68,8 +68,11 @@ export function lex(src: string): Tok[] {
     if (c === ":" && /[A-Za-z_]/.test(src[i + 1] ?? "")) {
       let j = i + 1;
       while (j < src.length && /[A-Za-z0-9_?!]/.test(src[j])) j++;
-      // `:c#4` is `:c` and a comment to Ruby: a silent wrong note, so say it.
-      if (src[j] === "#" && /^[a-gA-G]$/.test(src.slice(i + 1, j))) {
+      // `:c#4` is `:c` and a comment to Ruby: a silent wrong note, so say it. `:cs#4` too, but `:as#old` is
+      // A# with a comment, as Ruby reads it (a two-letter name needs the octave digit after the #).
+      const name = src.slice(i + 1, j);
+      const octaveAfter = /^-?[0-9]/.test(src.slice(j + 1));
+      if (src[j] === "#" && (/^[a-gA-G]$/.test(name) || (/^[a-gA-G][sSbB]$/.test(name) && octaveAfter))) {
         const octave = /^-?[0-9]*/.exec(src.slice(j + 1))![0];
         throw new CodeError(sharpMessage(src.slice(i + 1, j), octave), line, start - lineStart + 1);
       }

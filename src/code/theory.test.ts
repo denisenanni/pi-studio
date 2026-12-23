@@ -141,8 +141,8 @@ describe("duration: and play_pattern_timed", () => {
     expect(notes("play 60, duration: 0.5, attack: 1")[0]?.opts.sustain).toBe(0);
   });
 
-  it("a sustain given wins over duration:", () => {
-    expect(notes("play 60, duration: 1, sustain: 3")[0]?.opts).toEqual({ sustain: 3 });
+  it("a sustain given wins over duration:, and duration: stays (calculate_sustain! deletes it only when it computes one, sound.rb 3710)", () => {
+    expect(notes("play 60, duration: 1, sustain: 3")[0]?.opts).toEqual({ sustain: 3, duration: 1 });
   });
 
   it("duration: must be a number", () => {
@@ -280,7 +280,7 @@ describe("theory functions inside a pass", () => {
 });
 
 describe("# note names are an error in code regions", () => {
-  it.each([["play :c#4", ":cs4"], ["play :F#", ":Fs"], ["x = [:a#2, 60]", ":as2"]])("%s suggests %s", (code, suggestion) => {
+  it.each([["play :c#4", ":cs4"], ["play :F#", ":Fs"], ["x = [:a#2, 60]", ":as2"], ["play :cs#4", ":cs4"], ["play :eb#3", ":eb3"]])("%s suggests %s", (code, suggestion) => {
     expect(() => compile(code)).toThrow(CodeError);
     expect(() => compile(code)).toThrow(`write ${suggestion}`);
   });

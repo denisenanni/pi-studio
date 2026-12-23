@@ -45,10 +45,12 @@ export function codeRegionRb(r: Region, t: Track, project: Project, table: Table
   budget.events = Math.max(0, budget.events - exp.events.length);
   budget.steps = Math.max(0, budget.steps - exp.steps);
 
+  let parseFailure: string | null = null;
   try {
     parse(code.source);
   } catch (err) {
-    refusals.push(`the code does not parse: ${err instanceof Error ? err.message : String(err)}`);
+    parseFailure = err instanceof Error ? err.message : String(err);
+    refusals.push(`the code does not parse: ${parseFailure}`);
   }
   if (code.valid === null) refusals.push("the code has never been valid");
   if ((code.offsetBars ?? 0) > 0) refusals.push("it is the right half of a split: the export does not handle split regions yet");
@@ -64,7 +66,7 @@ export function codeRegionRb(r: Region, t: Track, project: Project, table: Table
       : "the random table is not loaded yet: open the code editor or press Play once, then export again");
   }
   // Saved code that no longer parses is already reported above.
-  if (exp.error && !refusals.some((m) => m.endsWith(exp.error!))) refusals.push(exp.error);
+  if (exp.error && exp.error !== parseFailure) refusals.push(exp.error);
   for (const p of exp.passErrors) refusals.push(`pass ${p.pass + 1}: ${p.message}`);
   if (refusals.length) return { lines: [], refusals, warnings: [] };
 

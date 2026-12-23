@@ -30,8 +30,8 @@ export function noteFromName(name: string): number | null {
   return octave * 12 + interval + 12;
 }
 
-/** The message for a `#` note name, with the `s` spelling to write instead. */
-/** `name` is the letter, with an accidental if it has one (`c`, `cs`, `eb`); the # is a comment to Ruby. */
+/** The message for a `#` note name, with the `s` spelling to write instead. `name` is the letter, with an
+ *  accidental if it has one (`c`, `cs`, `eb`); the # is a comment to Ruby. */
 export function sharpMessage(name: string, octave: string): string {
   const written = name.length === 2 ? name : `${name}s`;
   return `Sonic Pi writes sharps with s, not #: write :${written}${octave}`;

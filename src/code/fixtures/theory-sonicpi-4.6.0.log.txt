@@ -1,0 +1,83 @@
+# TRANSCRIBED from screenshots of Sonic Pi 4.6.0's log, run 6 of docs/examples/theory.rb (2026-12-23).
+# Not a copy of the log text: typed by reading the screenshots line by line. The partial
+# `/live_loop/loop2 []` status at the foot of one screenshot is not a note and is left out.
+
+=> Starting run 6
+
+{run: 6, time: 0.0}
+ ├─ synth :prophet, {note: [48.0, 51.0, 55.0, 58.0], amp: 0.4, release: 0.25, sustain: 0.25}
+ ├─ synth :prophet, {note: 39.0, amp: 0.1, sustain: 0.25, release: 0.5}
+ ├─ synth :prophet, {note: 43.0, amp: 0.1, sustain: 0.25, release: 0.5}
+ ├─ synth :prophet, {note: 48.0, amp: 0.1, sustain: 0.25, release: 0.5}
+ └─ synth :prophet, {note: 36.0, amp: 0.3, release: 0.5}
+
+{run: 6, time: 0.5}
+ └─ synth :prophet, {note: 55.0, pitch: -12, release: 0.15, sustain: 0.1}
+
+{run: 6, time: 0.75}
+ └─ synth :prophet, {note: 65.0, pitch: -12, release: 0.15, sustain: 0.1}
+
+{run: 6, time: 1.0}
+ └─ synth :prophet, {note: 67.0, pitch: -12, release: 0.15, sustain: 0.35}
+
+{run: 6, time: 1.5}
+ └─ synth :prophet, {note: [60.0, 60.0, 67.0], amp: 0.15, release: 0.15}
+
+{run: 6, time: 2.0}
+ ├─ synth :prophet, {note: [56.0, 60.0, 63.0, 67.0], amp: 0.4, release: 0.25, sustain: 0.25}
+ ├─ synth :prophet, {note: 39.0, amp: 0.1, sustain: 0.25, release: 0.5}
+ ├─ synth :prophet, {note: 43.0, amp: 0.1, sustain: 0.25, release: 0.5}
+ ├─ synth :prophet, {note: 48.0, amp: 0.1, sustain: 0.25, release: 0.5}
+ └─ synth :prophet, {note: 36.0, amp: 0.3, release: 0.5}
+
+{run: 6, time: 2.5}
+ └─ synth :prophet, {note: 55.0, pitch: -12, release: 0.15, sustain: 0.1}
+
+{run: 6, time: 2.75}
+ └─ synth :prophet, {note: 65.0, pitch: -12, release: 0.15, sustain: 0.1}
+
+{run: 6, time: 3.0}
+ └─ synth :prophet, {note: 67.0, pitch: -12, release: 0.15, sustain: 0.35}
+
+{run: 6, time: 3.5}
+ └─ synth :prophet, {note: 67.0, sustain: 0.25, release: 0.5}
+
+{run: 6, time: 4.0}
+ ├─ synth :prophet, {note: [53.0, 56.0, 60.0, 63.0], amp: 0.4, release: 0.25, sustain: 0.25}
+ ├─ synth :prophet, {note: 39.0, amp: 0.1, sustain: 0.25, release: 0.5}
+ ├─ synth :prophet, {note: 43.0, amp: 0.1, sustain: 0.25, release: 0.5}
+ ├─ synth :prophet, {note: 48.0, amp: 0.1, sustain: 0.25, release: 0.5}
+ └─ synth :prophet, {note: 36.0, amp: 0.3, release: 0.5}
+
+{run: 6, time: 4.5}
+ └─ synth :prophet, {note: 55.0, pitch: -12, release: 0.15, sustain: 0.1}
+
+{run: 6, time: 4.75}
+ └─ synth :prophet, {note: 65.0, pitch: -12, release: 0.15, sustain: 0.1}
+
+{run: 6, time: 5.0}
+ └─ synth :prophet, {note: 67.0, pitch: -12, release: 0.15, sustain: 0.35}
+
+{run: 6, time: 5.5}
+ └─ synth :prophet, {note: 70.0, sustain: 0.25, release: 0.5}
+
+{run: 6, time: 6.0}
+ ├─ synth :prophet, {note: [55.0, 58.0, 62.0, 65.0], amp: 0.4, release: 0.25, sustain: 0.25}
+ ├─ synth :prophet, {note: 39.0, amp: 0.1, sustain: 0.25, release: 0.5}
+ ├─ synth :prophet, {note: 43.0, amp: 0.1, sustain: 0.25, release: 0.5}
+ ├─ synth :prophet, {note: 48.0, amp: 0.1, sustain: 0.25, release: 0.5}
+ └─ synth :prophet, {note: 36.0, amp: 0.3, release: 0.5}
+
+{run: 6, time: 6.5}
+ └─ synth :prophet, {note: 55.0, pitch: -12, release: 0.15, sustain: 0.1}
+
+{run: 6, time: 6.75}
+ └─ synth :prophet, {note: 65.0, pitch: -12, release: 0.15, sustain: 0.1}
+
+{run: 6, time: 7.0}
+ └─ synth :prophet, {note: 67.0, pitch: -12, release: 0.15, sustain: 0.35}
+
+{run: 6, time: 7.5}
+ └─ synth :prophet, {note: 67.0, sustain: 0.25, release: 0.5}
+
+=> Completed run 6

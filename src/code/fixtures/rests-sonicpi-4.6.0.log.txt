@@ -1,0 +1,9 @@
+# TRANSCRIBED from a screenshot of Sonic Pi 4.6.0's log, run 7: the one-line program `play [:e3, :r, :b3]` (2026-12-23).
+# Not a copy of the log text: typed by reading the screenshot. The rest is `:r`, which Sonic Pi keeps as nil in the list.
+
+=> Starting run 7
+
+{run: 7, time: 0.0}
+ └─ synth :beep, {note: [52.0, nil, 59.0]}
+
+=> Completed run 7

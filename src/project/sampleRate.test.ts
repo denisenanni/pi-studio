@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { rateControl, rateValue, RATE_MAX, RATE_MIN, setWindow, WINDOW_GAP, windowOf } from "./sampleRate";
+import { envelopeOf, rateControl, rateValue, RATE_MAX, RATE_MIN, setEnvelope, setWindow, WINDOW_GAP, windowOf } from "./sampleRate";
 
 describe("S3: the Rate control: speed shown positive, Reverse negates the stored rate", () => {
   it("the default speed 1 forward is no rate at all (left out of the message and the export)", () => {
@@ -80,5 +80,37 @@ describe("S4: Start and Finish: fractions of the sample, Start kept below Finish
 describe("S4: a stored window outside 0 to 1 is shown as the end it is held to", () => {
   it("what is shown is what a write would store", () => {
     expect(windowOf({ start: 1.5, finish: -2 })).toEqual({ start: 1, finish: 0 });
+  });
+});
+
+describe("S5: the envelope: attack, release, decay in beats (0 = not stored); sustain auto = -1 = not stored", () => {
+  it("the defaults are 0, 0, 0 and auto (-1)", () => {
+    expect(envelopeOf({})).toEqual({ attack: 0, decay: 0, sustain: -1, release: 0 });
+  });
+
+  it("a beat value is stored; 0 is the default and is not", () => {
+    expect(setEnvelope({}, "attack", 1)).toEqual({ attack: 1 });
+    expect(setEnvelope({ attack: 1 }, "attack", 0)).toEqual({});
+    expect(setEnvelope({}, "release", 0.25)).toEqual({ release: 0.25 });
+    expect(setEnvelope({}, "decay", 2)).toEqual({ decay: 2 });
+  });
+
+  it("attack, release and decay are never negative", () => {
+    expect(setEnvelope({ attack: 1 }, "attack", -3)).toEqual({});
+  });
+
+  it("an invalid entry leaves the envelope as it was", () => {
+    expect(setEnvelope({ attack: 1 }, "attack", Number.NaN)).toEqual({ attack: 1 });
+  });
+
+  it("sustain: a value 0 or more is stored (0 is not the default); auto (negative or empty) is not", () => {
+    expect(setEnvelope({}, "sustain", 0)).toEqual({ sustain: 0 });
+    expect(setEnvelope({}, "sustain", 0.5)).toEqual({ sustain: 0.5 });
+    expect(setEnvelope({ sustain: 0.5 }, "sustain", -1)).toEqual({});
+    expect(setEnvelope({ sustain: 0.5 }, "sustain", Number.NaN)).toEqual({});
+  });
+
+  it("the other params are kept", () => {
+    expect(setEnvelope({ rate: -1 }, "release", 0.5)).toEqual({ rate: -1, release: 0.5 });
   });
 });

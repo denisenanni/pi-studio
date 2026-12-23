@@ -116,6 +116,17 @@ describe("sample hits in the export: the shared options", () => {
     expect(rb).toMatch(/^\s*sample :bd_haus$/m);
   });
 
+  it("the envelope is written in beats; sustain auto is not written", () => {
+    const k = sampleTrack("k", "bd_haus", { params: { attack: 1, decay: 2, sustain: 0.5, release: 0.25 }, stretch: false });
+    const auto = sampleTrack("a", "bd_haus", { params: { sustain: -1 }, stretch: false });
+    const rb = exportRb(project([k, auto], [
+      region("r", "k", 0, 1, hitPattern(1, [0])),
+      region("q", "a", 0, 1, hitPattern(1, [0])),
+    ]), READY);
+    expect(rb).toMatch(/^\s*sample :bd_haus, attack: 1, decay: 2, sustain: 0\.5, release: 0\.25$/m);
+    expect(rb).not.toMatch(/sustain: -1/);
+  });
+
   it("a reversed track with a random rate writes the minus sign in front of the draw", () => {
     const rev = sampleTrack("k", "bd_haus", { params: { rate: -0.5 }, rrandParams: { rate: [0.8, 1.2] }, stretch: false });
     const rb = exportRb(project([rev], [region("r", "k", 0, 1, hitPattern(1, [0]))]), READY);

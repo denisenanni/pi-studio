@@ -51,3 +51,34 @@ export function setWindow(params: Record<string, number>, edit: { start?: number
 function clamp(v: number, lo: number, hi: number): number {
   return Math.min(hi, Math.max(lo, v));
 }
+
+// The envelope: attack, release and decay in beats (Sonic Pi converts them at the tempo). A value of 0 is the
+// default and is not stored. Sustain is the level's hold time in beats; -1 (auto: the sample's length) is the default.
+
+export type EnvelopeKey = "attack" | "release" | "decay" | "sustain";
+
+/** The envelope with the defaults filled in; sustain is -1 when it is auto. */
+export function envelopeOf(params: Record<string, number>): Record<EnvelopeKey, number> {
+  return {
+    attack: params.attack ?? 0,
+    decay: params.decay ?? 0,
+    sustain: params.sustain ?? -1,
+    release: params.release ?? 0,
+  };
+}
+
+/** The params after an edit to one envelope value. attack, release and decay ignore NaN. For sustain, NaN (an
+ *  empty entry, as the panel sends it) and a negative value mean auto. */
+export function setEnvelope(params: Record<string, number>, key: EnvelopeKey, value: number): Record<string, number> {
+  const out = { ...params };
+  if (key === "sustain") {
+    if (!Number.isFinite(value) || value < 0) delete out.sustain;
+    else out.sustain = value;
+    return out;
+  }
+  if (!Number.isFinite(value)) return out;
+  const v = Math.max(0, value);
+  if (v === 0) delete out[key];
+  else out[key] = v;
+  return out;
+}

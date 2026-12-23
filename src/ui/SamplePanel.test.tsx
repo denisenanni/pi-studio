@@ -140,4 +140,64 @@ describe("SamplePanel: Rate and Reverse", () => {
     fireEvent.blur(box);
     expect(sent()).toHaveLength(0);
   });
+
+  it("Attack and Release are in beats, shown in the main panel, 0 by default", () => {
+    setup();
+    expect((screen.getByLabelText("Attack") as HTMLInputElement).value).toBe("0");
+    expect((screen.getByLabelText("Release") as HTMLInputElement).value).toBe("0");
+  });
+
+  it("a typed attack in beats is stored, on Enter", () => {
+    const { last } = setup({ release: 0.5 });
+    const box = screen.getByLabelText("Attack") as HTMLInputElement;
+    fireEvent.change(box, { target: { value: "1" } });
+    fireEvent.keyDown(box, { key: "Enter" });
+    expect(last().patch.params).toEqual({ release: 0.5, attack: 1 });
+  });
+
+  it("Decay and Sustain are under More; Sustain shows auto by default", () => {
+    setup();
+    expect(screen.getByText("More").closest("details")).not.toBeNull();
+    expect((screen.getByLabelText("Sustain") as HTMLInputElement).value).toBe("auto");
+    expect((screen.getByLabelText("Decay") as HTMLInputElement).value).toBe("0");
+  });
+
+  it("a typed sustain is stored; auto removes it", () => {
+    const { last } = setup({ sustain: 0.5 });
+    const box = screen.getByLabelText("Sustain") as HTMLInputElement;
+    fireEvent.change(box, { target: { value: "auto" } });
+    fireEvent.blur(box);
+    expect(last().patch.params).toEqual({});
+  });
+
+  it("typed text that is not a number keeps a stored Sustain (only an empty entry is auto)", () => {
+    const { sent } = setup({ sustain: 0.5 });
+    const box = screen.getByLabelText("Sustain") as HTMLInputElement;
+    fireEvent.change(box, { target: { value: "abc" } });
+    fireEvent.blur(box);
+    expect(sent()).toHaveLength(0);
+  });
+
+  it("an empty Sustain is auto and removes it", () => {
+    const { last } = setup({ sustain: 0.5 });
+    const box = screen.getByLabelText("Sustain") as HTMLInputElement;
+    fireEvent.change(box, { target: { value: "" } });
+    fireEvent.blur(box);
+    expect(last().patch.params).toEqual({});
+  });
+
+  it("typed text that is not a number keeps the rate", () => {
+    const { sent } = setup({ rate: 2 });
+    const box = screen.getByLabelText("Rate") as HTMLInputElement;
+    fireEvent.change(box, { target: { value: "fast" } });
+    fireEvent.blur(box);
+    expect(sent()).toHaveLength(0);
+  });
+
+  it("a stored value is shown as it was typed: 33.33% and 0.0004 beats, not rounded", () => {
+    const track = { ...sampleTrack("k", "bd_haus"), params: { start: 0.3333, attack: 0.0004 } };
+    render(<SamplePanel track={track} dispatch={vi.fn()} />);
+    expect((screen.getByLabelText("Start") as HTMLInputElement).value).toBe("33.33");
+    expect((screen.getByLabelText("Attack") as HTMLInputElement).value).toBe("0.0004");
+  });
 });

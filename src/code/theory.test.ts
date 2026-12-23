@@ -43,6 +43,81 @@ describe("note names (note.rb)", () => {
   });
 });
 
+// Chords in play (lang/sound.rb: play with a list calls trigger_chord, play_chord 1368-1375). Probed against
+// Sonic Pi: a nil or :r inside the list is a rest (no error); the amp is split by the list's size, rests
+// included (trigger_chord 3577-3579); an empty list plays nothing; pitch: is added to each note (4155).
+describe("chords in play", () => {
+  const ev = (code: string) => {
+    const r = run(code);
+    if (r.error) throw new Error(r.error.message);
+    return r.events.map((e) => (e.kind === "note" ? { note: e.note, amp: e.opts.amp, opts: e.opts, beat: e.beat } : null));
+  };
+
+  it("play [list] plays each note at once, with the amp split between them", () => {
+    expect(ev("play [60, 64]")).toEqual([
+      { note: 60, amp: 0.5, opts: { amp: 0.5 }, beat: 0 },
+      { note: 64, amp: 0.5, opts: { amp: 0.5 }, beat: 0 },
+    ]);
+  });
+
+  it("a given amp is split too", () => {
+    expect(ev("play [60, 64], amp: 0.8").map((e) => e?.amp)).toEqual([0.4, 0.4]);
+  });
+
+  it("a rest inside the list is skipped, and still counts for the amp split", () => {
+    expect(ev("play [60, nil, 64]").map((e) => [e?.note, e?.amp])).toEqual([[60, 1 / 3], [64, 1 / 3]]);
+    expect(ev("play [60, :r]").map((e) => [e?.note, e?.amp])).toEqual([[60, 0.5]]);
+  });
+
+  it("an empty list plays nothing and is not an error", () => {
+    expect(ev("play []")).toEqual([]);
+  });
+
+  it("a chord from chord() plays as a list", () => {
+    expect(ev("play chord(:c, :major)").map((e) => e?.note)).toEqual([60, 64, 67]);
+  });
+
+  it("a list may hold note names", () => {
+    expect(ev("play [:c4, :e4]").map((e) => e?.note)).toEqual([60, 64]);
+  });
+
+  it("two identical notes at the same time both play", () => {
+    expect(ev("play [60, 60]").map((e) => e?.note)).toEqual([60, 60]);
+  });
+
+  it("play_chord plays a list the same way", () => {
+    expect(ev("play_chord([60, 64, 67])").map((e) => [e?.note, e?.amp])).toEqual([[60, 1 / 3], [64, 1 / 3], [67, 1 / 3]]);
+    expect(ev("play_chord([60, 64], amp: 1)").map((e) => e?.amp)).toEqual([0.5, 0.5]);
+    expect(ev("play_chord([60, 64], pitch: 12)").map((e) => e?.note)).toEqual([72, 76]);
+  });
+
+  it("play_chord needs a list", () => {
+    expect(run("play_chord(60)").error?.message).toMatch(/play_chord expects a list/);
+  });
+
+  it("pitch: moves the note, for one note and for a chord", () => {
+    const one = ev("play 60, pitch: 2");
+    expect(one).toEqual([{ note: 62, amp: undefined, opts: {}, beat: 0 }]);
+    expect(ev("play [60, 64], pitch: -12").map((e) => e?.note)).toEqual([48, 52]);
+  });
+
+  it("a ring plays as a chord, and a ticked ring plays one note", () => {
+    expect(ev("play ring(60, 64)").map((e) => [e?.note, e?.amp])).toEqual([[60, 0.5], [64, 0.5]]);
+    expect(ev("play_chord(ring(60, 64))").map((e) => e?.note)).toEqual([60, 64]);
+    expect(ev("play ring(60, 64, 67).tick").map((e) => e?.note)).toEqual([60]);
+  });
+
+  it("a chord's amp is 1 over its size whatever the synth's default (sound.rb 3578: amp || 1.0)", () => {
+    // normalise_args! fills no absent defaults, so the synth's own default amp (gabberkick: 0.5) is not used.
+    expect(ev("use_synth :gabberkick\nplay [60]")[0]?.amp).toBe(1);
+    expect(ev("use_synth :gabberkick\nplay 60")[0]?.amp).toBeUndefined();
+  });
+
+  it("a single note keeps the full amp (no split)", () => {
+    expect(ev("play 60, amp: 0.8")[0]?.amp).toBe(0.8);
+  });
+});
+
 describe("choose on an empty list (Sonic Pi 4.6.0: core.rb:1037 Array#choose, RingVector#choose)", () => {
   // Probed against Sonic Pi: [].choose is nil (a rest); an empty chord or ring raises ZeroDivisionError.
   // Both draw one random number first, so the draws after them are unchanged.

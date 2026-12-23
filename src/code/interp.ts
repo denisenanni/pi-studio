@@ -263,9 +263,17 @@ class Run {
     const st = this.state;
     switch (n.name) {
       case "play": {
-        const { note, opts } = this.noteArgs(args, n);
-        if (note === null) return null;   // rest
-        this.addEvent({ beat: this.beat, kind: "note", synth: st.synth, note, opts, fx: [...this.fx] }, n);
+        const { notes, list, opts } = this.noteArgs(args, n);
+        if (list) this.playChord(notes, opts, n);
+        else if (notes[0] !== null) this.addNote(notes[0], opts, n);   // nil and :r are rests
+        return null;
+      }
+      case "play_chord": {
+        const notes = args[0];
+        if (!(Array.isArray(notes) || notes instanceof Ring)) {
+          throw new EvalError(`play_chord expects a list of notes such as [70, 75, 82], got ${describe(notes ?? null)}`, n);
+        }
+        this.playChord(this.noteList(notes instanceof Ring ? notes.items : notes, n), optsOf(args[1], n), n);
         return null;
       }
       case "sample": {
@@ -499,7 +507,8 @@ class Run {
     }
   }
 
-  private noteArgs(args: Value[], n: Pos): { note: number | null; opts: Opts } {
+  /** The notes of one `play`: a list (a chord, nil and :r inside it are rests) or one note. */
+  private noteArgs(args: Value[], n: Pos): { notes: (number | null)[]; list: boolean; opts: Opts } {
     let opts: Opts = {};
     let rest = args;
     const last = args[args.length - 1];
@@ -509,12 +518,38 @@ class Run {
     }
     if (rest.length !== 1) throw new EvalError("play expects one note", n);
     const v = rest[0];
-    if (v === null) return { note: null, opts };
-    if (v instanceof Sym && (v.name === "r" || v.name === "rest")) return { note: null, opts };
-    if (v instanceof Sym || typeof v === "string") return { note: named(v instanceof Sym ? v.name : v, n), opts };
+    if (Array.isArray(v) || v instanceof Ring) return { notes: this.noteList(v instanceof Ring ? v.items : v, n), list: true, opts };
+    return { notes: [this.noteOf(v, n)], list: false, opts };
+  }
+
+  /** One note: a number or a name; nil and :r are a rest (null). */
+  private noteOf(v: Value, at: Pos): number | null {
+    if (v === null) return null;
+    if (v instanceof Sym && (v.name === "r" || v.name === "rest")) return null;
+    if (v instanceof Sym || typeof v === "string") return named(v instanceof Sym ? v.name : v, at);
     const midi = numOf(v);
-    if (midi !== null) return { note: midi, opts };
-    throw new EvalError(`play expects a note, got ${describe(v)}`, n);
+    if (midi !== null) return midi;
+    throw new EvalError(`play expects a note, got ${describe(v)}`, at);
+  }
+
+  private noteList(items: Value[], at: Pos): (number | null)[] {
+    return items.map((x) => this.noteOf(x, at));
+  }
+
+  /** One note at the current beat. `pitch:` moves it and is not a synth param (sound.rb 4155). */
+  private addNote(note: number, opts: Opts, at: Pos): void {
+    const { pitch, ...params } = opts;
+    const shift = typeof pitch === "number" ? pitch : 0;
+    this.addEvent({ beat: this.beat, kind: "note", synth: this.state.synth, note: note + shift, opts: params, fx: [...this.fx] }, at);
+  }
+
+  /** A list played at once. The amp is split between the notes, rests included (sound.rb trigger_chord
+   *  3577-3579); each rest is skipped. An empty list plays nothing. */
+  private playChord(notes: (number | null)[], opts: Opts, at: Pos): void {
+    const amp = typeof opts.amp === "number" ? opts.amp : 1;
+    for (const note of notes) {
+      if (note !== null) this.addNote(note, { ...opts, amp: amp / notes.length }, at);
+    }
   }
 }
 

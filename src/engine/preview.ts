@@ -55,7 +55,7 @@ export function previewNote(project: Project, track: Track, midi: number, veloci
 }
 
 /** Trigger a track's sample right now, through its channel strip. */
-export function previewSample(project: Project, track: Track, stepParams: Record<string, number> = {}, pattern?: Pattern) {
+export function previewSample(project: Project, track: Track, stepParams: Record<string, number> = {}, pattern?: Pattern, step = 0) {
   const e = getEngine();
   const s = getSample(track.sample);
   if (!e || !s) return;
@@ -63,10 +63,15 @@ export function previewSample(project: Project, track: Track, stepParams: Record
   const nodes = trackNodes(track.id);
   if (!nodes) return;
   // The same player and values a hit of this track sends (sampleSend), so the click sounds like playback.
-  const send = sampleSend(track, pattern, stepParams, project, s, Object.keys(track.rrandParams));
+  // The step's own random ranges count too, as they do for that hit.
+  const randomKeys = [...Object.keys(track.rrandParams), ...Object.keys(pattern?.stepRrandParams[step] ?? {})];
+  const send = sampleSend(track, pattern, stepParams, project, s, randomKeys);
+  // With a random rate the click has no draw: it takes the factor (the reverse sign, the stretch and the pitch).
+  const params = { ...send.params };
+  if (send.rateFactor !== undefined) params.rate = (params.rate ?? 1) * send.rateFactor;
   e.sendBundle([{
     address: "/s_new",
-    args: [send.synthdef, getNextNodeId(), 0, nodes.synthGroup, "buf", s.bufnum, "out_bus", nodes.bus, ...kv(send.params, 60 / project.bpm)],
+    args: [send.synthdef, getNextNodeId(), 0, nodes.synthGroup, "buf", s.bufnum, "out_bus", nodes.bus, ...kv(params, 60 / project.bpm)],
   }]);
 }
 

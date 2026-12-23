@@ -81,7 +81,9 @@ export function sampleSend(t: Track, p: Pattern | undefined, hit: Record<string,
   // A random rate is drawn by the engine, so the stretch and pitch factor multiplies the draw, not the fixed rate.
   if (randomKeys.includes("rate")) {
     const { rate: _drawn, beat_stretch: _stretch, rpitch: _pitch, ...rest } = raw;
-    const f = rateFactor(raw, dur, project.bpm);
+    // A reversed track keeps its direction: the sign goes on the draw too.
+    const sign = (raw.rate ?? 1) < 0 ? -1 : 1;
+    const f = sign * rateFactor(raw, dur, project.bpm);
     return { synthdef, params: sendValues(rest, dur, project.bpm), ...(f !== 1 ? { rateFactor: f } : {}) };
   }
   return { synthdef, params: sendValues(raw, dur, project.bpm) };

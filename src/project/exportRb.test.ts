@@ -103,6 +103,24 @@ describe("loop stretching", () => {
 });
 
 describe("sample hits in the export: the shared options", () => {
+  it("a reversed track writes a negative rate, and a default rate is not written", () => {
+    const rev = sampleTrack("k", "bd_haus", { params: { rate: -0.5 }, stretch: false });
+    const plain = sampleTrack("p", "bd_haus", { params: { rate: 1 }, stretch: false });
+    const rb = exportRb(project([rev, plain], [
+      region("r", "k", 0, 1, hitPattern(1, [0])),
+      region("q", "p", 0, 1, hitPattern(1, [0])),
+    ]), READY);
+    expect(rb).toMatch(/^\s*sample :bd_haus, rate: -0\.5$/m);
+    // The plain track's hit is in the export, and it has no rate option.
+    expect(rb.match(/^\s*sample :bd_haus\b.*$/gm)).toHaveLength(2);
+    expect(rb).toMatch(/^\s*sample :bd_haus$/m);
+  });
+
+  it("a reversed track with a random rate writes the minus sign in front of the draw", () => {
+    const rev = sampleTrack("k", "bd_haus", { params: { rate: -0.5 }, rrandParams: { rate: [0.8, 1.2] }, stretch: false });
+    const rb = exportRb(project([rev], [region("r", "k", 0, 1, hitPattern(1, [0]))]), READY);
+    expect(rb).toMatch(/^\s*sample :bd_haus, rate: -rrand\(0\.8, 1\.2\)$/m);
+  });
   it("only the options that differ from Sonic Pi's defaults are written; rpitch is the track's plus the hit's", () => {
     const k = sampleTrack("k", "bd_haus", { params: { rate: 1, lpf: -1, release: 0.5, rpitch: 2 }, stretch: false });
     const p = hitPattern(1, [0]);

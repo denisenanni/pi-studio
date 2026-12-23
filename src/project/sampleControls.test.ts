@@ -165,3 +165,12 @@ describe("review: loop stretch with a random rate", () => {
     expect(send.params.rate).toBeCloseTo(stretchRate(0.7, pat(1), song), 12);
   });
 });
+
+describe("review: reverse with a random rate", () => {
+  it("a reversed track with a random rate sends the draw negative (the sign is a factor on the draw)", () => {
+    const rev = tr({ rate: -0.5 }, { rrandParams: { rate: [0.8, 1.2] } });
+    const send = sampleSend(rev, pat(), {}, song, { frames: 44100, sample_rate: 44100, channels: 1 }, ["rate"]);
+    expect(send.rateFactor).toBe(-1);
+    expect(send.params).not.toHaveProperty("rate");
+  });
+});

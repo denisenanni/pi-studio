@@ -423,7 +423,7 @@ function StepGrid({ project, pattern, track, onCommit, playhead, region }: {
     if (base.activeSteps[s] === value) return;
     const activeSteps = [...base.activeSteps];
     activeSteps[s] = value;
-    if (value) previewSample(project, track, base.stepParams[s] ?? {}, base);
+    if (value) previewSample(project, track, base.stepParams[s] ?? {}, base, s);
     setD({ ...base, activeSteps });
   };
 

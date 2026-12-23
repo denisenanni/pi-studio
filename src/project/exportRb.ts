@@ -77,9 +77,15 @@ function noteLine(t: Track, n: Note, durBeats: number): string {
 
 function hitLine(t: Track, p: Pattern, step: number, project: Project): string {
   // The same options the engine's values come from (sampleOptions): defaults left out, rpitch summed.
+  const raw = sampleOptions(t, p, p.stepParams[step] ?? {}, project);
   const o: Opts = {};
-  for (const [k, v] of Object.entries(sampleOptions(t, p, p.stepParams[step] ?? {}, project))) o[k] = num(v);
-  for (const r of [t.rrandParams, p.stepRrandParams[step] ?? {}]) for (const [k, v] of Object.entries(r)) if (k !== "buf" && k !== "out_bus") o[k] = rr(v);
+  for (const [k, v] of Object.entries(raw)) o[k] = num(v);
+  // A random rate replaces the rate; a reversed track keeps its direction, so the draw gets the minus sign.
+  const reversed = (raw.rate ?? 1) < 0;
+  for (const r of [t.rrandParams, p.stepRrandParams[step] ?? {}]) for (const [k, v] of Object.entries(r)) {
+    if (k === "buf" || k === "out_bus") continue;
+    o[k] = k === "rate" && reversed ? `-${rr(v)}` : rr(v);
+  }
   const rest = optsStr(o);
   return `sample ${sym(t.sample)}${rest ? `, ${rest}` : ""}`;
 }

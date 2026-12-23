@@ -75,16 +75,21 @@ function noteLine(t: Track, n: Note, durBeats: number): string {
   return `play ${noteSym(n.note)}, ${optsStr(o)}`;
 }
 
+const SAMPLE_SECONDS = ["attack", "decay", "sustain", "release"];
+
 function hitLine(t: Track, p: Pattern, step: number, project: Project): string {
   // The same options the engine's values come from (sampleOptions): defaults left out, rpitch summed.
   const raw = sampleOptions(t, p, p.stepParams[step] ?? {}, project);
   const o: Opts = {};
-  for (const [k, v] of Object.entries(raw)) o[k] = num(v);
+  // Sonic Pi does not scale a sample's envelope by tempo, so its attack, decay, sustain and release are seconds.
+  // The song keeps beats (the engine scales them); the export converts them at the song's tempo.
+  const toSeconds = 60 / project.bpm;
+  for (const [k, v] of Object.entries(raw)) o[k] = num(SAMPLE_SECONDS.includes(k) ? v * toSeconds : v);
   // A random rate replaces the rate; a reversed track keeps its direction, so the draw gets the minus sign.
   const reversed = (raw.rate ?? 1) < 0;
   for (const r of [t.rrandParams, p.stepRrandParams[step] ?? {}]) for (const [k, v] of Object.entries(r)) {
     if (k === "buf" || k === "out_bus") continue;
-    o[k] = k === "rate" && reversed ? `-${rr(v)}` : rr(v);
+    o[k] = k === "rate" && reversed ? `-${rr(v)}` : SAMPLE_SECONDS.includes(k) ? rr(v, toSeconds) : rr(v);
   }
   const rest = optsStr(o);
   return `sample ${sym(t.sample)}${rest ? `, ${rest}` : ""}`;

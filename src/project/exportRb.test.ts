@@ -134,14 +134,15 @@ describe("sample hits in the export: the shared options", () => {
     expect(rb).not.toMatch(/hpf|-1/);
   });
 
-  it("the envelope is written in beats; sustain auto is not written", () => {
+  it("sample envelope times are written in seconds (Sonic Pi does not scale them); sustain auto is not written", () => {
     const k = sampleTrack("k", "bd_haus", { params: { attack: 1, decay: 2, sustain: 0.5, release: 0.25 }, stretch: false });
     const auto = sampleTrack("a", "bd_haus", { params: { sustain: -1 }, stretch: false });
     const rb = exportRb(project([k, auto], [
       region("r", "k", 0, 1, hitPattern(1, [0])),
       region("q", "a", 0, 1, hitPattern(1, [0])),
     ]), READY);
-    expect(rb).toMatch(/^\s*sample :bd_haus, attack: 1, decay: 2, sustain: 0\.5, release: 0\.25$/m);
+    // At 120 bpm one beat is 0.5 s: attack 1 beat = 0.5, decay 2 = 1, sustain 0.5 = 0.25, release 0.25 = 0.125.
+    expect(rb).toMatch(/^\s*sample :bd_haus, attack: 0\.5, decay: 1, sustain: 0\.25, release: 0\.125$/m);
     expect(rb).not.toMatch(/sustain: -1/);
   });
 
@@ -155,7 +156,8 @@ describe("sample hits in the export: the shared options", () => {
     const p = hitPattern(1, [0]);
     p.stepParams[0] = { rpitch: -5 };
     const rb = exportRb(project([k], [region("r", "k", 0, 1, p)]), READY);
-    expect(rb).toMatch(/^\s*sample :bd_haus, release: 0\.5, rpitch: -3$/m);
+    // release 0.5 beat is 0.25 s at 120 bpm.
+    expect(rb).toMatch(/^\s*sample :bd_haus, release: 0\.25, rpitch: -3$/m);
     expect(rb).not.toMatch(/lpf|rate: 1|attack/);
   });
 });

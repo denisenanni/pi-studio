@@ -87,7 +87,7 @@ end
 with_fx :pan, pan: 0, amp: 1 do # 0 dB
   in_thread do # envelope-mono · bar 11
     sleep 40
-    sample :drum_heavy_kick, attack: 1, decay: 0.5, sustain: 2, release: 0.5
+    sample :drum_heavy_kick, attack: 0.5, decay: 0.25, sustain: 1, release: 0.25
   end
 end
 
@@ -95,7 +95,7 @@ end
 with_fx :pan, pan: 0, amp: 1 do # 0 dB
   in_thread do # envelope-stereo · bar 12
     sleep 44
-    sample :loop_amen, attack: 1, decay: 0.5, sustain: 2, release: 0.5
+    sample :loop_amen, attack: 0.5, decay: 0.25, sustain: 1, release: 0.25
   end
 end
 
@@ -151,7 +151,7 @@ end
 with_fx :pan, pan: 0, amp: 1 do # 0 dB
   in_thread do # window-envelope-mono · bar 19
     sleep 72
-    sample :drum_heavy_kick, start: 0.25, finish: 0.75, attack: 0.5, release: 0.5
+    sample :drum_heavy_kick, start: 0.25, finish: 0.75, attack: 0.25, release: 0.25
   end
 end
 
@@ -159,7 +159,7 @@ end
 with_fx :pan, pan: 0, amp: 1 do # 0 dB
   in_thread do # window-envelope-stereo · bar 20
     sleep 76
-    sample :loop_amen, start: 0.25, finish: 0.75, attack: 0.5, release: 0.5
+    sample :loop_amen, start: 0.25, finish: 0.75, attack: 0.25, release: 0.25
   end
 end
 

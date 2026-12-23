@@ -118,6 +118,77 @@ describe("chords in play", () => {
   });
 });
 
+// duration: (lang/sound.rb calculate_sustain! 3708-3718): with no sustain:, sustain is the duration less the
+// attack, decay and release given (absent ones count 0), never below 0. play_pattern_timed (1278-1291):
+// each note lasts its time from the ring of times (which repeats), and the thread sleeps that long.
+describe("duration: and play_pattern_timed", () => {
+  const notes = (code: string) => {
+    const r = run(code);
+    if (r.error) throw new Error(r.error.message);
+    return r.events.map((e) => (e.kind === "note" ? { note: e.note, beat: e.beat, opts: e.opts } : null));
+  };
+
+  it("duration: sets the sustain and is not passed on", () => {
+    expect(notes("play 60, duration: 2")[0]?.opts).toEqual({ sustain: 2 });
+  });
+
+  it("the release given is taken off the duration (sound.rb 3715 uses release)", () => {
+    expect(notes("play 60, duration: 2, release: 0.5")[0]?.opts).toEqual({ release: 0.5, sustain: 1.5 });
+  });
+
+  it("the attack and decay given are taken off too, and the sustain never goes below 0", () => {
+    expect(notes("play 60, duration: 2, attack: 0.5, decay: 0.25, release: 0.5")[0]?.opts.sustain).toBe(0.75);
+    expect(notes("play 60, duration: 0.5, attack: 1")[0]?.opts.sustain).toBe(0);
+  });
+
+  it("a sustain given wins over duration:", () => {
+    expect(notes("play 60, duration: 1, sustain: 3")[0]?.opts).toEqual({ sustain: 3 });
+  });
+
+  it("duration: must be a number", () => {
+    expect(run('play 60, duration: "long"').error?.message).toMatch(/duration must be a number/);
+  });
+
+  it("play_pattern_timed plays each note for its time, and the times ring repeats", () => {
+    const e = notes("play_pattern_timed([60, 62, 64], [1, 0.5])");
+    expect(e.map((x) => [x?.note, x?.beat])).toEqual([[60, 0], [62, 1], [64, 1.5]]);
+    expect(e.map((x) => x?.opts.sustain)).toEqual([1, 0.5, 1]);
+  });
+
+  it("a single time applies to every note, and a chord in the list plays as a chord", () => {
+    expect(notes("play_pattern_timed([60, 62], 1)").map((x) => x?.beat)).toEqual([0, 1]);
+    expect(notes("play_pattern_timed([[60, 64]], [2])").map((x) => x?.note)).toEqual([60, 64]);
+  });
+
+  it("the thread sleeps the sum of the times (a note after the pattern starts at the next beat)", () => {
+    expect(run("play_pattern_timed([60, 62], [1, 0.5])\nplay 70").events.at(-1)?.beat).toBe(1.5);
+  });
+
+  it("a non-number attack, decay or release is an error, as Sonic Pi's arithmetic would fail on it", () => {
+    expect(run("play 60, duration: 2, release: :slow").error?.message).toMatch(/release must be a number/);
+    expect(run('play 60, duration: 2, attack: "x"').error?.message).toMatch(/attack must be a number/);
+  });
+
+  // Sonic Pi only reads the times it uses: an empty list and an unused time raise nothing (play_pattern_timed
+  // 1278-1291, and ring indexing), so a bad time is an error only where it is played.
+  it("an empty notes list ignores the times, and an unused time is not checked", () => {
+    expect(run("play_pattern_timed([], [-1])").error).toBeNull();
+    expect(run("play_pattern_timed([60], [1, -1])").error).toBeNull();
+  });
+
+  it("an overrun caused by play_pattern_timed points at that call", () => {
+    const r = runPass(compile("play 60\nsleep 1.5\nplay_pattern_timed([60, 62], [1, 1])"), newRunState(new SpRandom(TABLE, 0)), 2);
+    expect(r.error?.message).toMatch(/code lasts 3.5 beats, pass is 2 beats/);
+    expect(r.error).toMatchObject({ line: 3, col: 1 });
+  });
+
+  it("errors: notes must be a list, the times must not be empty, a time must not be negative", () => {
+    expect(run("play_pattern_timed(60, [1])").error?.message).toMatch(/play_pattern_timed expects a list/);
+    expect(run("play_pattern_timed([60], [])").error?.message).toMatch(/at least one time/);
+    expect(run("play_pattern_timed([60], [-1])").error?.message).toMatch(/zero or more/);
+  });
+});
+
 describe("choose on an empty list (Sonic Pi 4.6.0: core.rb:1037 Array#choose, RingVector#choose)", () => {
   // Probed against Sonic Pi: [].choose is nil (a rest); an empty chord or ring raises ZeroDivisionError.
   // Both draw one random number first, so the draws after them are unchanged.

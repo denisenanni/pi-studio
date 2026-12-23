@@ -268,6 +268,10 @@ class Run {
         else if (notes[0] !== null) this.addNote(notes[0], opts, n);   // nil and :r are rests
         return null;
       }
+      case "play_pattern_timed": {
+        this.playPatternTimed(args, n);
+        return null;
+      }
       case "play_chord": {
         const notes = args[0];
         if (!(Array.isArray(notes) || notes instanceof Ring)) {
@@ -536,11 +540,42 @@ class Run {
     return items.map((x) => this.noteOf(x, at));
   }
 
-  /** One note at the current beat. `pitch:` moves it and is not a synth param (sound.rb 4155). */
+  /** One note at the current beat. `pitch:` moves it and is not a synth param (sound.rb 4155); `duration:`
+   *  becomes the sustain (calculate_sustain!, sound.rb 3708-3718) and is not passed on either. */
   private addNote(note: number, opts: Opts, at: Pos): void {
-    const { pitch, ...params } = opts;
+    const { pitch, duration, ...params } = opts;
     const shift = typeof pitch === "number" ? pitch : 0;
-    this.addEvent({ beat: this.beat, kind: "note", synth: this.state.synth, note: note + shift, opts: params, fx: [...this.fx] }, at);
+    const env = duration !== undefined && params.sustain === undefined ? { ...params, sustain: sustainFor(duration, params, at) } : params;
+    this.addEvent({ beat: this.beat, kind: "note", synth: this.state.synth, note: note + shift, opts: env, fx: [...this.fx] }, at);
+  }
+
+  /** play_pattern_timed (sound.rb 1278-1291): each note lasts its time from the ring of times, and the
+   *  thread sleeps that long. The options apply to every note; a list in the pattern is a chord. */
+  private playPatternTimed(args: Value[], at: Pos): void {
+    const notes = args[0];
+    if (!(Array.isArray(notes) || notes instanceof Ring)) {
+      throw new EvalError(`play_pattern_timed expects a list of notes, got ${describe(notes ?? null)}`, at);
+    }
+    const times = args[1];
+    const durations = Array.isArray(times) || times instanceof Ring
+      ? (times instanceof Ring ? times.items : times).map((x) => number(x, at))
+      : [number(times, at)];
+    if (!durations.length) throw new EvalError("play_pattern_timed needs at least one time", at);
+    const opts = args.length > 2 && isHash(args[args.length - 1]) ? optsOf(args[args.length - 1], at) : {};
+    const items = notes instanceof Ring ? notes.items : notes;
+    items.forEach((item, i) => {
+      const d = durations[i % durations.length];
+      if (!Number.isFinite(d) || d < 0) throw new EvalError("play_pattern_timed: a time must be a number, zero or more", at);
+      const withTime: Opts = { ...opts, duration: d };
+      if (Array.isArray(item) || item instanceof Ring) {
+        this.playChord(this.noteList(item instanceof Ring ? item.items : item, at), withTime, at);
+      } else {
+        const midi = this.noteOf(item, at);
+        if (midi !== null) this.addNote(midi, withTime, at);
+      }
+      this.beat += d;
+      this.lastSleep = at;
+    });
   }
 
   /** A list played at once. The amp is split between the notes, rests included (sound.rb trigger_chord
@@ -631,6 +666,19 @@ function chordDegree(args: Value[], at: Pos, charge: (work: number) => void): Va
   const notes = degreeChord(degreeArg(degree, at), tonicOf(tonic, at), nameOf(scaleName, at), number(count, at));
   const shift = opts && isHash(opts) && opts.invert !== undefined ? number(opts.invert, at) : 0;
   return toRing(invert(notes, shift, charge));
+}
+
+/** calculate_sustain! (sound.rb 3708-3718): the duration less the attack, decay and release given (absent
+ *  ones count 0), never below 0. Sonic Pi subtracts release here, not sustain. */
+function sustainFor(duration: Opts[string], p: Opts, at: Pos): number {
+  if (typeof duration !== "number" || !Number.isFinite(duration)) throw new EvalError("duration must be a number", at);
+  const given = (k: string) => {
+    const v = p[k];
+    if (v === undefined) return 0;
+    if (typeof v !== "number") throw new EvalError(`${k} must be a number`, at);   // Sonic Pi's arithmetic fails on it
+    return v;
+  };
+  return Math.max(0, duration - (given("attack") + given("decay") + given("release")));
 }
 
 /** A note name's MIDI number, or an error that says what to write. */

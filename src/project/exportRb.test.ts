@@ -134,6 +134,24 @@ describe("sample hits in the export: the shared options", () => {
     expect(rb).not.toMatch(/hpf|-1/);
   });
 
+  it("envelope seconds follow the song's tempo: at 90 bpm one beat is 60/90 s", () => {
+    const k = sampleTrack("k", "bd_haus", { params: { attack: 1, release: 0.5 }, stretch: false });
+    const rb = exportRb(project([k], [region("r", "k", 0, 1, hitPattern(1, [0]))], { bpm: 90 }), READY);
+    expect(rb).toMatch(/^\s*sample :bd_haus, attack: 0\.6667, release: 0\.3333$/m);
+  });
+
+  it("a random sustain range keeps its auto bound -1 (the scale is not applied to it)", () => {
+    const k = sampleTrack("k", "bd_haus", { rrandParams: { sustain: [-1, 2] }, stretch: false });
+    const rb = exportRb(project([k], [region("r", "k", 0, 1, hitPattern(1, [0]))]), READY);
+    expect(rb).toMatch(/^\s*sample :bd_haus, sustain: rrand\(-1, 1\)$/m);
+  });
+
+  it("a random range on an envelope key is in seconds too", () => {
+    const k = sampleTrack("k", "bd_haus", { rrandParams: { attack: [1, 2] }, stretch: false });
+    const rb = exportRb(project([k], [region("r", "k", 0, 1, hitPattern(1, [0]))]), READY);
+    expect(rb).toMatch(/^\s*sample :bd_haus, attack: rrand\(0\.5, 1\)$/m);
+  });
+
   it("sample envelope times are written in seconds (Sonic Pi does not scale them); sustain auto is not written", () => {
     const k = sampleTrack("k", "bd_haus", { params: { attack: 1, decay: 2, sustain: 0.5, release: 0.25 }, stretch: false });
     const auto = sampleTrack("a", "bd_haus", { params: { sustain: -1 }, stretch: false });

@@ -22,7 +22,8 @@ const EPS = 1e-6;
 
 /** A note as a Ruby symbol (a whole pitch) or a literal pitch (full digits). */
 const noteSym = (midi: number) => (Number.isInteger(midi) && midi >= 12 ? `:${NOTE_NAMES[midi % 12]}${Math.floor(midi / 12) - 1}` : pitchText(midi));
-const rr = ([lo, hi]: RrandRange, scale = 1) => `rrand(${num(lo * scale)}, ${num(hi * scale)})`;
+// A negative bound is kept as it is: sustain -1 means auto and is not a time.
+const rr = ([lo, hi]: RrandRange, scale = 1) => `rrand(${num(lo < 0 ? lo : lo * scale)}, ${num(hi < 0 ? hi : hi * scale)})`;
 const sym = (s: string) => (/^[a-z_][a-z0-9_]*$/.test(s) ? `:${s}` : `"${s.replace(/"/g, '\\"')}"`);
 const comment = (s: string) => s.replace(/[\r\n]+/g, " ");
 

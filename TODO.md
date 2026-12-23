@@ -3,8 +3,8 @@
 ## Resume here
 
 - Code regions tasks 1–9 are done (last commit `1609487`). The finished items are in `docs/CHANGELOG.md`, under "Code regions".
-- Next: the user runs `docs/examples/code-region.rb` in Sonic Pi and pastes the log. Compare all 32 notes (time, pitch, params) with PiStudio's expansion of `docs/examples/code-region.pistudio`. If they match, save the log as a fixture with a test. If not, explain the first difference before changing anything.
-- After that: scale, chord and convert to notes in code regions. The user will bring the plan.
+- The listening example matches Sonic Pi 4.6.0's log on all 32 notes (`src/code/expand.sonicpi.test.ts`; details in `docs/CHANGELOG.md`).
+- Next: scale, chord and convert to notes in code regions. The user will bring the plan.
 - Waiting on: the licence of `rand-stream.wav`. Release builds refuse code regions that use random numbers until it is settled.
 - Backlog: the `.rb` export refuses a song that contains the right half of a split code region.
 

@@ -1,0 +1,103 @@
+=> Starting run 2
+
+{run: 2, time: 0.0}
+ └─ synth :prophet, {note: 62.0, release: 0.2, amp: 0.8}
+ 
+{run: 2, time: 0.25}
+ └─ synth :prophet, {note: 59.0, release: 0.1}
+ 
+{run: 2, time: 0.5}
+ └─ synth :prophet, {note: 72.0, release: 0.2, amp: 0.8}
+ 
+{run: 2, time: 0.75}
+ └─ synth :prophet, {note: 57.0, release: 0.1}
+ 
+{run: 2, time: 1.0}
+ └─ synth :prophet, {note: 67.0, release: 0.2, amp: 0.8}
+ 
+{run: 2, time: 1.25}
+ └─ synth :prophet, {note: 54.0, release: 0.1}
+ 
+{run: 2, time: 1.5}
+ └─ synth :prophet, {note: 64.0, release: 0.2, amp: 0.8}
+ 
+{run: 2, time: 1.75}
+ └─ synth :prophet, {note: 60.0, release: 0.1}
+ 
+{run: 2, time: 2.0}
+ └─ synth :prophet, {note: 69.0, release: 0.2, amp: 0.8}
+ 
+{run: 2, time: 2.25}
+ └─ synth :prophet, {note: 55.0, release: 0.1}
+ 
+{run: 2, time: 2.5}
+ └─ synth :prophet, {note: 64.0, release: 0.2, amp: 0.8}
+ 
+{run: 2, time: 2.75}
+ └─ synth :prophet, {note: 59.0, release: 0.1}
+ 
+{run: 2, time: 3.0}
+ └─ synth :prophet, {note: 61.0, release: 0.2, amp: 0.8}
+ 
+{run: 2, time: 3.25}
+ └─ synth :prophet, {note: 59.0, release: 0.1}
+ 
+{run: 2, time: 3.5}
+ └─ synth :prophet, {note: 60.0, release: 0.2, amp: 0.8}
+ 
+{run: 2, time: 3.75}
+ └─ synth :prophet, {note: 58.0, release: 0.1}
+ 
+{run: 2, time: 4.0}
+ └─ synth :prophet, {note: 69.0, release: 0.2, amp: 0.8}
+ 
+{run: 2, time: 4.25}
+ └─ synth :prophet, {note: 48.0, release: 0.1}
+ 
+{run: 2, time: 4.5}
+ └─ synth :prophet, {note: 65.0, release: 0.2, amp: 0.8}
+ 
+{run: 2, time: 4.75}
+ └─ synth :prophet, {note: 56.0, release: 0.1}
+ 
+{run: 2, time: 5.0}
+ └─ synth :prophet, {note: 68.0, release: 0.2, amp: 0.8}
+ 
+{run: 2, time: 5.25}
+ └─ synth :prophet, {note: 60.0, release: 0.1}
+ 
+{run: 2, time: 5.5}
+ └─ synth :prophet, {note: 66.0, release: 0.2, amp: 0.8}
+ 
+{run: 2, time: 5.75}
+ └─ synth :prophet, {note: 56.0, release: 0.1}
+ 
+{run: 2, time: 6.0}
+ └─ synth :prophet, {note: 69.0, release: 0.2, amp: 0.8}
+ 
+{run: 2, time: 6.25}
+ └─ synth :prophet, {note: 60.0, release: 0.1}
+ 
+{run: 2, time: 6.5}
+ └─ synth :prophet, {note: 65.0, release: 0.2, amp: 0.8}
+ 
+{run: 2, time: 6.75}
+ └─ synth :prophet, {note: 56.0, release: 0.1}
+ 
+{run: 2, time: 7.0}
+ └─ synth :prophet, {note: 72.0, release: 0.2, amp: 0.8}
+ 
+{run: 2, time: 7.25}
+ └─ synth :prophet, {note: 50.0, release: 0.1}
+ 
+{run: 2, time: 7.5}
+ └─ synth :prophet, {note: 68.0, release: 0.2, amp: 0.8}
+ 
+{run: 2, time: 7.75}
+ └─ synth :prophet, {note: 58.0, release: 0.1}
+ 
+=> Completed run 2
+
+=> All runs completed
+
+=> Pausing SuperCollider Audio Server

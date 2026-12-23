@@ -33,6 +33,11 @@ describe("docs/examples/theory", () => {
     expect(exp.events.every((e) => e.beat >= 0 && e.beat < 16)).toBe(true);
   });
 
+  it("no variable takes a Sonic Pi function's name: the preparser refuses `line = ...` (Runtime Error seen in Sonic Pi 4.6.0)", () => {
+    expect(rb).not.toMatch(/^\s*(line|now|high|inv)\s*=/m);
+    expect(region.code!.source).not.toMatch(/^\s*(line|now|high|inv)\s*=/m);
+  });
+
   it("the .rb program holds the same code, as each pass, line for line", () => {
     const body = region.code!.source.split("\n");
     const lines = rb.split("\n");

@@ -5,6 +5,7 @@ import type { TableState } from "../code/randomTable";
 import { makeDemoProject } from "./demo";
 import { stretchBeats, stretchEnabled, stretchRate } from "./stretch";
 import { hitPattern, note, notePattern, project, region, sampleTrack, synthTrack } from "../test/builders";
+import { parseProject, serializeProject } from "./projectFile";
 
 /** Total beats each `in_thread` lasts: leading sleep + N × (sleeps inside `N.times do`). */
 function threadBeats(rb: string): Record<string, number> {
@@ -27,6 +28,22 @@ function threadBeats(rb: string): Record<string, number> {
   }
   return out;
 }
+
+describe("exportRb: a fractional pitch keeps its digits", () => {
+  it("a computed time is written in 12 significant digits, not with float drift", () => {
+    // 12 steps in a 4/4 bar: the note at step 1 starts at a third of a beat (sleep 1/3).
+    const pattern = { ...notePattern(1, [note(1, 60)]), steps: 12 };
+    const rb = exportRb(project([synthTrack("t")], [region("r", "t", 0, 1, pattern)]));
+    expect(rb).toMatch(/sleep 0\.333333333333$/m);
+    expect(rb).not.toMatch(/0\.33333333333333\d/);
+  });
+
+  it("writes 53.123456789 as it is, and it survives save and reopen", () => {
+    const song = project([synthTrack("t")], [region("r", "t", 0, 1, notePattern(1, [note(0, 53.123456789)]))]);
+    const reopened = parseProject(serializeProject(song));
+    expect(exportRb(reopened)).toMatch(/play 53\.123456789,/);
+  });
+});
 
 describe("exportRb (Sonic Pi code)", () => {
   const rb = exportRb(makeDemoProject());

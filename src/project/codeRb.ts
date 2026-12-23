@@ -5,6 +5,7 @@
 // The regions are expanded in the order and with the song budget playback uses (`codeRbForSong`), so a
 // region that playback leaves silent for lack of notes is refused here, not written in full.
 
+import { beatText } from "./format";
 import { compile, newRunState, runPass } from "../code/interp";
 import { SpRandom } from "../code/random";
 import { defaultsOf, expandRegion, MAX_REGION_EVENTS, MAX_REGION_STEPS, MAX_SONG_EVENTS, MAX_SONG_STEPS } from "../code/expand";
@@ -14,8 +15,6 @@ import { isAudible } from "../engine/mixer";
 import type { Project, Region, Track } from "./types";
 
 const EPS = 1e-6;
-/** Number → compact Ruby literal (max 4 decimals). */
-const num = (v: number) => String(Number(v.toFixed(4)));
 const indent = (lines: string[]) => lines.map((l) => (l ? `  ${l}` : l));
 
 export type CodeRbResult = { lines: string[]; refusals: string[]; warnings: string[] };
@@ -91,7 +90,7 @@ export function codeRegionRb(r: Region, t: Track, project: Project, table: Table
   }
 
   const pads = beats.map((b) => (Math.abs(passBeats - b) < EPS ? 0 : Math.max(0, passBeats - b)));
-  const pad = (p: number) => (p > EPS ? [`sleep ${num(p)}`] : []);
+  const pad = (p: number) => (p > EPS ? [`sleep ${beatText(p)}`] : []);
   const body = code.valid!.split("\n").map((l) => l.replace(/\s+$/, ""));
   while (body.length && body[body.length - 1] === "") body.pop();
 

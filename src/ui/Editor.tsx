@@ -9,8 +9,7 @@ import { SCALES } from "../data/scales";
 import { previewNote, previewSample } from "../engine/preview";
 import { useLive, type Live } from "./live";
 import { useNoteHeld } from "./midiNotes";
-
-const NOTE_NAMES = ["C", "C♯", "D", "D♯", "E", "F", "F♯", "G", "G♯", "A", "A♯", "B"];
+import { midiName, NOTE_NAMES } from "./pitchName";
 const BLACK = new Set([1, 3, 6, 8, 10]);
 const MIDI_TOP = 96;     // C7
 const MIDI_BOTTOM = 24;  // C1
@@ -19,8 +18,6 @@ const KEYS_W = 46;
 const VEL_H = 56;
 const EDGE_PX = 6;
 const LENGTH_OPTIONS = [1, 2, 4, 8];
-
-const midiName = (m: number) => `${NOTE_NAMES[m % 12]}${Math.floor(m / 12) - 1}`;
 
 function scalePitchClasses(root: string, scale: string): Set<number> {
   const rootIdx = Math.max(0, NOTE_NAMES.findIndex((n) => n === root || n.replace("♯", "#") === root));

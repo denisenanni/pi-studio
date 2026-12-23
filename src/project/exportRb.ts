@@ -9,6 +9,7 @@
 // Structure: per track a block of wrappers; inside, one `in_thread` per region that sleeps until
 // the region starts, then plays its pattern (whole repeats as `N.times do … end`).
 
+import { beatText, num, pitchText } from "./format";
 import { noteEnvelope } from "../engine/preview";
 import { dbToAmp, isAudible } from "../engine/mixer";
 import { stretchBeats, stretchEnabled } from "./stretch";
@@ -19,9 +20,8 @@ import type { Note, Pattern, Project, Region, RrandRange, Track, TrackFx } from 
 const NOTE_NAMES = ["c", "cs", "d", "ds", "e", "f", "fs", "g", "gs", "a", "as", "b"];
 const EPS = 1e-6;
 
-/** Number → compact Ruby literal (max 4 decimals). */
-const num = (v: number) => String(Number(v.toFixed(4)));
-const noteSym = (midi: number) => (Number.isInteger(midi) && midi >= 12 ? `:${NOTE_NAMES[midi % 12]}${Math.floor(midi / 12) - 1}` : num(midi));
+/** A note as a Ruby symbol (a whole pitch) or a literal pitch (full digits). */
+const noteSym = (midi: number) => (Number.isInteger(midi) && midi >= 12 ? `:${NOTE_NAMES[midi % 12]}${Math.floor(midi / 12) - 1}` : pitchText(midi));
 const rr = ([lo, hi]: RrandRange, scale = 1) => `rrand(${num(lo * scale)}, ${num(hi * scale)})`;
 const sym = (s: string) => (/^[a-z_][a-z0-9_]*$/.test(s) ? `:${s}` : `"${s.replace(/"/g, '\\"')}"`);
 const comment = (s: string) => s.replace(/[\r\n]+/g, " ");
@@ -68,8 +68,8 @@ function noteLine(t: Track, n: Note, durBeats: number): string {
   };
   if (env.attack) o.attack = randOr("attack", env.attack);
   if (envIn.decay !== undefined) o.decay = randOr("decay", envIn.decay);
-  o.sustain = envIn.sustain !== undefined ? randOr("sustain", env.sustain) : num(env.sustain);
-  o.release = envIn.release !== undefined ? randOr("release", env.release) : num(env.release);
+  o.sustain = envIn.sustain !== undefined ? randOr("sustain", env.sustain) : beatText(env.sustain);
+  o.release = envIn.release !== undefined ? randOr("release", env.release) : beatText(env.release);
 
   Object.assign(o, mergeOpts(fixed, rand, ["amp", "attack", "decay", "sustain", "release", "note", "out_bus"]));
   return `play ${noteSym(n.note)}, ${optsStr(o)}`;
@@ -96,7 +96,7 @@ function windowLines(t: Track, p: Pattern, project: Project, kFrom: number, kTo:
   let cursor = (kFrom - t0Step) * stepBeats;
   const sleepTo = (beat: number) => {
     const d = beat - cursor;
-    if (d > EPS) lines.push(`sleep ${num(d)}`);
+    if (d > EPS) lines.push(`sleep ${beatText(d)}`);
     cursor = Math.max(cursor, beat);
   };
 
@@ -192,7 +192,7 @@ function trackBlock(t: Track, project: Project, results: Map<string, CodeRbResul
     body.push(
       `in_thread do # ${comment(r.name)} · ${barLabel(r)}`,
       ...(t.kind === "synth" ? [`  use_synth :${t.synth}`] : []),
-      ...(start > EPS ? [`  sleep ${num(start)}`] : []),
+      ...(start > EPS ? [`  sleep ${beatText(start)}`] : []),
       ...indent(lines),
       "end",
     );

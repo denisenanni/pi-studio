@@ -67,6 +67,21 @@ describe("codeToNotes: what the notes play", () => {
     expect(res.notes.map((n) => [n.step, n.duration])).toEqual([[0, 16], [12, 4]]);
   });
 
+  it("a note with no length still gets one step, so it can be seen and picked up", () => {
+    const { p, t, r } = setup("play 60, sustain: 0, release: 0");
+    const res = codeToNotes(p, r, t, TABLE);
+    if (!res.ok) throw new Error(res.refusals.join("; "));
+    expect(res.notes[0].duration).toBe(1);
+  });
+
+  it("the grid refusal names the time signature, since a beat is not whole steps in 3/4", () => {
+    const { p, t, r } = setup("sleep 1\nplay 60");
+    const threeFour = { ...p, timeSignature: [3, 4] as [number, number] };
+    const res = codeToNotes(threeFour, r, t, TABLE);
+    expect(res.ok).toBe(false);
+    if (!res.ok) expect(res.refusals.join("; ")).toMatch(/off the 16th-note grid \(a 3\/4 bar has 16 steps\)/);
+  });
+
   it("a note off the 16th-note grid is refused, and the refusal names the note", () => {
     const { p, t, r } = setup("sleep 0.1\nplay 60");
     const res = codeToNotes(p, r, t, TABLE);

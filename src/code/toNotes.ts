@@ -44,13 +44,14 @@ export function codeToNotes(p: Project, r: Region, t: Track, table: TableState):
     const at = e.beat * stepsPerBeat;
     const step = Math.round(at);
     if (Math.abs(at - step) > GRID_TOLERANCE) {
-      return refuse(`note ${i + 1} at beat ${e.beat} is off the 16th-note grid (a bar has ${STEPS_PER_BAR} steps)`);
+      return refuse(`note ${i + 1} at beat ${e.beat} is off the 16th-note grid (a ${p.timeSignature[0]}/${p.timeSignature[1]} bar has ${STEPS_PER_BAR} steps)`);
     }
     // The sequencer removes note and out_bus from the params it sends (sequencer.rs synth_msg).
     const params = Object.fromEntries(Object.entries(e.params).filter(([k]) => k !== "note" && k !== "out_bus"));
     // The length (attack, decay, sustain and release) ends at the region's end, as the expansion's notes do.
     const wanted = ((params.attack ?? 0) + (params.decay ?? 0) + (params.sustain ?? 0) + (params.release ?? 0)) * stepsPerBeat;
-    const length = Math.min(wanted, r.lengthBars * STEPS_PER_BAR - step);
+    // At least one step, so a note with no length is still on the roll; never past the region's end.
+    const length = Math.min(Math.max(1, wanted), r.lengthBars * STEPS_PER_BAR - step);
     notes.push({ id: `c${i}`, step, duration: length, note: e.note, velocity: 1, params, rrandParams: {} });
   }
 

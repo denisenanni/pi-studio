@@ -1,0 +1,107 @@
+=> Starting run 1
+
+=> Loaded sample "/Applications/Sonic Pi.app/Contents/Resources/etc/samples/drum_heavy_kick.flac"
+
+{run: 1, time: 0.0}
+ └─ sample "/Applications/Sonic Pi.app/Contents/Resources/etc/samples",
+             "drum_heavy_kick.flac", {rate: 2}
+ 
+=> Loaded sample "/Applications/Sonic Pi.app/Contents/Resources/etc/samples/loop_amen.flac"
+
+{run: 1, time: 2.0}
+ └─ sample "/Applications/Sonic Pi.app/Contents/Resources/etc/samples",
+             "loop_amen.flac", {rate: 2}
+ 
+{run: 1, time: 4.0}
+ └─ sample "/Applications/Sonic Pi.app/Contents/Resources/etc/samples",
+             "drum_heavy_kick.flac", {rate: -1}
+ 
+{run: 1, time: 6.0}
+ └─ sample "/Applications/Sonic Pi.app/Contents/Resources/etc/samples",
+             "loop_amen.flac", {rate: -1}
+ 
+{run: 1, time: 8.0}
+ └─ sample "/Applications/Sonic Pi.app/Contents/Resources/etc/samples",
+             "drum_heavy_kick.flac", {rpitch: 5, rate: 1.3348}
+ 
+{run: 1, time: 10.0}
+ └─ sample "/Applications/Sonic Pi.app/Contents/Resources/etc/samples",
+             "loop_amen.flac", {rpitch: 5, rate: 1.3348}
+ 
+{run: 1, time: 12.0}
+ └─ sample "/Applications/Sonic Pi.app/Contents/Resources/etc/samples",
+             "drum_heavy_kick.flac", {beat_stretch: 4, rate: 0.1351}
+ 
+{run: 1, time: 14.0}
+ └─ sample "/Applications/Sonic Pi.app/Contents/Resources/etc/samples",
+             "loop_amen.flac", {beat_stretch: 4, rate: 0.8767}
+ 
+{run: 1, time: 16.0}
+ └─ sample "/Applications/Sonic Pi.app/Contents/Resources/etc/samples",
+             "drum_heavy_kick.flac", {rate: -0.0506, rpitch: -5, beat_stretch: 4}
+ 
+{run: 1, time: 18.0}
+ └─ sample "/Applications/Sonic Pi.app/Contents/Resources/etc/samples",
+             "loop_amen.flac", {rate: -0.3284, rpitch: -5, beat_stretch: 4}
+ 
+{run: 1, time: 20.0}
+ └─ sample "/Applications/Sonic Pi.app/Contents/Resources/etc/samples",
+             "drum_heavy_kick.flac", {attack: 0.5, decay: 0.25, sustain: 1, release: 0.25}
+ 
+{run: 1, time: 22.0}
+ └─ sample "/Applications/Sonic Pi.app/Contents/Resources/etc/samples",
+             "loop_amen.flac", {attack: 0.5, decay: 0.25, sustain: 1, release: 0.25}
+ 
+{run: 1, time: 24.0}
+ └─ sample "/Applications/Sonic Pi.app/Contents/Resources/etc/samples",
+             "drum_heavy_kick.flac", {lpf: 90}
+ 
+{run: 1, time: 26.0}
+ └─ sample "/Applications/Sonic Pi.app/Contents/Resources/etc/samples",
+             "loop_amen.flac", {lpf: 90}
+ 
+{run: 1, time: 28.0}
+ └─ sample "/Applications/Sonic Pi.app/Contents/Resources/etc/samples",
+             "drum_heavy_kick.flac", {hpf: 40}
+ 
+{run: 1, time: 30.0}
+ └─ sample "/Applications/Sonic Pi.app/Contents/Resources/etc/samples",
+             "loop_amen.flac", {hpf: 40}
+ 
+{run: 1, time: 32.0}
+ └─ sample "/Applications/Sonic Pi.app/Contents/Resources/etc/samples",
+             "drum_heavy_kick.flac", {start: 0.25, finish: 0.75}
+ 
+{run: 1, time: 34.0}
+ └─ sample "/Applications/Sonic Pi.app/Contents/Resources/etc/samples",
+             "loop_amen.flac", {start: 0.25, finish: 0.75}
+ 
+{run: 1, time: 36.0}
+ └─ sample "/Applications/Sonic Pi.app/Contents/Resources/etc/samples",
+             "drum_heavy_kick.flac", {start: 0.25, finish: 0.75, attack: 0.25, release: 0.25}
+ 
+{run: 1, time: 38.0}
+ └─ sample "/Applications/Sonic Pi.app/Contents/Resources/etc/samples",
+             "loop_amen.flac", {start: 0.25, finish: 0.75, attack: 0.25, release: 0.25}
+ 
+{run: 1, time: 40.0}
+ └─ sample "/Applications/Sonic Pi.app/Contents/Resources/etc/samples",
+             "drum_heavy_kick.flac", {start: 0.25, finish: 0.75, lpf: 90}
+ 
+{run: 1, time: 42.0}
+ └─ sample "/Applications/Sonic Pi.app/Contents/Resources/etc/samples",
+             "loop_amen.flac", {start: 0.25, finish: 0.75, lpf: 90}
+ 
+{run: 1, time: 44.0}
+ └─ sample "/Applications/Sonic Pi.app/Contents/Resources/etc/samples",
+             "drum_heavy_kick.flac", {start: 0.25, finish: 0.75, rate: -1}
+ 
+{run: 1, time: 46.0}
+ └─ sample "/Applications/Sonic Pi.app/Contents/Resources/etc/samples",
+             "loop_amen.flac", {start: 0.25, finish: 0.75, rate: -1}
+ 
+=> Completed run 1
+
+=> All runs completed
+
+=> Pausing SuperCollider Audio Server

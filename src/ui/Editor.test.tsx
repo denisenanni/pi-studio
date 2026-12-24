@@ -101,6 +101,14 @@ describe("S7: the pitch strip under each hit", () => {
     expect(sent().at(-1)!.pattern!.stepParams[4]).toEqual({ rpitch: 2 });
   });
 
+  it("a right-click on a hit's pitch does not start a drag", () => {
+    const { strip, sent } = mount();
+    fireEvent.pointerDown(strip, { button: 2, clientX: 5, clientY: 100 });   // step 0, right button
+    fireEvent.pointerMove(window, { clientX: 5, clientY: 60 });
+    fireEvent.pointerUp(window, { button: 2, clientX: 5, clientY: 60 });
+    expect(sent()).toHaveLength(0);
+  });
+
   it("double-clicking a hit's pitch resets it to 0 at once", () => {
     const { strip, sent } = mount();
     const hit = strip.querySelector<HTMLElement>('[data-step="4"]')!;

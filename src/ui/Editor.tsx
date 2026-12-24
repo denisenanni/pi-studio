@@ -528,6 +528,7 @@ function StepGrid({ project, pattern, track, onCommit, playhead, region }: {
             className="sx-steps-pitches"
             style={{ height: PITCH_H, width: p.steps * STEP - 4 }}
             onPointerDown={(e) => {
+              if (e.button !== 0) return;
               const r = pitchRef.current!.getBoundingClientRect();
               const s = Math.floor((e.clientX - r.left) / STEP);
               if (s < 0 || s >= p.steps || !p.activeSteps[s]) return;

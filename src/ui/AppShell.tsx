@@ -28,7 +28,7 @@ import { restartWithMessages } from "../engine/restart";
 import { useProjectStore } from "../project/store";
 import { usePlayback } from "../project/usePlayback";
 import { flushPendingEdits } from "../project/pendingEdits";
-import { isTypingTarget } from "./keyTarget";
+import { isHandleTarget, isTypingTarget } from "./keyTarget";
 import { CodeEditor } from "./CodeEditor";
 import { subscribePlaybackNotice } from "../engine/notice";
 import "./theme.css";
@@ -190,6 +190,8 @@ export function AppShell() {
         return;
       }
       if (isTypingTarget(e.target)) return;   // typing is text, not a shortcut or a note
+      // A focused handle takes its own plain keys (Space still plays); Cmd and Option shortcuts are the app's.
+      if (isHandleTarget(e.target) && !e.metaKey && !e.ctrlKey && !e.altKey && e.key !== " ") return;
       const k = e.key.toLowerCase();
       const sel = selection.regionIds;
       if (e.metaKey) {

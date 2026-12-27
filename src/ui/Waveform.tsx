@@ -6,6 +6,7 @@
 import { columnPeaks } from "../project/waveform";
 import type { RangeBand, Span, WindowState } from "../project/sampleWindow";
 import type { SampleWave } from "../engine/sampleAudio";
+import { WindowGrips, type WindowGripsProps } from "./WindowGrips";
 
 export type WaveView =
   | { kind: "engine" }
@@ -28,7 +29,7 @@ export function playLabel(s: WindowState): string {
   return `Plays ${reverse ? "backwards" : "forwards"}: ${pct(first)} → ${pct(last)}`;
 }
 
-export function Waveform({ view }: { view: WaveView }) {
+export function Waveform({ view, grips }: { view: WaveView; grips?: WindowGripsProps }) {
   if (view.kind === "engine") return <div className="sx-wave-msg">Waveform: the audio engine is not running.</div>;
   if (view.kind === "loading") return <div className="sx-wave-msg">Loading the waveform…</div>;
   if (view.kind === "error") return <div className="sx-wave-msg">Waveform unavailable: {view.message}.</div>;
@@ -50,7 +51,8 @@ export function Waveform({ view }: { view: WaveView }) {
   const locks = (["start", "finish"] as const).flatMap((k) => (state.lock[k] ? [`${k === "start" ? "Start" : "Finish"}: ${state.lock[k]}`] : []));
   return (
     <div className="sx-wave">
-      <svg viewBox={`0 0 ${COLS} ${H}`} preserveAspectRatio="none" role="img"
+      <div className="sx-wave-plot">
+      <svg viewBox={`0 0 ${COLS} ${H}`} preserveAspectRatio="none" role="img" style={{ pointerEvents: "none" }}
         aria-label={band ? "Waveform, Start and Finish as random ranges" : `Waveform, ${pct(state.start)} to ${pct(state.finish)}`}>
         {wave.peaks.map((p, ch) => {
           const cols = columnPeaks(p, COLS);
@@ -86,6 +88,8 @@ export function Waveform({ view }: { view: WaveView }) {
           </>
         )}
       </svg>
+      {grips && <WindowGrips {...grips} />}
+      </div>
       {playLabel(state) && <div className="sx-wave-label">{playLabel(state)}</div>}
       {locks.map((l) => <div key={l} className="sx-wave-lock">{l}</div>)}
       {state.notes.map((n) => <div key={n} className="sx-wave-note">{n}</div>)}

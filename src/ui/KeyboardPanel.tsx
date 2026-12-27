@@ -4,6 +4,7 @@
 
 import { memo, useEffect, useRef, useState } from "react";
 import { isDialogOpen } from "./Modal";
+import { isHandleTarget } from "./keyTarget";
 import { midiPlay } from "../engine/midi";
 import { useNoteHeld } from "./midiNotes";
 
@@ -64,6 +65,7 @@ export function KeyboardPanel({ targetName, armed }: { targetName: string | null
       const st = live.current;
       if (!st.typing || e.metaKey || e.ctrlKey || e.altKey) return;
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement || e.target instanceof HTMLTextAreaElement) return;
+      if (isHandleTarget(e.target)) return;   // a focused window handle takes its keys
       const k = e.key.toLowerCase();
       if (k in TYPING) {
         e.preventDefault(); e.stopImmediatePropagation();

@@ -3,6 +3,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { isDialogOpen } from "./Modal";
+import { isHandleTarget } from "./keyTarget";
 import type { Note, Pattern, Project, Region, Track } from "../project/types";
 import { newId } from "../project/types";
 import type { Action } from "../project/store";
@@ -251,6 +252,7 @@ function PianoRoll({ project, pattern, track, onCommit, playhead, region }: {
     const onKey = (e: KeyboardEvent) => {
       if (isDialogOpen()) return;   // a dialog is open: Delete and the arrows wait for it
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) return;
+      if (isHandleTarget(e.target)) return;   // a focused window handle takes its keys (Delete is not a note delete)
       const { selected: sel, pattern: pat, onCommit: commit } = live.current;
       const k = e.key.toLowerCase();
       if ((k === "backspace" || k === "delete") && sel.length) {

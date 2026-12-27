@@ -1,8 +1,10 @@
-import { useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import type { Action } from "../project/store";
 import type { Project, RrandRange, Track } from "../project/types";
 import { envelopeOf, filterOf, parseTyped, rateControl, rateValue, setEnvelope, setFilter, setPitch, setWindow, windowOf } from "../project/sampleRate";
 import { windowState } from "../project/sampleWindow";
+import { limitsOf, moveHandle, stepHandle, type Win } from "../project/windowHandles";
+import type { GripKey } from "./WindowGrips";
 import { getSample } from "../engine/client";
 import { stretchEnabled } from "../project/stretch";
 import { useSampleWave } from "./useSampleWave";
@@ -12,7 +14,63 @@ import { Waveform, type WaveView } from "./Waveform";
  *  replaces `params` as a whole). */
 export function SamplePanel({ track, project, dispatch }: { track: Track; project: Project; dispatch: (a: Action) => void }) {
   const { speed, reverse } = rateControl(track.params.rate);
-  const view = useWaveView(track, project);
+  // The window draft: the handle being dragged or held with a key. It is written once, when the drag or the key ends.
+  const [winDraftState, setWinDraftState] = useState<WindowDraft | null>(null);
+  const draftRef = useRef<WindowDraft | null>(null);
+  const trackRef = useRef(track);
+  trackRef.current = track;
+  const projectRef = useRef(project);
+  projectRef.current = project;
+  const alive = useRef(false);
+  useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
+  const setWinDraft = (d: WindowDraft | null) => { draftRef.current = d; setWinDraftState(d); };
+  // The boxes and the waveform show the draft while it is live; the song is unchanged until it is written.
+  const winDraft = liveDraft(track, project, winDraftState);
+  const shownTrack = winDraft ? { ...track, params: setWindow(track.params, winDraft.win) } : track;
+  const bounds = windowOf(shownTrack.params);
+  const view = useWaveView(shownTrack, project);
+  const lock = view.kind === "ready" ? view.state.lock : {};
+  const commitDraft = () => {
+    const t = trackRef.current;
+    const d = liveDraft(t, projectRef.current, draftRef.current);
+    setWinDraft(null);
+    if (!d || !alive.current) return;
+    const next = setWindow(t.params, { start: d.win.start, finish: d.win.finish });
+    if ([...new Set([...Object.keys(next), ...Object.keys(t.params)])].every((k) => next[k] === t.params[k])) return;
+    dispatch({ type: "updateTrack", trackId: t.id, patch: { params: next } });
+  };
+  const currentDraft = (): WindowDraft => {
+    const t = trackRef.current;
+    const w = windowOf(t.params);
+    return liveDraft(t, projectRef.current, draftRef.current) ?? { track: t, project: projectRef.current, win: w };
+  };
+  const grips = view.kind === "ready" ? {
+    start: bounds.start, finish: bounds.finish, locked: { start: !!lock.start, finish: !!lock.finish },
+    onDown: () => { setWinDraft(currentDraft()); },
+    // A move or a key repeat only continues a live draft: once a draft is dropped (undo, a track or sample change,
+    // Escape), nothing rebuilds it from the stored window.
+    onMove: (which: GripKey, fraction: number) => {
+      const d = liveDraft(trackRef.current, projectRef.current, draftRef.current);
+      if (d) setWinDraft({ ...d, win: moveHandle(d.win, which, fraction) });
+    },
+    onUp: () => { commitDraft(); },
+    onCancel: () => { setWinDraft(null); },
+    onKey: (which: GripKey, step: "forward" | "back" | "min" | "max", shift: boolean, repeat: boolean) => {
+      const live = liveDraft(trackRef.current, projectRef.current, draftRef.current);
+      if (!live && repeat) return;
+      const d = live ?? currentDraft();
+      const win: Win = step === "min" || step === "max"
+        ? moveHandle(d.win, which, limitsOf(d.win, which)[step])
+        : stepHandle(d.win, which, step === "forward" ? 1 : -1, shift ? 0.1 : 0.01);
+      setWinDraft({ ...d, win });
+    },
+    // A held key is written when it is released; a blur writes what is held. (The grips skip both during a drag.)
+    onKeyUp: () => { commitDraft(); },
+    onBlur: () => { commitDraft(); },
+  } : undefined;
+  // The wave left the ready state (a load, a restart): the handles are gone, so a draft cannot finish. Dropped.
+  const ready = view.kind === "ready";
+  useEffect(() => { if (!ready) setWinDraft(null); }, [ready]);
   // The Rate box keeps what is typed until it is committed (blur or Enter). Reverse needs that typed speed too.
   const [draft, setDraft] = useState<string | null>(null);
   // Only a change reaches the store: a no-op edit would be an undo step that changes nothing.
@@ -42,11 +100,10 @@ export function SamplePanel({ track, project, dispatch }: { track: Track; projec
     if (Number.isFinite(typed) || draft.trim() === "") write(Math.abs(typed), reverse);
     setDraft(null);
   };
-  const bounds = windowOf(track.params);
   const env = envelopeOf(track.params);
   return (
     <div className="sx-sample-panel">
-      <Waveform view={view} />
+      <Waveform view={view} grips={grips} />
       <div className="sx-sample-group">
         {track.rrandParams.rate ? (
           <RangeRow label="Rate" text={rangeText(track.rrandParams.rate, 1)} onRemove={() => removeRange("rate")} />
@@ -120,6 +177,15 @@ export function SamplePanel({ track, project, dispatch }: { track: Track; projec
       </div>
     </div>
   );
+}
+
+/** A window draft: the handle moved by a drag or a key. It stays live only while the song's track is the very object
+ *  it started from. Any change to the track (a write, an undo, a new sample, another track) makes a new object, so
+ *  the draft is dropped; the same window back after an undo does not revive it. */
+type WindowDraft = { track: Track; project: Project; win: Win };
+
+function liveDraft(t: Track, p: Project, d: WindowDraft | null): WindowDraft | null {
+  return d && d.track === t && d.project === p ? d : null;
 }
 
 /** A random range in the box's own units, low to high: "10–40" for a percentage box. */

@@ -39,6 +39,47 @@ describe("AppShell", () => {
     await waitFor(() => expect(tauri.callsTo("transport_play").length).toBeGreaterThan(0));
   });
 
+  it("space from a focused window handle still plays: the handle takes its own keys, not the transport's", async () => {
+    answerStartup();
+    render(<AppShell />);
+    const grip = document.createElement("div");
+    grip.className = "sx-wave-grip sx-wave-grip-start";
+    document.body.appendChild(grip);
+    fireEvent.keyDown(grip, { key: " " });
+    grip.remove();
+    await waitFor(() => expect(tauri.callsTo("transport_play").length).toBeGreaterThan(0));
+  });
+
+  it("a letter shortcut from a focused window handle does nothing; on the page it works", async () => {
+    answerStartup();
+    render(<AppShell />);
+    const cycle = () => document.querySelector("button[title='Cycle (C)']") as HTMLElement;
+    const before = cycle().classList.contains("on");
+    const grip = document.createElement("div");
+    grip.className = "sx-wave-grip sx-wave-grip-start";
+    document.body.appendChild(grip);
+    fireEvent.keyDown(grip, { key: "c" });
+    grip.remove();
+    await act(async () => { await new Promise((r) => setTimeout(r, 30)); });
+    expect(cycle().classList.contains("on")).toBe(before);
+    fireEvent.keyDown(document.body, { key: "c" });   // the control: the same key on the page flips cycle
+    await waitFor(() => expect(cycle().classList.contains("on")).toBe(!before));
+  });
+
+  it("Cmd+K from a focused window handle still opens the keyboard panel (only the plain keys are the handle's)", async () => {
+    answerStartup();
+    render(<AppShell />);
+    const shown = () => document.body.textContent?.includes("Letters play notes") ?? false;
+    expect(shown()).toBe(false);
+    const grip = document.createElement("div");
+    grip.className = "sx-wave-grip sx-wave-grip-start";
+    document.body.appendChild(grip);
+    fireEvent.keyDown(grip, { key: "k", metaKey: true });
+    grip.remove();
+    await act(async () => { await new Promise((r) => setTimeout(r, 30)); });
+    expect(shown()).toBe(true);
+  });
+
   it("a new code region opens in the code editor; undo from its text takes back the typed burst and keeps the region", async () => {
     answerStartup();
     render(<AppShell />);

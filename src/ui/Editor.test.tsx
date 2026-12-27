@@ -56,6 +56,19 @@ describe("piano roll: keys while a dialog is open", () => {
     expect(dispatch).toHaveBeenCalled();
   });
 
+  it("a focused window handle takes Delete: the selected notes stay", () => {
+    const dispatch = vi.fn();
+    selectFirstNote(dispatch);
+    const grip = document.createElement("div");
+    grip.className = "sx-wave-grip sx-wave-grip-finish";
+    document.body.appendChild(grip);
+    const before = dispatch.mock.calls.length;
+    fireEvent.keyDown(grip, { key: "Delete" });
+    fireEvent.keyDown(grip, { key: "Backspace" });
+    grip.remove();
+    expect(dispatch.mock.calls.length).toBe(before);
+  });
+
   it("with a dialog open, Delete leaves the notes alone", () => {
     const dispatch = vi.fn();
     const view = selectFirstNote(dispatch);

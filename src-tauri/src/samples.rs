@@ -19,8 +19,11 @@ use sha2::{Digest, Sha256};
 use crate::engine::wav;
 
 /// The formats PiStudio imports: what Sonic Pi 4.6.0 loads, and what the bundled scsynth and the webview
-/// both read with the same length and transient (TODO.md, task 0). MP3 is refused for now.
-pub const EXTENSIONS: &[&str] = &["wav", "wave", "aif", "aiff", "flac"];
+/// both read with the same length and transient (TODO.md, task 0).
+pub const EXTENSIONS: &[&str] = &["wav", "wave", "aif", "aiff", "flac", "mp3", "m4a"];
+/// Formats macOS decodes with afconvert into a 16-bit WAV before anything else is read. The original is never
+/// changed, and the sample is identified by the original's bytes.
+const CONVERTED: &[&str] = &["mp3", "m4a"];
 /// The longest sample: 5 minutes or 2^24 frames, whichever comes first.
 pub const MAX_SECONDS: f64 = 300.0;
 pub const MAX_FRAMES: u64 = 1 << 24;
@@ -58,6 +61,15 @@ pub struct ImportReport {
     pub entry: Entry,
     pub existing: bool,
     pub warnings: Vec<String>,
+}
+
+#[cfg(test)]
+impl Imported {
+    fn entry(&self) -> &Entry {
+        match self {
+            Imported::Added { entry, .. } | Imported::Existing { entry } => entry,
+        }
+    }
 }
 
 impl From<Imported> for ImportReport {
@@ -116,18 +128,19 @@ pub fn hash_of(id: &str) -> Option<&str> {
     ok.then_some(hash)
 }
 
-/// Refuses a file whose format PiStudio does not import, with the reason. MP3 gets its own message.
+/// Refuses a file whose format PiStudio does not import, with the reason.
 pub fn check_format(path: &Path) -> Result<(), String> {
     let name = file_name_of(path)?;
-    let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
-    if ext == "mp3" {
-        return Err(format!("{name}: MP3 is not supported yet. Export it as WAV or AIFF and import that."));
-    }
+    let ext = extension_of(path);
     if EXTENSIONS.contains(&ext.as_str()) {
         Ok(())
     } else {
-        Err(format!("{name}: PiStudio imports WAV, AIFF and FLAC files"))
+        Err(format!("{name}: PiStudio imports WAV, AIFF, FLAC, MP3 and M4A files"))
     }
+}
+
+fn extension_of(path: &Path) -> String {
+    path.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase()
 }
 
 /// Refuses a sample the players cannot play as the song expects: no audio, more than two channels, or
@@ -191,8 +204,45 @@ fn header(path: &Path, name: &str) -> Result<(Option<Facts>, Vec<String>), Strin
     }
 }
 
+/// How long a conversion may take before it is stopped (a 5-minute file takes seconds).
+const CONVERT_LIMIT: std::time::Duration = std::time::Duration::from_secs(120);
+
+/// Turns `src` into a 16-bit WAV at `out` with macOS's afconvert (it decodes MP3 and AAC).
+fn afconvert(src: &Path, name: &str, out: &Path) -> Result<(), String> {
+    afconvert_with(Path::new("/usr/bin/afconvert"), src, name, out, CONVERT_LIMIT)
+}
+
+/// The conversion with its program and deadline given: a program that cannot start is reported as such, a file it
+/// cannot read is refused by name, and one that runs past the deadline is stopped.
+fn afconvert_with(program: &Path, src: &Path, name: &str, out: &Path, limit: std::time::Duration) -> Result<(), String> {
+    let mut child = std::process::Command::new(program)
+        .args(["-f", "WAVE", "-d", "LEI16"])
+        .arg(src)
+        .arg(out)
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+        .map_err(|e| format!("{name}: could not start afconvert ({e}); conversion needs macOS"))?;
+    let deadline = std::time::Instant::now() + limit;
+    loop {
+        match child.try_wait() {
+            Ok(Some(st)) if st.success() && out.is_file() => return Ok(()),
+            Ok(Some(_)) | Err(_) => {
+                return Err(format!("{name}: could not read this file as audio, so it cannot be converted to WAV"));
+            }
+            Ok(None) if std::time::Instant::now() >= deadline => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return Err(format!("{name}: the conversion took too long and was stopped"));
+            }
+            Ok(None) => std::thread::sleep(std::time::Duration::from_millis(20)),
+        }
+    }
+}
+
 fn wav_facts(path: &Path, name: &str) -> Result<(Option<Facts>, Vec<String>), String> {
-    let info = wav::info(path).map_err(|e| format!("{name}: {e}"))?;
+    // The reader names the file by its full path: say the name instead (a converted file's path is temporary).
+    let info = wav::info(path).map_err(|e| format!("{name}: {}", e.to_string().replace(&path.display().to_string(), name)))?;
     let facts = Facts { channels: info.channels, frames: info.frames(), sample_rate: info.sample_rate };
     let mut warnings = Vec::new();
     if info.claimed_data_bytes > info.data_bytes {
@@ -311,30 +361,69 @@ impl Library {
     pub fn import(&self, src: &Path) -> Result<Imported, String> {
         check_format(src)?;
         let name = file_name_of(src)?;
-        // What the file is, before anything in the library is touched: a refused file writes nothing.
-        let (facts, warnings) = header(src, &name)?;
-        if let Some(f) = &facts {
-            check_limits(&name, f)?;
+        if !CONVERTED.contains(&extension_of(src).as_str()) {
+            return self.add(src, &name, &name, None);
         }
-        let (hash, bytes) = hash_file(src).map_err(|e| format!("{name}: {e}"))?;
+        // The same original again: the sample it made is selected, and nothing is converted.
+        let (source_hash, _) = hash_file(src).map_err(|e| format!("{name}: {e}"))?;
+        if let Some(entry) = self.present(&source_hash)? {
+            return Ok(Imported::Existing { entry });
+        }
+        let work = self.root.join(STAGING).join(unique_name("convert"));
+        fs::create_dir_all(&work).map_err(|e| format!("{name}: {e}"))?;
+        let stored = format!("{}.wav", Path::new(&name).file_stem().and_then(|s| s.to_str()).unwrap_or(&name));
+        let out = afconvert(src, &name, &work.join(&stored)).and_then(|()| self.add(&work.join(&stored), &name, &stored, Some(&source_hash)));
+        let _ = fs::remove_dir_all(&work);
+        // The shared staging folder goes only under the lock, so another import cannot be between creating it and
+        // its own subfolder (remove_dir fails, harmlessly, while anything is inside).
+        {
+            let _guard = self.lock.lock().unwrap_or_else(|e| e.into_inner());
+            let _ = fs::remove_dir(self.root.join(STAGING));
+        }
+        out
+    }
+
+    /// The sample for this original file, if it is listed and its file is in the library.
+    fn present(&self, source_hash: &str) -> Result<Option<Entry>, String> {
+        let _guard = self.lock.lock().unwrap_or_else(|e| e.into_inner());
+        // No index yet means nothing is listed: a refused file must not create one (load_index would).
+        if !self.root.join(INDEX).is_file() {
+            return Ok(None);
+        }
+        let id = id_of(source_hash);
+        let index = self.load_index()?;
+        Ok(index.into_iter().find(|e| e.id == id).filter(|e| self.root.join(source_hash).join(&e.file_name).is_file()))
+    }
+
+    /// Stores `work` (a file PiStudio can read) as a sample. `display` is the name the user knows the file by;
+    /// `stored` is the name it keeps; `identity` is the hash of the original when `work` was converted from it.
+    fn add(&self, work: &Path, display: &str, stored: &str, identity: Option<&str>) -> Result<Imported, String> {
+        let name = display;
+        // What the file is, before anything in the library is touched: a refused file stores nothing.
+        let (facts, warnings) = header(work, display)?;
+        if let Some(f) = &facts {
+            check_limits(name, f)?;
+        }
+        let (content, bytes) = hash_file(work).map_err(|e| format!("{name}: {e}"))?;
+        let hash = identity.map_or_else(|| content.clone(), str::to_owned);
         let _guard = self.lock.lock().unwrap_or_else(|e| e.into_inner());
         let mut index = self.load_index()?;
         let id = id_of(&hash);
         let dir = self.root.join(&hash);
         let known = index.iter().find(|e| e.id == id).cloned();
         // The name the library keeps: the sample's own, or this file's.
-        let file_name = known.as_ref().map_or_else(|| name.clone(), |e| e.file_name.clone());
+        let file_name = known.as_ref().map_or_else(|| stored.to_string(), |e| e.file_name.clone());
         if let Some(entry) = known.as_ref().filter(|_| dir.join(&file_name).is_file()) {
             return Ok(Imported::Existing { entry: entry.clone() });
         }
         // A folder that already holds this content (left by a failed index write) is adopted.
-        let adopt = dir.join(&file_name).is_file() && hash_file(&dir.join(&file_name)).map(|(h, _)| h == hash).unwrap_or(false);
+        let adopt = dir.join(&file_name).is_file() && hash_file(&dir.join(&file_name)).map(|(h, _)| h == content).unwrap_or(false);
         if !adopt {
             fs::create_dir_all(self.root.join(STAGING)).map_err(|e| format!("{name}: {e}"))?;
             let staging = self.root.join(STAGING).join(unique_name("import"));
             let placed = (|| {
                 fs::create_dir(&staging).map_err(|e| format!("{name}: {e}"))?;
-                copy_verified(src, &staging.join(&file_name), &hash)?;
+                copy_verified(work, &staging.join(&file_name), &content)?;
                 if dir.exists() {
                     // Whatever is there has no readable copy of this sample: it is replaced.
                     fs::remove_dir_all(&dir).map_err(|e| format!("{name}: {e}"))?;
@@ -718,13 +807,92 @@ mod tests {
         assert_eq!(kept, 2, "{:?}", folders(lib.root()));
     }
 
+    /// Apple's afconvert is on every Mac; the conversion tests need it and are skipped elsewhere.
+    fn afconvert_here() -> bool {
+        Path::new("/usr/bin/afconvert").is_file()
+    }
+
+    /// Makes `out` from `wav` with afconvert and the given arguments (the formats are the test's own).
+    fn afconvert_to(wav: &Path, out: &Path, args: &[&str]) {
+        let st = std::process::Command::new("/usr/bin/afconvert").args(args).arg(wav).arg(out).status().unwrap();
+        assert!(st.success(), "afconvert failed");
+    }
+
     #[test]
-    fn mp3_is_refused_with_a_suggestion_to_use_wav() {
+    fn an_m4a_is_converted_to_a_wav_and_imported_and_the_original_is_untouched() {
+        if !afconvert_here() { return; }
+        let dir = temp_dir("m4a");
+        let lib = Library::new(dir.join("lib"));
+        let wav = write(&dir, "src.wav", &wav_bytes(2, 44100, 44100, None));
+        let m4a = dir.join("Loop one.m4a");
+        afconvert_to(&wav, &m4a, &["-f", "m4af", "-d", "aac"]);
+        let before = fs::read(&m4a).unwrap();
+        let Imported::Added { entry, .. } = lib.import(&m4a).unwrap() else { panic!("expected an added sample") };
+        assert_eq!(fs::read(&m4a).unwrap(), before, "the original must not change");
+        assert!(entry.file_name.ends_with(".wav"), "{}", entry.file_name);
+        let f = entry.facts.expect("a converted sample has facts");
+        assert_eq!((f.channels, f.sample_rate), (2, 44100));
+        assert!((f.frames as i64 - 44100).abs() < 4096, "{}", f.frames);
+        assert!(lib.path_of(&entry.id).unwrap().is_file());
+    }
+
+    #[test]
+    fn the_same_m4a_again_selects_the_first_sample_and_stores_nothing_new() {
+        if !afconvert_here() { return; }
+        let dir = temp_dir("m4a-again");
+        let lib = Library::new(dir.join("lib"));
+        let wav = write(&dir, "src.wav", &wav_bytes(1, 8000, 8000, None));
+        let m4a = dir.join("Again.m4a");
+        afconvert_to(&wav, &m4a, &["-f", "m4af", "-d", "aac"]);
+        let first = lib.import(&m4a).unwrap();
+        let folders_after_first = folders(lib.root());
+        let second = lib.import(&m4a).unwrap();
+        assert!(matches!(second, Imported::Existing { .. }));
+        assert_eq!(second.entry().id, first.entry().id);
+        assert_eq!(folders(lib.root()), folders_after_first, "nothing new is stored");
+        assert!(folders(&lib.root().join(STAGING)).is_empty(), "no conversion is left in staging");
+    }
+
+    #[test]
+    fn an_m4a_over_the_length_limit_is_refused_after_conversion_and_nothing_is_stored() {
+        if !afconvert_here() { return; }
+        let dir = temp_dir("m4a-long");
+        let lib = Library::new(dir.join("lib"));
+        // 301 seconds at 16 kHz mono: over the five-minute limit, which is checked on the converted WAV.
+        let wav = write(&dir, "long.wav", &wav_bytes(1, 16000 * 301, 16000, None));
+        let m4a = dir.join("Long.m4a");
+        afconvert_to(&wav, &m4a, &["-f", "m4af", "-d", "aac"]);
+        let err = lib.import(&m4a).unwrap_err();
+        assert!(err.contains("Long.m4a") && err.contains("5 minutes"), "{err}");
+        assert!(folders(lib.root()).is_empty());
+        assert!(folders(&lib.root().join(STAGING)).is_empty(), "the conversion is removed");
+    }
+
+    #[test]
+    fn a_file_afconvert_cannot_read_is_refused_by_name_and_nothing_is_stored() {
+        if !afconvert_here() { return; }
+        let dir = temp_dir("mp3-bad");
+        let lib = Library::new(dir.join("lib"));
+        let err = lib.import(&write(&dir, "loop.mp3", b"not really an mp3")).unwrap_err();
+        assert!(err.contains("loop.mp3") && err.contains("could not"), "{err}");
+        assert!(folders(lib.root()).is_empty(), "{:?}", folders(lib.root()));
+        assert!(folders(&lib.root().join(STAGING)).is_empty(), "the conversion is removed");
+    }
+
+    /// An MP3 is not generated here (no encoder on the Mac). Point PISTUDIO_TEST_MP3 at any MP3 to run it; it is
+    /// read in place and never copied into the repo.
+    #[test]
+    fn an_mp3_is_converted_and_imported_when_a_test_file_is_given() {
+        let Ok(src) = std::env::var("PISTUDIO_TEST_MP3") else { return };
+        if !afconvert_here() { return; }
         let dir = temp_dir("mp3");
         let lib = Library::new(dir.join("lib"));
-        let err = lib.import(&write(&dir, "loop.mp3", b"ID3")).unwrap_err();
-        assert!(err.contains("MP3") && err.contains("WAV"), "{err}");
-        assert!(folders(lib.root()).is_empty());
+        let src = PathBuf::from(src);
+        let before = fs::read(&src).unwrap();
+        let Imported::Added { entry, .. } = lib.import(&src).unwrap() else { panic!("expected an added sample") };
+        assert_eq!(fs::read(&src).unwrap(), before, "the original must not change");
+        assert!(entry.file_name.ends_with(".wav"));
+        assert!(entry.facts.expect("facts").frames > 0);
     }
 
     #[test]
@@ -732,7 +900,7 @@ mod tests {
         let dir = temp_dir("fmt");
         let lib = Library::new(dir.join("lib"));
         let err = lib.import(&write(&dir, "notes.txt", b"hello")).unwrap_err();
-        assert!(err.contains("notes.txt") && err.contains("WAV, AIFF and FLAC"), "{err}");
+        assert!(err.contains("notes.txt") && err.contains("WAV, AIFF, FLAC, MP3 and M4A"), "{err}");
     }
 
     #[test]
@@ -911,5 +1079,95 @@ mod tests {
         assert_eq!(hash_of("bd_haus"), None);
         assert_eq!(hash_of("user:../../etc"), None);
         assert_eq!(hash_of(&format!("user:{}", "AB".repeat(32))), None, "upper-case hex is not a folder name");
+    }
+
+    /// A converter script: it sleeps `secs`, then copies its source (the fifth argument) to its output (sixth).
+    fn slow_converter(dir: &Path, secs: &str) -> PathBuf {
+        let p = dir.join("afconvert-fake");
+        fs::write(&p, format!("#!/bin/sh\nsleep {secs}\ncp \"$5\" \"$6\"\n")).unwrap();
+        fs::set_permissions(&p, fs::Permissions::from_mode(0o755)).unwrap();
+        p
+    }
+
+    #[test]
+    fn a_converter_that_never_answers_is_stopped_at_the_limit_and_named() {
+        let dir = temp_dir("convert-hang");
+        let src = write(&dir, "Hang.mp3", b"x");
+        let out = dir.join("Hang.wav");
+        let prog = slow_converter(&dir, "30");
+        let started = std::time::Instant::now();
+        let err = afconvert_with(&prog, &src, "Hang.mp3", &out, std::time::Duration::from_millis(300)).unwrap_err();
+        assert!(err.contains("Hang.mp3") && err.contains("too long"), "{err}");
+        assert!(started.elapsed() < std::time::Duration::from_secs(10), "waited {:?}", started.elapsed());
+        assert!(!out.exists());
+    }
+
+    #[test]
+    fn a_converter_that_answers_late_within_the_limit_still_converts() {
+        let dir = temp_dir("convert-late");
+        let src = write(&dir, "Late.mp3", &wav_bytes(1, 800, 8000, None));
+        let out = dir.join("Late.wav");
+        let prog = slow_converter(&dir, "0.3");
+        afconvert_with(&prog, &src, "Late.mp3", &out, std::time::Duration::from_secs(10)).unwrap();
+        assert!(out.is_file());
+    }
+
+    #[test]
+    fn a_converter_that_cannot_start_says_so_instead_of_blaming_the_file() {
+        let dir = temp_dir("convert-missing");
+        let src = write(&dir, "Ok.m4a", b"x");
+        let err = afconvert_with(&dir.join("no-such-program"), &src, "Ok.m4a", &dir.join("Ok.wav"), std::time::Duration::from_secs(5)).unwrap_err();
+        assert!(err.contains("could not start") && err.contains("Ok.m4a"), "{err}");
+    }
+
+    #[test]
+    fn a_converted_sample_names_the_file_the_user_picked_in_its_errors() {
+        let dir = temp_dir("header-name");
+        let lib = Library::new(dir.join("lib"));
+        // A file called .wav that is not one: the error must name the file the user picked (Loop.m4a),
+        // not the converted name (Loop.wav).
+        let work = write(&dir, "Loop.wav", b"not a wav");
+        let err = lib.add(&work, "Loop.m4a", "Loop.wav", None).unwrap_err();
+        assert!(err.starts_with("Loop.m4a:") && !err.contains("pistudio-samples") && !err.contains("Loop.wav"), "{err}");
+        assert!(folders(lib.root()).is_empty());
+    }
+
+    #[test]
+    fn an_mp3_name_takes_the_conversion_path_whatever_the_bytes() {
+        if !afconvert_here() { return; }
+        let dir = temp_dir("mp3-name");
+        let lib = Library::new(dir.join("lib"));
+        let wav = write(&dir, "src.wav", &wav_bytes(1, 8000, 8000, None));
+        let m4a = dir.join("named.m4a");
+        afconvert_to(&wav, &m4a, &["-f", "m4af", "-d", "aac"]);
+        // The same AAC bytes under an .mp3 name: the importer must convert them (the stored name ends .wav).
+        let mp3 = dir.join("named.mp3");
+        fs::copy(&m4a, &mp3).unwrap();
+        let entry = lib.import(&mp3).unwrap().entry().clone();
+        assert!(entry.file_name.ends_with(".wav"), "{}", entry.file_name);
+    }
+
+    #[test]
+    fn concurrent_imports_of_a_converted_and_a_plain_file_both_succeed() {
+        if !afconvert_here() { return; }
+        let dir = temp_dir("race");
+        let lib = std::sync::Arc::new(Library::new(dir.join("lib")));
+        let wav = write(&dir, "race.wav", &wav_bytes(1, 800, 8000, None));
+        let m4a = dir.join("Race.m4a");
+        afconvert_to(&wav, &m4a, &["-f", "m4af", "-d", "aac"]);
+        for round in 0..10 {
+            let plain = write(&dir, &format!("plain{round}.wav"), &wav_bytes(1, 800, 8000 + round, None));
+            let (a, b) = (lib.clone(), lib.clone());
+            let converted = m4a.clone();
+            let t1 = std::thread::spawn(move || a.import(&converted));
+            let t2 = std::thread::spawn(move || b.import(&plain));
+            t1.join().unwrap().expect("the converted import");
+            t2.join().unwrap().expect("the plain import");
+        }
+    }
+
+    #[test]
+    fn the_picker_list_is_the_importers_list() {
+        assert_eq!(EXTENSIONS, &["wav", "wave", "aif", "aiff", "flac", "mp3", "m4a"]);
     }
 }

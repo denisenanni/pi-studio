@@ -22,7 +22,7 @@ import { deleteSample, importSample, librarySamples, refreshLibrary, renameSampl
 import { forgetUserSample } from "../engine/userSamples";
 import { stopLibraryPreview } from "../engine/preview";
 import { confirmAndDelete, openSongName, refreshSampleNames, songsUsing } from "./libraryActions";
-import { importErrorText } from "./importText";
+import { AUDIO_EXTENSIONS, importErrorText } from "./importText";
 import { exportRbFlow, exportWithWarning } from "./exportFlows";
 import { randomTable } from "../code/randomTable";
 import { flushPendingEdits } from "./pendingEdits";
@@ -414,7 +414,7 @@ export function useDocument(opts: {
     const picked = await open({
       title: "Import Audio File",
       multiple: true,
-      filters: [{ name: "Audio file", extensions: ["wav", "wave", "aif", "aiff", "flac"] }],
+      filters: [{ name: "Audio file", extensions: [...AUDIO_EXTENSIONS] }],
     });
     const paths = Array.isArray(picked) ? picked : typeof picked === "string" ? [picked] : [];
     await importPaths(paths);

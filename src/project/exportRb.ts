@@ -15,7 +15,7 @@ import { dbToAmp, isAudible } from "../engine/mixer";
 import { sampleOptions } from "./sampleControls";
 import { codeRbForSong, type CodeRbResult } from "./codeRb";
 import type { TableState } from "../code/randomTable";
-import type { Note, Pattern, Project, Region, RrandRange, Track, TrackFx } from "./types";
+import { isUserSample, sampleLabel, type Note, type Pattern, type Project, type Region, type RrandRange, type Track, type TrackFx } from "./types";
 
 const NOTE_NAMES = ["c", "cs", "d", "ds", "e", "f", "fs", "g", "gs", "a", "as", "b"];
 const EPS = 1e-6;
@@ -25,6 +25,14 @@ const noteSym = (midi: number) => (Number.isInteger(midi) && midi >= 12 ? `:${NO
 // A negative bound is kept as it is: sustain -1 means auto and is not a time.
 const rr = ([lo, hi]: RrandRange, scale = 1) => `rrand(${num(lo < 0 ? lo : lo * scale)}, ${num(hi < 0 ? hi : hi * scale)})`;
 const sym = (s: string) => (/^[a-z_][a-z0-9_]*$/.test(s) ? `:${s}` : `"${s.replace(/"/g, '\\"')}"`);
+
+/** A Ruby string that reads back as the same text: single quotes, with only \\ and ' escaped (no #{} interpolation). */
+export function rbString(s: string): string {
+  return `'${s.replace(/\\/g, "\\\\").replace(/'/g, "\\'")}'`;
+}
+
+/** Where each imported sample's file is, by id: the library file the sample plays (also the converted WAV of an MP3). */
+export type SamplePaths = ReadonlyMap<string, string>;
 const comment = (s: string) => s.replace(/[\r\n]+/g, " ");
 
 type Opts = Record<string, string>; // option name → Ruby expression
@@ -78,7 +86,7 @@ function noteLine(t: Track, n: Note, durBeats: number): string {
 
 const SAMPLE_SECONDS = ["attack", "decay", "sustain", "release"];
 
-function hitLine(t: Track, p: Pattern, step: number, project: Project): string {
+function hitLine(t: Track, p: Pattern, step: number, project: Project, paths: SamplePaths): string {
   // The same options the engine's values come from (sampleOptions): defaults left out, rpitch summed.
   const raw = sampleOptions(t, p, p.stepParams[step] ?? {}, project);
   const o: Opts = {};
@@ -93,7 +101,10 @@ function hitLine(t: Track, p: Pattern, step: number, project: Project): string {
     o[k] = k === "rate" && reversed ? `-${rr(v)}` : SAMPLE_SECONDS.includes(k) ? rr(v, toSeconds) : rr(v);
   }
   const rest = optsStr(o);
-  return `sample ${sym(t.sample)}${rest ? `, ${rest}` : ""}`;
+  // A user sample plays its library file; a bundled one is named by its symbol.
+  const file = paths.get(t.sample);
+  const ref = isUserSample(t.sample) && file !== undefined ? rbString(file) : sym(t.sample);
+  return `sample ${ref}${rest ? `, ${rest}` : ""}`;
 }
 
 // ── Regions ─────────────────────────────────────────────────────────────────
@@ -103,7 +114,7 @@ function hitLine(t: Track, p: Pattern, step: number, project: Project): string {
  * Times are relative to `t0Step`; notes are cut at `cutBeat` (relative to t0Step). Ends with a
  * sleep up to the window end so consecutive windows line up.
  */
-function windowLines(t: Track, p: Pattern, project: Project, kFrom: number, kTo: number, t0Step: number, cutBeat: number): string[] {
+function windowLines(t: Track, p: Pattern, project: Project, kFrom: number, kTo: number, t0Step: number, cutBeat: number, paths: SamplePaths): string[] {
   const beatsPerBar = project.timeSignature[0];
   const stepBeats = (p.bars * beatsPerBar) / p.steps;
   const lines: string[] = [];
@@ -125,7 +136,7 @@ function windowLines(t: Track, p: Pattern, project: Project, kFrom: number, kTo:
         if (dur > EPS) events.push(noteLine(t, n, dur));
       }
     } else if (p.activeSteps[local]) {
-      events.push(hitLine(t, p, local, project));
+      events.push(hitLine(t, p, local, project, paths));
     }
     if (events.length) { sleepTo(at); lines.push(...events); }
   }
@@ -133,7 +144,7 @@ function windowLines(t: Track, p: Pattern, project: Project, kFrom: number, kTo:
   return lines;
 }
 
-function regionLines(t: Track, r: Region, project: Project): string[] {
+function regionLines(t: Track, r: Region, project: Project, paths: SamplePaths): string[] {
   const p = r.pattern;
   const stepsPerBar = p.steps / p.bars;
   const offSteps = (r.patternOffset ?? 0) * stepsPerBar;
@@ -148,14 +159,14 @@ function regionLines(t: Track, r: Region, project: Project): string[] {
   if (exact && crossesPassEnd) passes -= 1; // last pass must cut notes at the region end → written out
 
   if (passes > 0) {
-    const body = windowLines(t, p, project, 0, p.steps, 0, Infinity);
+    const body = windowLines(t, p, project, 0, p.steps, 0, Infinity, paths);
     if (passes === 1) lines.push(...body);
     else lines.push(`${passes}.times do`, ...body.map((l) => `  ${l}`), "end");
   }
   const restFrom = offSteps + passes * p.steps;
   const restTo = offSteps + lenSteps;
   if (restTo - restFrom > EPS) {
-    lines.push(...windowLines(t, p, project, restFrom, restTo, offSteps, lenBeats));
+    lines.push(...windowLines(t, p, project, restFrom, restTo, offSteps, lenBeats, paths));
   }
   // Trailing sleeps aren't needed at the end of a thread.
   while (lines.length && lines[lines.length - 1].startsWith("sleep ")) lines.pop();
@@ -179,10 +190,10 @@ const barLabel = (r: Region) => {
   return Number.isInteger(r.lengthBars) && r.lengthBars === 1 ? `bar ${num(a)}` : `bars ${num(a)}–${num(b)}`;
 };
 
-function trackBlock(t: Track, project: Project, results: Map<string, CodeRbResult>): string[] {
+function trackBlock(t: Track, project: Project, results: Map<string, CodeRbResult>, paths: SamplePaths): string[] {
   const beatsPerBar = project.timeSignature[0];
   const regions = project.regions.filter((r) => r.trackId === t.id).sort((a, b) => a.startBar - b.startBar);
-  const instrument = t.kind === "synth" ? `synth :${t.synth}` : `sample :${t.sample}`;
+  const instrument = t.kind === "synth" ? `synth :${t.synth}` : isUserSample(t.sample) ? `sample ${comment(sampleLabel(project, t.sample))}` : `sample :${t.sample}`;
   const out: string[] = [`# ── ${comment(t.name)} (${instrument}) ──`];
   if (!regions.length) return [...out, "# (no regions)", ""];
 
@@ -199,7 +210,7 @@ function trackBlock(t: Track, project: Project, results: Map<string, CodeRbResul
       }
       lines = res.lines;
     } else {
-      lines = regionLines(t, r, project);
+      lines = regionLines(t, r, project, paths);
     }
     if (!lines.length) continue;
     const start = r.startBar * beatsPerBar;
@@ -244,13 +255,13 @@ export function checkCodeForRb(project: Project, table: TableState): { refusals:
 }
 
 /** The Sonic Pi program for the song. `table` is the random table's state (code that draws numbers needs it). */
-export function exportRb(project: Project, table: TableState = { status: "idle" }): string {
+export function exportRb(project: Project, table: TableState = { status: "idle" }, paths: SamplePaths = new Map()): string {
   const { audible, silent } = audibleTracks(project);
   const endBar = Math.max(0, ...project.regions.filter((r) => audible.some((t) => t.id === r.trackId)).map((r) => r.startBar + r.lengthBars));
   const results = codeRbForSong(project, table);
 
   let body: string[] = [];
-  for (const t of audible) body.push(...trackBlock(t, project, results));
+  for (const t of audible) body.push(...trackBlock(t, project, results, paths));
   while (body.length && body[body.length - 1] === "") body.pop();
 
   const masterDb = project.masterDb ?? 0;
@@ -265,6 +276,8 @@ export function exportRb(project: Project, table: TableState = { status: "idle" 
     `# ${project.bpm} BPM · ${num_}/${den} · ${project.key.root} ${project.key.scale} · ${num(endBar)} bars`,
     "# Each region runs in its own thread, starting at its position on the timeline (in beats).",
     ...(silent.length ? [`# Left out (muted / not soloed): ${silent.map((t) => comment(t.name)).join(", ")}`] : []),
+    ...(audible.some((t) => t.kind === "sample" && isUserSample(t.sample))
+      ? ["# Some sample lines play files on this Mac (their full paths are below): this song only runs on this Mac."] : []),
     "",
     `use_bpm ${num(project.bpm)}`,
     "",

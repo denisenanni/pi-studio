@@ -15,7 +15,7 @@ import { createOpenRequests, type OpenRequests } from "./openRequests";
 import { restartWithMessages } from "../engine/restart";
 import { exportMidi, importMidi } from "./midiFile";
 import { bounceBusy, bounceNotices, bounceStart, transportStop } from "../engine/transport";
-import { freeUserSamples, hasUserSamples } from "../engine/userSamples";
+import { freeUserSamples, hasUserSamples, samplePath } from "../engine/userSamples";
 import { confirmContinue } from "./warnings";
 import { appAsk, askDialog } from "../ui/dialogs";
 import { deleteSample, importSample, librarySamples, refreshLibrary, renameSample, selectLibrarySample, type LibrarySample } from "../engine/libraryApi";
@@ -203,6 +203,11 @@ export function useDocument(opts: {
       project: live.current.project,
       table: randomTable.current,
       ask: appAsk,
+      samplePaths: async (ids) => {
+        const out = new Map<string, string | null>();
+        for (const id of ids) out.set(id, await samplePath(id).catch(() => null));
+        return out;
+      },
       pickPath: () => save({ title: "Export as Sonic Pi Code", defaultPath: `${baseName()}.rb`, filters: [{ name: "Sonic Pi code", extensions: ["rb"] }] }),
       write: (target, text) => invoke("save_text_file", { path: target, contents: text }),
       onMessage: (text, error) => live.current.onMessage(text, error),

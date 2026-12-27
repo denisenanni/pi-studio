@@ -19,7 +19,7 @@ describe("loadSampleAudio", () => {
     const d = deps();
     const out = await loadSampleAudio("loop_amen", d);
     expect(d.read).toHaveBeenCalledWith(`${DIR}/loop_amen.flac`);
-    expect(out.sampleRate).toBe(44100);
+    expect(out.duration).toBeCloseTo(4 / 44100, 9);
   });
 
   it("an unknown sample name is refused without reading anything", async () => {

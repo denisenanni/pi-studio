@@ -9,8 +9,8 @@ import { bucketPeaks, type Peaks } from "../project/waveform";
 export type Decoded = { channels: Float32Array[]; sampleRate: number; duration: number };
 export type Decoder = (bytes: ArrayBuffer) => Promise<Decoded>;
 /** What the Inspector draws from: peaks per channel at PEAK_BUCKETS, and the sample's shape. */
-export type SampleWave = { sampleRate: number; duration: number; channels: number; peaks: Peaks[] };
-/** Buckets per channel kept for drawing. Coarser views merge neighbouring buckets (min of mins, max of maxes). */
+export type SampleWave = { duration: number; channels: number; peaks: Peaks[] };
+/** Buckets per channel kept for drawing. */
 export const PEAK_BUCKETS = 512;
 
 /** How long a load may take before it counts as failed. A late answer after that is ignored. */
@@ -36,14 +36,13 @@ async function readBundled(path: string): Promise<Uint8Array> {
 /** The part of a decoded sample that is kept: its shape and its peaks. */
 export function summarize(d: Decoded): SampleWave {
   return {
-    sampleRate: d.sampleRate,
     duration: d.duration,
     channels: d.channels.length,
     peaks: d.channels.map((c) => bucketPeaks(c, PEAK_BUCKETS)),
   };
 }
 
-/** Decodes with the webview's audio decoder. The output rate is the decoder's, so duration is kept, not frames. */
+/** Decodes with the webview's audio decoder. The decoder resamples to 44.1 kHz, so the duration is kept, not the frame count. */
 export async function decodeInWebview(bytes: ArrayBuffer): Promise<Decoded> {
   const ctx = new OfflineAudioContext(1, 1, 44100);
   const buf = await ctx.decodeAudioData(bytes);
@@ -65,7 +64,9 @@ export function loadSampleAudio(name: string, deps: SampleAudioDeps): Promise<Sa
   const timeout = new Promise<never>((_, reject) => {
     timer = setTimeout(() => reject(new Error(`${name}: loading took more than ${ms / 1000} s`)), ms);
   });
-  const load = Promise.race([read(path).then((b) => decode(b.slice().buffer)).then(summarize), timeout]).finally(() => clearTimeout(timer));
+  // The bytes are handed over without a copy when the view covers its whole buffer (the read makes one).
+  const whole = (b: Uint8Array) => (b.byteOffset === 0 && b.byteLength === b.buffer.byteLength ? b.buffer : b.slice().buffer) as ArrayBuffer;
+  const load = Promise.race([read(path).then((b) => decode(whole(b))).then(summarize), timeout]).finally(() => clearTimeout(timer));
   cache.set(path, load);
   // A failure is not kept: the next call starts a new load.
   load.catch(() => { if (cache.get(path) === load) cache.delete(path); });

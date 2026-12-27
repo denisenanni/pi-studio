@@ -32,6 +32,12 @@ export function isSampleReady(id: string): boolean {
 }
 
 /** Why a user sample is not playing, or null when it is ready. */
+/** Why a sample failed to load (its message), or null when it did not fail. Loading or not yet loaded is not a failure. */
+export function sampleFailure(id: string): string | null {
+  const e = entries.get(id);
+  return e?.status === "failed" ? e.message : null;
+}
+
 export function sampleProblem(id: string): string | null {
   const e = entries.get(id);
   if (e?.status === "ready") return null;

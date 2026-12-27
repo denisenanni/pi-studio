@@ -1,4 +1,7 @@
-import { memo, useEffect, useRef, useState, type ReactElement } from "react";
+import { memo, useEffect, useReducer, useRef, useState, type ReactElement } from "react";
+import { useLibrary } from "../engine/libraryApi";
+import { subscribeUserSamples, sampleFailure } from "../engine/userSamples";
+import { trackBadge, type TrackBadge } from "./trackBadge";
 import { isDialogOpen } from "./Modal";
 import type { Pattern, Project, Region, Track } from "../project/types";
 import { emptyPattern, sampleLabel } from "../project/types";
@@ -67,6 +70,11 @@ export function Tracks(props: TracksProps) {
   const { project, selection, barPx, playhead, snap, dispatch, onSnapChange, onZoom, onSetPlayhead, onOpenEditor, armedIds, onArm, recQuantize, onRecQuantize, recMode, onRecMode, recPreview } = props;
   const { tracks, regions, cycle, lengthBars, timeSignature } = project;
   const beatsPerBar = timeSignature[0];
+  // The badges: missing samples (once the library has been read) and failed loads (the registry says when one fails).
+  const library = useLibrary();
+  const libraryIds = library.loaded ? new Set(library.samples.map((x) => x.id)) : null;
+  const [, bumpBadges] = useReducer((n: number) => n + 1, 0);
+  useEffect(() => subscribeUserSamples((_id, status) => { if (status === "failed") bumpBadges(); }), []);
   const grid = gridBars(snap, beatsPerBar);
   const anySolo = tracks.some((t) => t.solo);
   const width = lengthBars * barPx;
@@ -372,6 +380,7 @@ export function Tracks(props: TracksProps) {
               key={t.id}
               track={t}
               source={t.kind === "synth" ? t.synth : sampleLabel(project, t.sample)}
+              badge={trackBadge(t, project, libraryIds, t.kind === "sample" ? sampleFailure(t.sample) : null)}
               selected={selection.trackId === t.id}
               dimmed={t.mute || (anySolo && !t.solo)}
               dispatch={dispatch}
@@ -553,10 +562,10 @@ export const ZOOM_MIN = 24;
 export const ZOOM_MAX = 400;
 export const clampZoom = (px: number) => Math.round(Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, px)));
 
-function TrackHeader({ track, source, selected, dimmed, dispatch, onMenu, renaming, onRename, onStartRename, armed, onArm }: {
+export function TrackHeader({ track, source, selected, dimmed, dispatch, onMenu, renaming, onRename, onStartRename, armed, onArm, badge }: {
   track: Track; source: string; selected: boolean; dimmed: boolean; dispatch: (a: Action) => void; onMenu: (x: number, y: number) => void;
   renaming: boolean; onRename: (name: string | null) => void; onStartRename: () => void;
-  armed: boolean; onArm: (extend: boolean) => void;
+  armed: boolean; onArm: (extend: boolean) => void; badge?: TrackBadge | null;
 }) {
   return (
     <div
@@ -567,6 +576,7 @@ function TrackHeader({ track, source, selected, dimmed, dispatch, onMenu, renami
     >
       <div className="sx-track-color" style={{ background: track.color }} />
       <div className="sx-track-icon">{track.kind === "synth" ? <IconSynth /> : <IconDrum />}</div>
+      {badge && <span className="sx-track-badge" role="img" aria-label={badge.title} title={badge.title}>!</span>}
       {renaming ? (
         <input
           className="sx-track-name-input"

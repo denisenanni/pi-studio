@@ -114,6 +114,18 @@ describe("user-sample registry", () => {
     expect(tauri.callsTo("sample_load")).toHaveLength(2);
   });
 
+  it("sampleFailure gives the reason only for a failed load: loading and not yet loaded are not failures", async () => {
+    await freshEngine();
+    const us = await import("./userSamples");
+    expect(us.sampleFailure(ID)).toBeNull();
+    tauri.handlers.sample_load = () => Promise.reject(new Error("could not load /x/a.wav: no such file"));
+    await us.waitForSamples([ID], 2_000);
+    expect(us.sampleFailure(ID)).toBe("could not load /x/a.wav: no such file");
+    tauri.handlers.sample_load = (a) => info(a.id as string);
+    await us.waitForSamples([ID], 2_000);
+    expect(us.sampleFailure(ID)).toBeNull();
+  });
+
   it("freeing sends one free to the engine and forgets the samples here", async () => {
     const { client } = await freshEngine();
     const us = await import("./userSamples");

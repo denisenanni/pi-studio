@@ -284,6 +284,12 @@ button { font: inherit; color: inherit; }
 }
 .sx-track-header.selected { background: var(--sx-bg-3); }
 .sx-track-color { width: 4px; align-self: stretch; }
+.sx-track-badge {
+  flex: none; margin-left: auto;
+  width: 16px; height: 16px; border-radius: 8px; display: inline-flex; align-items: center; justify-content: center;
+  background: #c0504d; color: #fff; font: 700 11px/1 var(--sx-font-ui, system-ui); cursor: default;
+}
+
 .sx-track-icon {
   width: 30px; height: 30px; flex: none;
   border-radius: 6px;

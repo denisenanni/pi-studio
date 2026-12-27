@@ -31,3 +31,8 @@
 
 ## 5. Untracked files
 - Never overwrite or delete an untracked file (`git status` shows `??`) that you did not create in this session. Ask first, and say which file and why.
+
+## 6. No UI scripting
+- Never drive the desktop or the app's windows with keystrokes, mouse clicks or AppleScript/System Events (no `keystroke`, `key code`, `click`, cliclick or similar), in this session or later. Keystrokes reach whatever app has focus, and in PiStudio they play notes and trigger shortcuts.
+- To show a song in the running app, use a temporary dev-only hook that loads it through the app's normal loading path. Remove the hook before the commit.
+- Screenshots: `screencapture` of the app's window only, and check each one shows the right song before moving on.

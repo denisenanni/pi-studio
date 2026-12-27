@@ -1,0 +1,17 @@
+{
+  "code-region.pistudio": {
+    "save": "3d983a0d98135cc81ca73a5381acb3d9ebe4cc255ba0ebdcd23ef9c095228c3c",
+    "rb": "d7759be6980e915759e0bfb869659481aa68b39b86cf26efe66fa94b0dd16ec3",
+    "snapshot": "a642a36cd0666cc7647612906cfb6cf322211c4d47030aabffc81db3f8108647"
+  },
+  "sample-controls.pistudio": {
+    "save": "afcc6268681920770f00e62fd4d55517ebeec139fea64089c454a716aede66cb",
+    "rb": "51caf5d1308f20c6f32a88cc9e6cac40a76f46ea09ae9cfe792611df35422f11",
+    "snapshot": "b2db4d15a9390a77d94be59a5af9b36ccd7735ab8fbfd37ba8fb79835a72e8b0"
+  },
+  "theory.pistudio": {
+    "save": "c15bbeee1543044546268f9ccf66887e3b1a6528dc188eccb45bc0c8b6b80c83",
+    "rb": "a61691615919765f13f284f13f82f400c6ddff97894088af73b7037034b331e9",
+    "snapshot": "a642a36cd0666cc7647612906cfb6cf322211c4d47030aabffc81db3f8108647"
+  }
+}

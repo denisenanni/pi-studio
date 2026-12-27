@@ -2,7 +2,7 @@
 // it must load through the real parser and its code must expand to the notes it promises.
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { parseProject, FILE_VERSION } from "./projectFile";
+import { parseProject, PLAIN_VERSION } from "./projectFile";
 import { expandRegion, clearExpansionCache } from "../code/expand";
 import { STREAM_LENGTH } from "../code/random";
 
@@ -11,7 +11,7 @@ const text = readFileSync(new URL("../../docs/examples/code-region.pistudio", im
 describe("docs/examples/code-region.pistudio", () => {
   it("loads as a current-version song with one code region on a synth track", () => {
     const song = parseProject(text);
-    expect(JSON.parse(text).version).toBe(FILE_VERSION);
+    expect(JSON.parse(text).version).toBe(PLAIN_VERSION);
     expect(song.tracks.map((t) => t.kind)).toEqual(["synth"]);
     expect(song.regions).toHaveLength(1);
     const r = song.regions[0];

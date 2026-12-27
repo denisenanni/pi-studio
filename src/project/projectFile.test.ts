@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { FILE_EXT, FILE_FORMAT, FILE_VERSION, launchSongAction, openRefusal, parseProject, serializeProject, songNameFromPath, withSongExt } from "./projectFile";
+import { FILE_EXT, FILE_FORMAT, FILE_VERSION, PLAIN_VERSION, launchSongAction, openRefusal, parseProject, serializeProject, songNameFromPath, withSongExt } from "./projectFile";
 import { makeDemoProject } from "./demo";
 
 describe(".pistudio save / load", () => {
@@ -7,10 +7,10 @@ describe(".pistudio save / load", () => {
     const demo = makeDemoProject();
     expect(parseProject(serializeProject(demo))).toEqual(demo);
   });
-  it("writes the format, the current version and a timestamp", () => {
+  it("writes the format, the plain version and a timestamp", () => {
     const f = JSON.parse(serializeProject(makeDemoProject()));
     expect(f.format).toBe("pistudio");
-    expect(f.version).toBe(FILE_VERSION);
+    expect(f.version).toBe(PLAIN_VERSION);
     expect(Number.isNaN(Date.parse(f.savedAt))).toBe(false);
   });
   it("round-trips a code region: its source, last valid code and seed", () => {
@@ -42,8 +42,8 @@ describe(".pistudio save / load", () => {
     expect(p.regions[0].code).toBeUndefined();
     expect(p.regions[1].code).toEqual({ source: "play 62", valid: "play 62", seed: 9 });
   });
-  it("the format version is 3, and a build that only reads version 2 refuses a version 3 song", () => {
-    expect(FILE_VERSION).toBe(3);
+  it("the newest version is 4, and a build that only reads version 2 refuses a version 3 song", () => {
+    expect(FILE_VERSION).toBe(4);
     expect(() => parseProject(serializeProject(makeDemoProject()), 2)).toThrow(/newer PiStudio/);
   });
   it("keeps a split's offset: the right half's code starts that many bars in, and it is saved", () => {

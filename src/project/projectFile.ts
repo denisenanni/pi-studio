@@ -1,10 +1,14 @@
 // `.pistudio` project files: versioned JSON around the in-memory Project. Small, readable, and
 // every sound is a built-in Sonic Pi synth/sample referenced by name, so nothing else is needed.
 
-import { newId, TRACK_COLORS, type CodeRegion, type Project, type Region, type Track } from "./types";
+import { isUserSample, newId, TRACK_COLORS, type CodeRegion, type Project, type Region, type SampleMeta, type Track } from "./types";
 
 export const FILE_FORMAT = "pistudio";
-export const FILE_VERSION = 3;   // 2: code regions (`region.code`). 3: a split's `code.offsetBars`. Older builds refuse 3 as newer.
+/** The newest version this build reads. 2: code regions (`region.code`). 3: a split's `code.offsetBars`.
+ *  4: `sampleMeta`, for songs that use an imported sample. Older builds refuse 4 as newer. */
+export const FILE_VERSION = 4;
+/** The version a song without an imported sample is saved as, so that older builds still open it. */
+export const PLAIN_VERSION = 3;
 export const FILE_EXT = "pistudio";
 
 /** The extension of a file name (lowercase), or "" when it has none. A bare ".name" has no extension. */
@@ -32,9 +36,33 @@ export function launchSongAction(last: string | null): "none" | "forget" | "open
 
 type SongFile = { format: typeof FILE_FORMAT; version: number; savedAt: string; project: Project };
 
+/** The imported samples that sample tracks play. */
+function usedUserSamples(project: Project): Set<string> {
+  return new Set(project.tracks.filter((t) => t.kind === "sample" && isUserSample(t.sample)).map((t) => t.sample));
+}
+
 export function serializeProject(project: Project): string {
-  const file: SongFile = { format: FILE_FORMAT, version: FILE_VERSION, savedAt: new Date().toISOString(), project };
+  const used = usedUserSamples(project);
+  // `sampleMeta` is written only for the samples in use, and only when there are any: a song without one
+  // is the same file as before. Its key goes last.
+  const { sampleMeta: known, ...rest } = project;
+  const meta = Object.fromEntries(Object.entries(known ?? {}).filter(([id]) => used.has(id)));
+  const body: Project = Object.keys(meta).length ? { ...rest, sampleMeta: meta } : rest;
+  const version = used.size > 0 ? FILE_VERSION : PLAIN_VERSION;
+  const file: SongFile = { format: FILE_FORMAT, version, savedAt: new Date().toISOString(), project: body };
   return JSON.stringify(file, null, 2) + "\n";
+}
+
+/** A file name that stays in its folder: a plain name, not empty, not "." or "..", no separators. */
+const isPlainFileName = (n: string): boolean => n !== "" && n !== "." && n !== ".." && !/[\\/]/.test(n);
+
+/** The imported-sample entries that are well formed: a `user:` id, a name, and a plain file name. Others are dropped. */
+function parseSampleMeta(v: unknown): Record<string, SampleMeta> {
+  if (!isObj(v)) return {};
+  return Object.fromEntries(Object.entries(v).filter(
+    (e): e is [string, SampleMeta] => isUserSample(e[0]) && isObj(e[1]) && typeof e[1].name === "string"
+      && typeof e[1].fileName === "string" && isPlainFileName(e[1].fileName),
+  ).map(([id, m]) => [id, { name: m.name, fileName: m.fileName }]));
 }
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
@@ -117,6 +145,7 @@ export function parseProject(text: string, supported = FILE_VERSION): Project {
       };
     });
 
+  const sampleMeta = parseSampleMeta(p.sampleMeta);
   const ts = Array.isArray(p.timeSignature) && p.timeSignature.length === 2 ? p.timeSignature : [4, 4];
   const cycle = isObj(p.cycle) ? p.cycle : {};
   const key = isObj(p.key) ? p.key : {};
@@ -129,6 +158,7 @@ export function parseProject(text: string, supported = FILE_VERSION): Project {
     cycle: { on: bool(cycle.on), startBar: num(cycle.startBar, 0), endBar: num(cycle.endBar, 4) },
     ...(typeof p.masterDb === "number" ? { masterDb: p.masterDb } : {}),
     ...(typeof p.masterPan === "number" ? { masterPan: p.masterPan } : {}),
+    ...(Object.keys(sampleMeta).length ? { sampleMeta } : {}),
     tracks,
     regions,
   };

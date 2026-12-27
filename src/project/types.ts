@@ -72,6 +72,13 @@ export type Region = {
   code?: CodeRegion;
 };
 
+/** An imported sample a song uses: its name in the library, and the file name it was imported as. */
+export type SampleMeta = { name: string; fileName: string };
+
+/** The id of an imported sample: `user:` and the SHA-256 of its content. Bundled samples have plain names. */
+export const USER_SAMPLE_PREFIX = "user:";
+export const isUserSample = (sample: string): boolean => sample.startsWith(USER_SAMPLE_PREFIX);
+
 export type Project = {
   name: string;
   bpm: number;
@@ -81,6 +88,8 @@ export type Project = {
   cycle: { on: boolean; startBar: number; endBar: number };
   masterPan?: number;            // Main balance, -1 … 1 (default 0)
   masterDb?: number;             // Main fader, -60 … +6 (default 0)
+  /** The imported samples the song uses, by id. Only written for samples a sample track uses. */
+  sampleMeta?: Record<string, SampleMeta>;
   tracks: Track[];
   regions: Region[];
 };

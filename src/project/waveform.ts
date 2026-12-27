@@ -26,3 +26,26 @@ export function bucketPeaks(samples: Float32Array, count: number): Peaks {
   }
   return { min, max };
 }
+
+/** The peaks of a channel at `columns` columns (for drawing): each column takes the min of the buckets it covers
+ *  and the max of them. Fewer buckets than columns repeats buckets. */
+export function columnPeaks(p: Peaks, columns: number): Peaks {
+  const n = p.min.length;
+  const cols = Math.max(0, Math.floor(columns));
+  const min = new Float32Array(cols);
+  const max = new Float32Array(cols);
+  if (cols < 1 || n === 0) return { min, max };
+  for (let c = 0; c < cols; c++) {
+    const from = Math.floor((c * n) / cols);
+    const to = Math.max(from + 1, Math.floor(((c + 1) * n) / cols));
+    let lo = Infinity;
+    let hi = -Infinity;
+    for (let b = from; b < to; b++) {
+      if (p.min[b] < lo) lo = p.min[b];
+      if (p.max[b] > hi) hi = p.max[b];
+    }
+    min[c] = lo;
+    max[c] = hi;
+  }
+  return { min, max };
+}

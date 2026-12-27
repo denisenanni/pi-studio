@@ -2,7 +2,7 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { SamplePanel } from "./SamplePanel";
-import { sampleTrack } from "../test/builders";
+import { project, sampleTrack } from "../test/builders";
 import type { Action } from "../project/store";
 
 afterEach(cleanup);
@@ -10,7 +10,7 @@ afterEach(cleanup);
 function setup(params: Record<string, number> = {}) {
   const dispatch = vi.fn();
   const track = { ...sampleTrack("k", "bd_haus"), params };
-  render(<SamplePanel track={track} dispatch={dispatch} />);
+  render(<SamplePanel track={track} project={project([track], [])} dispatch={dispatch} />);
   const sent = () => dispatch.mock.calls.map(([a]) => a as Action).filter((a) => a.type === "updateTrack");
   const last = () => sent().at(-1) as Extract<Action, { type: "updateTrack" }>;
   return { dispatch, sent, last };
@@ -196,7 +196,7 @@ describe("SamplePanel: Rate and Reverse", () => {
 
   it("a stored value is shown as it was typed: 33.33% and 0.0004 beats, not rounded", () => {
     const track = { ...sampleTrack("k", "bd_haus"), params: { start: 0.3333, attack: 0.0004 } };
-    render(<SamplePanel track={track} dispatch={vi.fn()} />);
+    render(<SamplePanel track={track} project={project([track], [])} dispatch={vi.fn()} />);
     expect((screen.getByLabelText("Start") as HTMLInputElement).value).toBe("33.33");
     expect((screen.getByLabelText("Attack") as HTMLInputElement).value).toBe("0.0004");
   });

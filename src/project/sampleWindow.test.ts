@@ -96,7 +96,7 @@ describe("windowState: the part every hit hears", () => {
     const { t, p } = one({ start: 0.25, finish: 0.75 }, { rrandParams: { rate: [0.5, 2] } });
     const s = windowState(t, [p], song(), LOOP);
     expect(s.heard).toBeNull();
-    expect(s.notes.join(" ")).toMatch(/not one known value/);
+    expect(s.notes.join(" ")).toMatch(/play length varies/);
   });
 
   it("a random envelope value has no one known value", () => {
@@ -137,7 +137,7 @@ describe("windowState: locks and notes", () => {
   it("a random range on Start locks only Start", () => {
     const { t, p } = one({}, { rrandParams: { start: [0, 0.5] } });
     const s = windowState(t, [p], song(), LOOP);
-    expect(s.lock.start).toMatch(/random range/);
+    expect(s.lock.start).toBe("random 0–50%");
     expect(s.lock.finish).toBeUndefined();
   });
 
@@ -145,7 +145,7 @@ describe("windowState: locks and notes", () => {
     const p = hitPattern(1, [0, 4]);
     p.stepRrandParams[4] = { finish: [0.5, 1] };
     const s = windowState(sampleTrack("k", "loop_amen", { stretch: false }), [p], song(), LOOP);
-    expect(s.lock.finish).toMatch(/random range/);
+    expect(s.lock.finish).toBe("random on some hits only");
     expect(s.lock.start).toBeUndefined();
   });
 
@@ -209,5 +209,87 @@ describe("windowState: locks and notes", () => {
     const { t, p } = one({}, { stretch: true });
     const r = region("r", "k", 0, 1, p);
     expect(windowState(t, [r.pattern], song(120), LOOP).heard).toEqual({ from: 0, to: 1, reverse: false });
+  });
+});
+
+describe("windowState: a random Start or Finish", () => {
+  it("the lock names the real range", () => {
+    const { t, p } = one({ finish: 0.75 }, { rrandParams: { start: [0.1, 0.4] } });
+    expect(windowState(t, [p], song(), LOOP).lock.start).toBe("random 10–40%");
+  });
+
+  it("random Start 0–50%, Finish 75%: every hit plays 50–75%, some may play from 0", () => {
+    const { t, p } = one({ finish: 0.75 }, { rrandParams: { start: [0, 0.5] } });
+    const s = windowState(t, [p], song(), LOOP);
+    expect(s.band).toEqual({ possible: { from: 0, to: 0.75 }, sure: { from: 0.5, to: 0.75 } });
+    expect(s.heard).toBeNull();
+    expect(s.reverse).toBe(false);
+  });
+
+  it("random Finish 60–90%, Start 10%: sure is 10–60%, possible is 10–90%", () => {
+    const { t, p } = one({ start: 0.1 }, { rrandParams: { finish: [0.6, 0.9] } });
+    const s = windowState(t, [p], song(), LOOP);
+    expect(s.lock.finish).toBe("random 60–90%");
+    expect(s.band).toEqual({ possible: { from: 0.1, to: 0.9 }, sure: { from: 0.1, to: 0.6 } });
+  });
+
+  it("a random Start that stays below a fixed Finish has a sure part; without overlap there is none", () => {
+    const { t, p } = one({ finish: 0.9 }, { rrandParams: { start: [0.2, 0.3] } });
+    expect(windowState(t, [p], song(), LOOP).band).toEqual({ possible: { from: 0.2, to: 0.9 }, sure: { from: 0.3, to: 0.9 } });
+  });
+
+  it("Start and Finish meeting in some draws: no part is drawn, and the note says why", () => {
+    const { t, p } = one({ finish: 0.5 }, { rrandParams: { start: [0.1, 0.8] } });
+    const s = windowState(t, [p], song(), LOOP);
+    expect(s.band).toEqual({ possible: null, sure: null });
+    expect(s.notes.join(" ")).toMatch(/meet in some draws/);
+  });
+
+  it("a random Start with an explicit sustain: no part is drawn, because the play length varies", () => {
+    const { t, p } = one({ finish: 0.75, sustain: 0.5 }, { rrandParams: { start: [0, 0.5] } });
+    const s = windowState(t, [p], song(), LOOP);
+    expect(s.band).toEqual({ possible: null, sure: null });
+    expect(s.notes.join(" ")).toMatch(/play length varies with the range/);
+  });
+
+  it("a random rate with a random Start: no part is drawn", () => {
+    const { t, p } = one({ finish: 0.75 }, { rrandParams: { start: [0, 0.5], rate: [0.5, 2] } });
+    expect(windowState(t, [p], song(), LOOP).band).toEqual({ possible: null, sure: null });
+  });
+
+  it("reversed track with a random Start: the band is drawn and it plays backwards", () => {
+    const { t, p } = one({ finish: 0.75, rate: -1 }, { rrandParams: { start: [0, 0.5] } });
+    const s = windowState(t, [p], song(), LOOP);
+    expect(s.reverse).toBe(true);
+    expect(s.band).toEqual({ possible: { from: 0, to: 0.75 }, sure: { from: 0.5, to: 0.75 } });
+  });
+
+  it("hits that draw different ranges: the sure part is the one they all share", () => {
+    const p = hitPattern(1, [0, 4]);
+    p.stepRrandParams[4] = { start: [0.4, 0.5] };
+    const { t } = one({ finish: 0.75 }, { rrandParams: { start: [0, 0.2] } });
+    const s = windowState(t, [p], song(), LOOP);
+    expect(s.lock.start).toBe("random, different on each hit");
+    // The hit at step 4 starts at 0.4 to 0.5, so every hit is past 0.5: the shared part is 0.5 to 0.75.
+    expect(s.band).toEqual({ possible: { from: 0, to: 0.75 }, sure: { from: 0.5, to: 0.75 } });
+  });
+
+  it("a fixed window has no band", () => {
+    const { t, p } = one({ start: 0.25, finish: 0.75 });
+    expect(windowState(t, [p], song(), LOOP).band).toBeNull();
+  });
+
+  it("a range written high-to-low means the same range: the band and the lock use its low and high ends", () => {
+    const { t, p } = one({ finish: 0.75 }, { rrandParams: { start: [0.5, 0.1] } });
+    const s = windowState(t, [p], song(), LOOP);
+    expect(s.lock.start).toBe("random 10–50%");
+    expect(s.band).toEqual({ possible: { from: 0.1, to: 0.75 }, sure: { from: 0.5, to: 0.75 } });
+  });
+
+  it("two hits with the same range, one written reversed, are one range", () => {
+    const p = hitPattern(1, [0, 4]);
+    p.stepRrandParams[4] = { start: [0.4, 0.1] };
+    const { t } = one({ finish: 0.75 }, { rrandParams: { start: [0.1, 0.4] } });
+    expect(windowState(t, [p], song(), LOOP).lock.start).toBe("random 10–40%");
   });
 });

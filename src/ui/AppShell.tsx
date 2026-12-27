@@ -5,7 +5,6 @@ import { Library } from "./Library";
 import { ChannelStrip, type DragPhase } from "./ChannelStrip";
 import { useMeterEngine } from "./useMeters";
 import { FxSlots } from "./FxSlots";
-import { stretchEnabled } from "../project/stretch";
 import { SamplePanel } from "./SamplePanel";
 import { useDocument } from "../project/useDocument";
 import { midiSetTarget } from "../engine/midi";
@@ -356,17 +355,7 @@ export function AppShell() {
                     ? `${selectedTrack.name} · ${selectedTrack.kind === "synth" ? (findSynth(selectedTrack.synth)?.label ?? selectedTrack.synth) : selectedTrack.sample}`
                     : "No track selected"}
                 </div>
-                {selectedTrack?.kind === "sample" && <SamplePanel key={selectedTrack.id} track={selectedTrack} dispatch={dispatch} />}
-                {selectedTrack?.kind === "sample" && (
-                  <label className="sx-inspector-option" title="Play the sample at the speed that fills its pattern length exactly (Sonic Pi's beat_stretch). Keeps loops in time at any tempo.">
-                    <input
-                      type="checkbox"
-                      checked={stretchEnabled(selectedTrack)}
-                      onChange={(e) => dispatch({ type: "updateTrack", trackId: selectedTrack.id, patch: { stretch: e.target.checked } })}
-                    />
-                    Stretch to pattern length
-                  </label>
-                )}
+                {selectedTrack?.kind === "sample" && <SamplePanel key={selectedTrack.id} track={selectedTrack} project={project} dispatch={dispatch} />}
                 {selectedTrack?.kind === "synth" && <SynthPanel track={selectedTrack} dispatch={dispatch}
                   codeRegions={project.regions.some((r) => r.trackId === selectedTrack.id && r.code !== undefined)} />}
                 {selectedTrack && <FxSlots track={selectedTrack} dispatch={dispatch} />}

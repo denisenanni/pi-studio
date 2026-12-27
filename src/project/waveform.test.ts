@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bucketPeaks } from "./waveform";
+import { bucketPeaks, columnPeaks } from "./waveform";
 
 const f = (...v: number[]) => Float32Array.from(v);
 
@@ -38,5 +38,33 @@ describe("bucketPeaks", () => {
   it("a silent channel gives zero peaks", () => {
     const p = bucketPeaks(new Float32Array(100), 5);
     expect(Array.from(p.min).every((v) => v === 0) && Array.from(p.max).every((v) => v === 0)).toBe(true);
+  });
+});
+
+describe("columnPeaks", () => {
+  it("merges neighbouring buckets: the min of the mins and the max of the maxes", () => {
+    const b = bucketPeaks(f(0.5, -1, 0.25, 0.75, -0.25, 0.1, 0.9, -0.9), 4);
+    const c = columnPeaks(b, 2);
+    expect(Array.from(c.min)).toEqual([-1, Math.fround(-0.9)]);
+    expect(Array.from(c.max)).toEqual([0.75, Math.fround(0.9)]);
+  });
+
+  it("one column is the whole channel's extremes", () => {
+    const c = columnPeaks(bucketPeaks(f(0.5, -1, 0.25, 0.75), 4), 1);
+    expect(Array.from(c.min)).toEqual([-1]);
+    expect(Array.from(c.max)).toEqual([0.75]);
+  });
+
+  it("more columns than buckets repeats the buckets", () => {
+    const c = columnPeaks(bucketPeaks(f(0.5, -0.5), 2), 4);
+    expect(Array.from(c.max)).toEqual([0.5, 0.5, -0.5, -0.5]);
+  });
+
+  it("merging keeps the extremes: no column is narrower than the samples it covers", () => {
+    const samples = f(...Array.from({ length: 1000 }, (_, i) => Math.sin(i / 7)));
+    const full = bucketPeaks(samples, 512);
+    const c = columnPeaks(full, 100);
+    expect(Math.max(...Array.from(c.max))).toBeCloseTo(Math.max(...Array.from(samples)), 6);
+    expect(Math.min(...Array.from(c.min))).toBeCloseTo(Math.min(...Array.from(samples)), 6);
   });
 });

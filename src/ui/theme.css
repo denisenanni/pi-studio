@@ -703,12 +703,54 @@ button { font: inherit; color: inherit; }
   border: 2px solid #fff; border-radius: 4px; will-change: transform;
 }
 
+/* Sample Inspector rows: the label on the left, the value box on the right (64 px, numbers right-aligned), the unit
+   in dim text after it. Dividers only between groups (.sx-sample-group). */
+.sx-sample-group { padding: 3px 0; }
+.sx-sample-group + .sx-sample-group { border-top: 1px solid var(--sx-line); }
 .sx-inspector-option {
-  display: flex; align-items: center; gap: 6px;
-  padding: 4px 10px 8px; font-size: 11px; color: var(--sx-text);
-  border-bottom: 1px solid var(--sx-line); cursor: pointer;
+  display: grid; grid-template-columns: 1fr 64px 36px; align-items: center; column-gap: 4px;
+  padding: 2px 10px; min-height: 24px; font-size: 11px; color: var(--sx-text); cursor: pointer;
 }
-.sx-inspector-option input { accent-color: var(--sx-accent); margin: 0; }
+.sx-inspector-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sx-inspector-unit { font-size: 10px; color: var(--sx-text-dim); white-space: nowrap; }
+.sx-inspector-option input, .sx-inspector-toggles input { accent-color: var(--sx-accent); margin: 0; }
+.sx-inspector-toggles {
+  display: flex; align-items: center; gap: 14px; padding: 2px 10px; min-height: 24px;
+  font-size: 11px; color: var(--sx-text);
+}
+.sx-inspector-toggles label { display: flex; align-items: center; gap: 5px; cursor: pointer; }
+.sx-sample-more > summary {
+  display: block; padding: 2px 10px; min-height: 24px; box-sizing: border-box;
+  font-size: 11px; color: var(--sx-text-dim); cursor: pointer; list-style: none;
+}
+.sx-sample-more > summary::-webkit-details-marker { display: none; }
+.sx-sample-more > summary::after { content: "▸"; float: right; }
+.sx-sample-more[open] > summary::after { content: "▾"; }
+.sx-sample-more > summary:hover { color: var(--sx-text); }
+
+/* Text boxes in the Inspector (sample and synth tracks): dark, light text, a subtle border, a blue focus ring. */
+.sx-inspector input[type="text"], .sx-inspector input[type="search"] {
+  -webkit-appearance: none; appearance: none; box-sizing: border-box; height: 20px; min-width: 0;
+  padding: 0 6px; margin: 0; background: var(--sx-bg-0); color: var(--sx-text);
+  border: 1px solid var(--sx-line-soft); border-radius: 3px;
+  font-family: var(--sx-mono); font-size: 11px; outline: none;
+}
+.sx-inspector input[type="text"] { width: 64px; text-align: right; }
+/* Checkboxes in the Inspector: dark with a border, blue when checked. */
+.sx-inspector input[type="checkbox"] {
+  -webkit-appearance: none; appearance: none; box-sizing: border-box; width: 12px; height: 12px; margin: 0; flex: none;
+  background: var(--sx-bg-0); border: 1px solid var(--sx-line-soft); border-radius: 3px; cursor: pointer;
+  display: inline-grid; place-content: center; outline: none;
+}
+.sx-inspector input[type="checkbox"]:checked { background: var(--sx-accent); border-color: var(--sx-accent); }
+.sx-inspector input[type="checkbox"]:checked::after {
+  content: ""; width: 6px; height: 3px; border-left: 1.5px solid #fff; border-bottom: 1.5px solid #fff;
+  transform: translate(0, -1px) rotate(-45deg);
+}
+.sx-inspector input[type="checkbox"]:focus-visible { box-shadow: 0 0 0 2px color-mix(in srgb, var(--sx-accent) 40%, transparent); }
+.sx-inspector input[type="text"]:focus, .sx-inspector input[type="search"]:focus {
+  border-color: var(--sx-accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--sx-accent) 40%, transparent);
+}
 
 /* ── Context menu ───────────────────────────────────────── */
 .sx-menu {
@@ -836,3 +878,16 @@ button { font: inherit; color: inherit; }
 .sx-ghost { display: block; background: var(--sx-bg-2); border-radius: 3px; pointer-events: none; }
 .sx-ghost-note { fill: var(--rc, var(--sx-accent)); opacity: 0.45; }
 .sx-fx-note { font-size: 12px; color: var(--sx-text-dim); margin: 6px 0 8px; }
+
+/* ── Sample waveform (Inspector) ─────────────────────────── */
+.sx-wave { padding: 8px 10px 6px; border-bottom: 1px solid var(--sx-line); display: flex; flex-direction: column; gap: 4px; }
+.sx-wave svg { display: block; width: 100%; height: 64px; background: var(--sx-lcd-bg); border-radius: var(--sx-radius); }
+.sx-wave-peak { fill: none; stroke: var(--sx-lcd-text); stroke-opacity: 0.85; }
+.sx-wave-dim { fill: #0b0c0d; fill-opacity: 0.72; }
+.sx-wave-dim-partial { fill: #0b0c0d; fill-opacity: 0.35; }
+.sx-wave-edge { stroke: var(--sx-accent); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.sx-wave-start, .sx-wave-start-tip { fill: var(--sx-accent); }
+.sx-wave-chevron { fill: none; stroke: var(--sx-accent); stroke-opacity: 0.45; stroke-width: 1.2; vector-effect: non-scaling-stroke; }
+.sx-wave-label { font-size: 11px; color: var(--sx-text); }
+.sx-wave-lock, .sx-wave-note { font-size: 10.5px; color: var(--sx-text-dim); }
+.sx-wave-msg { padding: 8px 10px; font-size: 11px; color: var(--sx-text-dim); border-bottom: 1px solid var(--sx-line); }

@@ -101,7 +101,8 @@ describe("loadSampleAudio", () => {
 
   it("the default read goes through read_binary_file with the path", async () => {
     tauri.reset();
-    tauri.handlers.read_binary_file = () => [7, 8];
+    // The backend answers with raw bytes, as an ArrayBuffer (read_binary_file returns a raw response).
+    tauri.handlers.read_binary_file = () => new Uint8Array([7, 8]).buffer;
     const decode = vi.fn(async () => decoded());
     await loadSampleAudio("bd_haus", { samplesDir: DIR, known: () => true, decode });
     expect(tauri.callsTo("read_binary_file")).toEqual([{ path: `${DIR}/bd_haus.flac` }]);

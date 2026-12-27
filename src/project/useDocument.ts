@@ -226,7 +226,7 @@ export function useDocument(opts: {
     const picked = await open({ title: "Import MIDI File", multiple: false, filters: [{ name: "MIDI file", extensions: ["mid", "midi"] }] });
     if (typeof picked !== "string") return;
     try {
-      const bytes = new Uint8Array(await invoke<number[]>("read_binary_file", { path: picked }));
+      const bytes = new Uint8Array(await invoke<ArrayBuffer>("read_binary_file", { path: picked }));
       const fileName = picked.split("/").pop() ?? "MIDI";
       const base: Project = { ...makeEmptyProject(), tracks: [] };
       const r = importMidi(bytes, base, fileName);

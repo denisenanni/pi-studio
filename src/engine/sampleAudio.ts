@@ -30,7 +30,8 @@ const cache = new Map<string, Promise<SampleWave>>();
 
 /** Reads the file's bytes through the backend. */
 async function readBundled(path: string): Promise<Uint8Array> {
-  return new Uint8Array(await invoke<number[]>("read_binary_file", { path }));
+  // The backend sends the file as raw bytes: an ArrayBuffer, not a JSON array of numbers.
+  return new Uint8Array(await invoke<ArrayBuffer>("read_binary_file", { path }));
 }
 
 /** The part of a decoded sample that is kept: its shape and its peaks. */

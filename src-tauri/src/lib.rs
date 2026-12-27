@@ -166,9 +166,12 @@ fn save_binary_file(path: String, bytes: Vec<u8>) -> Result<(), String> {
     std::fs::write(&path, bytes).map_err(|e| format!("could not write {path}: {e}"))
 }
 
+/// The file's bytes as a raw response: the webview gets an ArrayBuffer. (A `Vec<u8>` return goes
+/// through JSON as an array of numbers: about 4 bytes of text per byte, and slow for long samples.)
 #[tauri::command]
-fn read_binary_file(path: String) -> Result<Vec<u8>, String> {
-    std::fs::read(&path).map_err(|e| format!("could not read {path}: {e}"))
+fn read_binary_file(path: String) -> Result<tauri::ipc::Response, String> {
+    let bytes = std::fs::read(&path).map_err(|e| format!("could not read {path}: {e}"))?;
+    Ok(tauri::ipc::Response::new(bytes))
 }
 
 fn autosave_path(app: &AppHandle) -> Result<std::path::PathBuf, String> {
@@ -308,5 +311,35 @@ mod open_file_tests {
     fn other_urls_are_not_files() {
         let url = tauri::Url::parse("https://example.com/Song.pistudio").unwrap();
         assert_eq!(path_from_file_url(&url), None);
+    }
+}
+
+#[cfg(test)]
+mod read_binary_tests {
+    use super::*;
+    use tauri::ipc::{IpcResponse, InvokeResponseBody};
+
+    fn temp_file(name: &str, content: &[u8]) -> PathBuf {
+        let p = std::env::temp_dir().join(format!("pistudio-read-{}-{name}", std::process::id()));
+        std::fs::write(&p, content).unwrap();
+        p
+    }
+
+    #[test]
+    fn a_read_returns_the_file_bytes_as_a_raw_body() {
+        let content: Vec<u8> = (0..=255u8).cycle().take(70_000).collect();
+        let path = temp_file("raw.bin", &content);
+        let resp = read_binary_file(path.display().to_string()).unwrap();
+        match resp.body().unwrap() {
+            InvokeResponseBody::Raw(bytes) => assert_eq!(bytes, content),
+            _ => panic!("expected raw bytes, not JSON"),
+        }
+        let _ = std::fs::remove_file(path);
+    }
+
+    #[test]
+    fn a_missing_file_is_an_error_that_names_it() {
+        let err = read_binary_file("/nonexistent/pistudio/missing.flac".into()).err().unwrap();
+        assert!(err.contains("missing.flac"), "{err}");
     }
 }

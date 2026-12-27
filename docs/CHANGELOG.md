@@ -551,6 +551,12 @@ Finished items moved from TODO.md, verbatim.
     - Verified 2026-12-23: all 32 notes match Sonic Pi 4.6.0 (time, synth, pitch, release, amp; params the log omits are the synth's defaults). `npm run test:all` passes, the pitch test run. Mutations, each restored after: random draw shifted by one → pitch test fails (`note 1 note: 71, Sonic Pi 62`); release scaled by 1.1 → both comparisons fail; later passes 0.001 beat late → both fail. `/code-review` (medium): one nit (a comment's wording), fixed.
     - The pitch test needs Sonic Pi's random table (`npm run extract-rand-table`) and is skipped without it. The fixture is `.log.txt` because `.gitignore` excludes `*.log`.
 
+## Imported samples proof (task 12, 2026-12-27)
+
+- [x] 12. Proof song with a generated mono file ("Mono tone") and the stereo "Caffè loop": plain playback, pitch +5, reverse with start 0.25 and finish 0.75, stretch to two bars, envelope; 120 bpm, one hit per case per file (10 hits). Verified against Sonic Pi 4.6.0's log: all 10 entries match the expected table at the log's four decimals (`src/project/userSampleProofLog.test.ts`). Files: `docs/examples/imported-samples.rb` and `.pistudio` (placeholder `/Users/me`), `src/project/fixtures/user-sample-proof.expected.json`, `src/project/fixtures/user-sample-proof.run1.txt`. The runnable copy is `~/Desktop/pistudio-test/imported-samples.rb`, not committed.
+- Stretch is two bars (4 s): a 2 s file in a 2 s bar would stretch by 1, which proves nothing.
+- [x] 10. `.rb` export of imported samples (commit a6c8694): single-quoted full paths, checked with real Ruby (`src/project/exportSamples.test.ts`). Details in TODO.md.
+
 ## Now: waveform handles (plan approved 2026-12-27)
 
 Start and Finish get a waveform with draggable handles in the Inspector. It edits only the existing `start` and `finish` params: no new sound parameters, and playback, bounce and `.rb` export stay unchanged (a test proves it). Audio is decoded in the webview (`decodeAudioData`) from the bundled FLAC via `read_binary_file`; no new dependency.

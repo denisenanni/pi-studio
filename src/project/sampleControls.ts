@@ -54,7 +54,8 @@ export function sampleOptions(t: Track, p: Pattern | undefined, hit: Record<stri
 
 /** The values the engine sends, from the options above: Sonic Pi's own normalisation
  *  (lang/sound.rb:3721–3754). beat_stretch sets the rate from the sample's length and the tempo; rpitch
- *  multiplies the rate by 2^(rpitch/12). Envelope times stay in beats (the engine converts them). */
+ *  multiplies the rate by 2^(rpitch/12). Envelope times stay in beats here; the .rb export converts them to
+ *  seconds at the song tempo. */
 export function sendValues(raw: Record<string, number>, durSec: number, bpm: number): Record<string, number> {
   const out: Record<string, number> = {};
   for (const [k, v] of Object.entries(raw)) if (k !== "rate" && k !== "beat_stretch" && k !== "rpitch") out[k] = v;

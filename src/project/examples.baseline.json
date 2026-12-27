@@ -4,6 +4,11 @@
     "rb": "d7759be6980e915759e0bfb869659481aa68b39b86cf26efe66fa94b0dd16ec3",
     "snapshot": "a642a36cd0666cc7647612906cfb6cf322211c4d47030aabffc81db3f8108647"
   },
+  "imported-samples.pistudio": {
+    "save": "2f46efbd3c2572c6e7c3ad730c80bd664587e61467d8de910f36fc40e775d655",
+    "rb": "6b0c808136c6952eace51daea387695b06c26ed1a97c92648676e0a14794a560",
+    "snapshot": "8d68c9b599d5f0e26eaa05c7bb946b9bbaa118424a1cab911eca16786129f5dd"
+  },
   "sample-controls.pistudio": {
     "save": "afcc6268681920770f00e62fd4d55517ebeec139fea64089c454a716aede66cb",
     "rb": "51caf5d1308f20c6f32a88cc9e6cac40a76f46ea09ae9cfe792611df35422f11",

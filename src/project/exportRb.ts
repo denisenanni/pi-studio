@@ -91,7 +91,7 @@ function hitLine(t: Track, p: Pattern, step: number, project: Project, paths: Sa
   const raw = sampleOptions(t, p, p.stepParams[step] ?? {}, project);
   const o: Opts = {};
   // Sonic Pi does not scale a sample's envelope by tempo, so its attack, decay, sustain and release are seconds.
-  // The song keeps beats (the engine scales them); the export converts them at the song's tempo.
+  // The song keeps beats; this export converts them to seconds at the song's tempo.
   const toSeconds = 60 / project.bpm;
   for (const [k, v] of Object.entries(raw)) o[k] = num(SAMPLE_SECONDS.includes(k) ? v * toSeconds : v);
   // A random rate replaces the rate; a reversed track keeps its direction, so the draw gets the minus sign.

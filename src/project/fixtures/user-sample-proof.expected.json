@@ -1,0 +1,98 @@
+[
+  {
+    "track": "plain-mono",
+    "label": "plain playback",
+    "sample": "Mono tone",
+    "synthdef": "sonic-pi-basic_mono_player",
+    "params": {}
+  },
+  {
+    "track": "plain-stereo",
+    "label": "plain playback",
+    "sample": "Caffè loop",
+    "synthdef": "sonic-pi-basic_stereo_player",
+    "params": {}
+  },
+  {
+    "track": "pitch-mono",
+    "label": "pitch: rpitch +5",
+    "sample": "Mono tone",
+    "synthdef": "sonic-pi-basic_mono_player",
+    "params": {
+      "rate": 1.3348398541700344
+    }
+  },
+  {
+    "track": "pitch-stereo",
+    "label": "pitch: rpitch +5",
+    "sample": "Caffè loop",
+    "synthdef": "sonic-pi-basic_stereo_player",
+    "params": {
+      "rate": 1.3348398541700344
+    }
+  },
+  {
+    "track": "reverse-window-mono",
+    "label": "reverse with start 0.25, finish 0.75 (rate -1)",
+    "sample": "Mono tone",
+    "synthdef": "sonic-pi-mono_player",
+    "params": {
+      "start": 0.25,
+      "finish": 0.75,
+      "rate": -1
+    }
+  },
+  {
+    "track": "reverse-window-stereo",
+    "label": "reverse with start 0.25, finish 0.75 (rate -1)",
+    "sample": "Caffè loop",
+    "synthdef": "sonic-pi-stereo_player",
+    "params": {
+      "start": 0.25,
+      "finish": 0.75,
+      "rate": -1
+    }
+  },
+  {
+    "track": "stretch-mono",
+    "label": "stretch to two bars (4 s)",
+    "sample": "Mono tone",
+    "synthdef": "sonic-pi-basic_mono_player",
+    "params": {
+      "rate": 0.5
+    }
+  },
+  {
+    "track": "stretch-stereo",
+    "label": "stretch to two bars (4 s)",
+    "sample": "Caffè loop",
+    "synthdef": "sonic-pi-basic_stereo_player",
+    "params": {
+      "rate": 0.5
+    }
+  },
+  {
+    "track": "envelope-mono",
+    "label": "envelope in beats: attack 1, decay 0.5, sustain 2, release 0.5",
+    "sample": "Mono tone",
+    "synthdef": "sonic-pi-basic_mono_player",
+    "params": {
+      "attack": 1,
+      "decay": 0.5,
+      "sustain": 2,
+      "release": 0.5
+    }
+  },
+  {
+    "track": "envelope-stereo",
+    "label": "envelope in beats: attack 1, decay 0.5, sustain 2, release 0.5",
+    "sample": "Caffè loop",
+    "synthdef": "sonic-pi-basic_stereo_player",
+    "params": {
+      "attack": 1,
+      "decay": 0.5,
+      "sustain": 2,
+      "release": 0.5
+    }
+  }
+]

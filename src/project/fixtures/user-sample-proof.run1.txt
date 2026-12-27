@@ -1,0 +1,51 @@
+=> Starting run 1
+
+=> Loaded sample "~/Desktop/pistudio-test/Mono tone.wav"
+
+{run: 1, time: 0.0}
+ └─ sample "~/Desktop/pistudio-test",
+             "Mono tone.wav"
+
+=> Loaded sample "~/Desktop/pistudio-test/Caffè loop.wav"
+
+{run: 1, time: 2.0}
+ └─ sample "~/Desktop/pistudio-test",
+             "Caffè loop.wav"
+
+{run: 1, time: 4.0}
+ └─ sample "~/Desktop/pistudio-test",
+             "Mono tone.wav", {rpitch: 5, rate: 1.3348}
+
+{run: 1, time: 6.0}
+ └─ sample "~/Desktop/pistudio-test",
+             "Caffè loop.wav", {rpitch: 5, rate: 1.3348}
+
+{run: 1, time: 8.0}
+ └─ sample "~/Desktop/pistudio-test",
+             "Mono tone.wav", {start: 0.25, finish: 0.75, rate: -1}
+
+{run: 1, time: 10.0}
+ └─ sample "~/Desktop/pistudio-test",
+             "Caffè loop.wav", {start: 0.25, finish: 0.75, rate: -1}
+
+{run: 1, time: 12.0}
+ └─ sample "~/Desktop/pistudio-test",
+             "Mono tone.wav", {beat_stretch: 8, rate: 0.5}
+
+{run: 1, time: 16.0}
+ └─ sample "~/Desktop/pistudio-test",
+             "Caffè loop.wav", {beat_stretch: 8, rate: 0.5}
+
+{run: 1, time: 20.0}
+ └─ sample "~/Desktop/pistudio-test",
+             "Mono tone.wav", {attack: 0.5, decay: 0.25, sustain: 1, release: 0.25}
+
+{run: 1, time: 22.0}
+ └─ sample "~/Desktop/pistudio-test",
+             "Caffè loop.wav", {attack: 0.5, decay: 0.25, sustain: 1, release: 0.25}
+
+=> Completed run 1
+
+=> All runs completed
+
+=> Pausing SuperCollider Audio Server

@@ -67,7 +67,7 @@ describe("code regions in the snapshot", () => {
     const { transport } = await freshEngine();
     const d = deferred<number[]>();
     tauri.handlers.random_table = () => d.promise;
-    const bounce = transport.bounceStart("/tmp/x.wav", 0, 2, song("play rrand_i(40, 80)\nsleep 1"));
+    const bounce = transport.bounceStart("/tmp/x.wav", 0, 2, () => song("play rrand_i(40, 80)\nsleep 1"));
     await flush();
     expect(tauri.callsTo("bounce_start")).toHaveLength(0);   // nothing recorded while the table loads
     d.resolve(table());
@@ -79,7 +79,7 @@ describe("code regions in the snapshot", () => {
   it("a bounce fails clearly when the table cannot load, and records nothing", async () => {
     const { transport } = await freshEngine();
     tauri.handlers.random_table = () => Promise.reject(new Error("random table missing (x): run scripts/extract-rand-table.sh"));
-    await expect(transport.bounceStart("/tmp/x.wav", 0, 2, song("play rrand_i(40, 80)"))).rejects.toThrow(/scripts\/extract-rand-table\.sh/);
+    await expect(transport.bounceStart("/tmp/x.wav", 0, 2, () => song("play rrand_i(40, 80)"))).rejects.toThrow(/scripts\/extract-rand-table\.sh/);
     expect(tauri.callsTo("bounce_start")).toHaveLength(0);
   });
 });
@@ -124,7 +124,7 @@ describe("bounce and budget (review of M1.4 round 2)", () => {
     const notice = await import("./notice");
     tauri.handlers.random_table = table;
     tauri.handlers.bounce_start = () => undefined;
-    await transport.bounceStart("/tmp/x.wav", 0, 2, song("play 60\nsleep 1\nif tick == 1\n  x = 1 / 0\nend"));
+    await transport.bounceStart("/tmp/x.wav", 0, 2, () => song("play 60\nsleep 1\nif tick == 1\n  x = 1 / 0\nend"));
     expect(notice.playbackNotice()).toMatch(/c1, pass 2: /);
     expect(tauri.callsTo("bounce_start")).toHaveLength(1);   // it still bounces the rest
   });
@@ -151,7 +151,7 @@ describe("the wait for the table is bounded (review of M1.4 round 3)", () => {
     tauri.handlers.random_table = () => new Promise<number[]>(() => {});   // never answers
     vi.useFakeTimers();
     try {
-      const bounce = transport.bounceStart("/tmp/x.wav", 0, 2, song("play rrand_i(40, 80)"));
+      const bounce = transport.bounceStart("/tmp/x.wav", 0, 2, () => song("play rrand_i(40, 80)"));
       const failed = expect(bounce).rejects.toThrow(/did not load in time/);
       await vi.advanceTimersByTimeAsync(transport.TABLE_WAIT_MS);
       await failed;

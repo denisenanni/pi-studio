@@ -70,6 +70,19 @@ function announceState() {
   for (const cb of stateListeners) cb();
 }
 
+// Who keeps state on the server (the user samples): told when the server is replaced, which is not the same
+// as a state change: a refused restart changes the state and leaves the old server running.
+const replacedListeners = new Set<() => void>();
+
+export function onEngineReplaced(cb: () => void): () => void {
+  replacedListeners.add(cb);
+  return () => { replacedListeners.delete(cb); };
+}
+
+function announceReplaced() {
+  for (const cb of replacedListeners) cb();
+}
+
 /** How a boot ended. "refused": a restart the backend would not do; the old engine is still running. */
 type BootOutcome = { kind: "ready" } | { kind: "refused"; message: string } | { kind: "failed" };
 
@@ -83,6 +96,7 @@ async function bootEngine(command: "engine_boot" | "engine_restart"): Promise<Bo
     for (const s of info.samples) samplesByName.set(s.name, s);
     engine = makeInstance(info);
     lastError = null;
+    announceReplaced();
     announceState();
     return { kind: "ready" };
   } catch (err) {
@@ -92,6 +106,7 @@ async function bootEngine(command: "engine_boot" | "engine_restart"): Promise<Bo
     }
     lastError = `Failed to start audio engine: ${reasonOf(err)}`;
     initPromise = null; // allow retry
+    announceReplaced(); // the old server was stopped before the failure
     announceState();
     return { kind: "failed" };
   }
@@ -137,6 +152,15 @@ export async function restartEngine(): Promise<BootOutcome> {
 
 export function getEngineError(): string | null {
   return lastError;
+}
+
+/** Adds a sample loaded after boot (a user sample) to the registry, under its name. */
+export function registerSample(s: SampleInfo): void {
+  samplesByName.set(s.name, s);
+}
+
+export function unregisterSample(name: string): void {
+  samplesByName.delete(name);
 }
 
 /** Look up a loaded sample (bufnum, channel count) by Sonic Pi name, e.g. "bd_haus". */

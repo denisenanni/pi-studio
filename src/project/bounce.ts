@@ -20,6 +20,8 @@ const fileName = (path: string) => path.split("/").pop() ?? path;
 
 export type ExportAudioDeps = {
   project: Project;
+  /** The song as it is now. Read when the bounce checks and starts, so edits made while it waited are in it. */
+  currentProject: () => Project;
   /** Why no bounce can start now (one running, or a cancelled one still closing), or null. */
   busyReason: () => Promise<string | null>;
   /** Save dialog; null when cancelled. */
@@ -30,7 +32,7 @@ export type ExportAudioDeps = {
   codeNotices: (project: Project) => Promise<string[]>;
   /** Ask whether to record anyway; false cancels before the save dialog. */
   confirmNotices: (notices: string[]) => Promise<boolean>;
-  start: (path: string, fromBar: number, toBar: number, project: Project) => Promise<void>;
+  start: (path: string, fromBar: number, toBar: number, currentProject: () => Project) => Promise<void>;
   onStarted: (fileName: string) => void;
   /** The start call was rejected (nothing runs): close the overlay `onStarted` opened. */
   onStartFailed: () => void;
@@ -82,7 +84,7 @@ async function exportAudioOnce(d: ExportAudioDeps): Promise<void> {
   if (!range) { d.onMessage("Nothing to bounce: the song has no regions"); return; }
   let notices: string[];
   try {
-    notices = await d.codeNotices(d.project);
+    notices = await d.codeNotices(d.currentProject());
   } catch (err) {
     d.onMessage(`Bounce failed: ${String(err).replace(/^Error: /, "")}`, true);
     return;
@@ -95,7 +97,7 @@ async function exportAudioOnce(d: ExportAudioDeps): Promise<void> {
     d.beforeBounce();
     d.onStarted(fileName(path));
     try {
-      await d.start(path, range[0], range[1], d.project);
+      await d.start(path, range[0], range[1], d.currentProject);
     } catch (err) {
       d.onStartFailed();
       d.onMessage(`Bounce failed: ${String(err).replace(/^Error: /, "")}`, true);

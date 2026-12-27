@@ -3,6 +3,8 @@
 // buffers); Rust decides *when* and sends timetagged bundles from its own thread.
 
 import { groupNotices } from "../project/noticeList";
+import { isSampleReady, startUserSample, sampleProblem, subscribeUserSamples, userSampleIds, waitForSamples } from "./userSamples";
+import { isUserSample } from "../project/types";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getSample, samplePlayerFor } from "./client";
@@ -97,12 +99,18 @@ export function buildSnapshotWithNotices(project: Project, opts: SnapshotOptions
   }
   const anySolo = project.tracks.some((t) => t.solo);
   const tracks: SnapTrack[] = [];
+  const silent: string[] = [];
 
   for (const t of project.tracks) {
     const nodes = trackNodes(t.id);
     if (!nodes) continue;
     const sample = t.kind === "sample" ? getSample(t.sample) : undefined;
-    if (t.kind === "sample" && !sample) continue;
+    if (t.kind === "sample" && !sample) {
+      // Silent, and the notice says why: an unknown name, or a user sample that is not loaded.
+      const why = isUserSample(t.sample) ? (sampleProblem(t.sample) ?? "not loaded") : "unknown sample";
+      silent.push(`${t.name} is silent: ${why}`);
+      continue;
+    }
 
     const regions: SnapRegion[] = project.regions
       .filter((r) => r.trackId === t.id)
@@ -156,7 +164,7 @@ export function buildSnapshotWithNotices(project: Project, opts: SnapshotOptions
     tracks,
     metronome: metronomeSnap(opts.metronome),
   };
-  return { snapshot, notices: groupNotices(budget.notices) };
+  return { snapshot, notices: groupNotices([...silent, ...budget.notices]) };
 }
 
 // ── Commands ────────────────────────────────────────────────────────────────
@@ -180,19 +188,42 @@ function sendSnapshot(project: Project, opts: SnapshotOptions): Snapshot {
   return snapshot;
 }
 
+/** The token of a Play waiting for the song's user samples to load; Stop clears it, so that Play never starts. */
+let pendingPlay: object | null = null;
+
 export function transportPlay(fromBar: number, project: Project, opts: SnapshotOptions = {}, countIn = 0) {
   live = { project, opts };
   if (hasCodeRegion(project)) void randomTable.load();
-  invoke("transport_play", { fromBar, countIn, snapshot: sendSnapshot(project, opts) }).catch(report);
+  const start = () => {
+    pendingPlay = null;
+    // The song as it is now: edits made while the samples loaded are in it.
+    const now = live ?? { project, opts };
+    invoke("transport_play", { fromBar, countIn, snapshot: sendSnapshot(now.project, now.opts) }).catch(report);
+  };
+  const ids = userSampleIds(project);
+  if (ids.every(isSampleReady)) {
+    pendingPlay = null;
+    start();
+    return;
+  }
+  // Play waits (up to LOAD_WAIT_MS) for the samples; a track whose sample is still missing is silent, and says so.
+  const token = {};
+  pendingPlay = token;
+  void waitForSamples(ids).then(() => {
+    if (pendingPlay === token) start();
+  });
 }
 
 export function transportUpdate(project: Project, opts: SnapshotOptions = {}) {
   live = { project, opts };
+  // A sample the song has just started to use loads now; its track sounds when it is ready (see below).
+  for (const id of userSampleIds(project)) startUserSample(id);
   invoke("transport_update", { snapshot: sendSnapshot(project, opts) }).catch(report);
 }
 
 export function transportStop() {
   live = null;
+  pendingPlay = null;
   setPlaybackNotice(null);
   invoke("transport_stop").catch(report);
 }
@@ -201,6 +232,12 @@ export function transportStop() {
 // notice that says why). Until then, code that draws random numbers is silent.
 randomTable.subscribe((s) => {
   if ((s.status === "ready" || s.status === "error") && live) transportUpdate(live.project, live.opts);
+});
+
+// A user sample that becomes ready (or fails) while the song plays: the snapshot is sent again, so its track
+// sounds, or its notice says why not. Nothing is sent while a Play is still waiting for its samples.
+subscribeUserSamples((_id, status) => {
+  if (status === "ready" && live && !pendingPlay) transportUpdate(live.project, live.opts);
 });
 
 // ── Position events ─────────────────────────────────────────────────────────
@@ -224,16 +261,30 @@ export type BounceEvent =
 /** What the song's code regions will not play in full, after the random table has loaded (a bounce
  *  waits for it the same way). Empty when the song has no code regions. */
 export async function bounceNotices(project: Project): Promise<string[]> {
-  if (!hasCodeRegion(project)) return [];
+  const ids = userSampleIds(project);
+  await waitForSamples(ids);
+  if (!hasCodeRegion(project)) return ids.length ? buildSnapshotWithNotices(project, { metronome: false }).notices : [];
   await withTimeout(randomTable.load(), TABLE_WAIT_MS, "the random table did not load in time");
   const s = randomTable.current;
   if (s.status !== "ready") throw new Error(s.status === "error" ? s.message : "the random table is still loading");
   return buildSnapshotWithNotices(project, { metronome: false }).notices;
 }
 
+/** The song as it is once its user samples have settled. A sample added while waiting is waited for too. */
+async function settledProject(currentProject: () => Project): Promise<Project> {
+  for (;;) {
+    const ids = userSampleIds(currentProject());
+    await waitForSamples(ids);
+    const now = currentProject();
+    if (userSampleIds(now).every((id) => ids.includes(id))) return now;
+  }
+}
+
 /** Start recording bars `fromBar..toBar` (plus the effect tail) to `path`. The metronome is never included.
+ *  The song is read after its samples settle (`currentProject`), so edits made while waiting are recorded.
  *  A song with code regions waits for the random table; if it cannot load, the bounce fails with its message. */
-export async function bounceStart(path: string, fromBar: number, toBar: number, project: Project): Promise<void> {
+export async function bounceStart(path: string, fromBar: number, toBar: number, currentProject: () => Project): Promise<void> {
+  const project = await settledProject(currentProject);
   if (hasCodeRegion(project)) {
     await withTimeout(randomTable.load(), TABLE_WAIT_MS, "the random table did not load in time");
     const s = randomTable.current;

@@ -101,7 +101,7 @@ describe("sequencer snapshot", () => {
     expect(eng.transport.buildSnapshot(song(), { metronome: true }).metronome).toMatchObject({ bus: SUM_BUS, bufnum: 1 });
   });
   it("a bounce never includes the metronome", async () => {
-    await eng.transport.bounceStart("/tmp/x.wav", 0, 2, song());
+    await eng.transport.bounceStart("/tmp/x.wav", 0, 2, () => song());
     const [args] = tauri.callsTo("bounce_start");
     expect(args).toMatchObject({ path: "/tmp/x.wav", fromBar: 0, toBar: 2 });
     expect((args.snapshot as { metronome: unknown }).metronome).toBeNull();

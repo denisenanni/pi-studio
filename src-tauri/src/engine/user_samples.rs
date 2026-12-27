@@ -67,24 +67,35 @@ pub trait Io {
 }
 
 /// Hands out buffer numbers, each one once per scsynth.
+/// Numbers come back through `release` only once their buffer is freed. A number is never released
+/// while a load of it may still answer: a timed-out load keeps its number out of the pool.
 pub struct Buffers {
     next: i32,
+    released: Vec<i32>,
 }
 
 impl Default for Buffers {
     fn default() -> Self {
-        Self { next: FIRST_BUFNUM }
+        Self { next: FIRST_BUFNUM, released: Vec::new() }
     }
 }
 
 impl Buffers {
     pub fn allocate(&mut self) -> Result<i32, String> {
+        if let Some(b) = self.released.pop() {
+            return Ok(b);
+        }
         if self.next >= END_BUFNUM {
             return Err("the engine has no sample buffers left; restart the engine".into());
         }
         let b = self.next;
         self.next += 1;
         Ok(b)
+    }
+
+    /// Puts `bufnum` back after its buffer was freed on the server.
+    pub fn release(&mut self, bufnum: i32) {
+        self.released.push(bufnum);
     }
 }
 

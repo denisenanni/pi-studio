@@ -17,7 +17,7 @@ use rosc::OscType;
 use super::bounce::{self, BounceEvent};
 use super::osc::{json_to_osc, msg, OscLink};
 use super::process::{spawn_scsynth, EnginePaths};
-use super::sequencer::Sequencer;
+use super::sequencer::{Sequencer, Snapshot};
 use super::testaudio::{compare, engine, envelope_with, fixture, read_wav, render, wav_sample_rate, Fixture, START_S};
 
 /// One realtime server at a time: they share the audio device and the CPU.
@@ -290,6 +290,173 @@ fn bounce_rt_user_samples_load_mono_and_stereo_into_scsynth() {
     assert!((st.sample_rate - 22_050.0).abs() < 0.5, "stereo rate {}", st.sample_rate);
     for b in [1000, 1001] {
         io.sender.send(msg("/b_free", vec![OscType::Int(b)])).expect("free");
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Writes 16-bit PCM of white noise (LCG, `seed`) and returns the samples the file holds, per channel.
+fn write_noise_pcm16(path: &std::path::Path, channels: u16, frames: u32, rate: u32, seed: u64) -> Vec<Vec<f64>> {
+    let mut state = seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1;
+    let mut per_channel = vec![Vec::with_capacity(frames as usize); channels as usize];
+    let mut data = Vec::new();
+    for _ in 0..frames {
+        for ch in per_channel.iter_mut() {
+            state = state.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1_442_695_040_888_963_407);
+            let v = ((state >> 48) as i32 - 32_768) as i16;
+            data.extend_from_slice(&v.to_le_bytes());
+            ch.push(v as f64 / 32_768.0);
+        }
+    }
+    let mut fmt = Vec::new();
+    fmt.extend_from_slice(&1u16.to_le_bytes());
+    fmt.extend_from_slice(&channels.to_le_bytes());
+    fmt.extend_from_slice(&rate.to_le_bytes());
+    fmt.extend_from_slice(&(rate * channels as u32 * 2).to_le_bytes());
+    fmt.extend_from_slice(&(channels * 2).to_le_bytes());
+    fmt.extend_from_slice(&16u16.to_le_bytes());
+    let mut body = b"WAVE".to_vec();
+    body.extend_from_slice(b"fmt "); body.extend_from_slice(&16u32.to_le_bytes()); body.extend_from_slice(&fmt);
+    body.extend_from_slice(b"data"); body.extend_from_slice(&(data.len() as u32).to_le_bytes()); body.extend_from_slice(&data);
+    let mut file = b"RIFF".to_vec();
+    file.extend_from_slice(&(body.len() as u32).to_le_bytes());
+    file.extend_from_slice(&body);
+    std::fs::write(path, file).unwrap();
+    per_channel
+}
+
+/// The normalised correlation of `src` with `out` at the lag (within ±`slack` of `expect`) that matches best:
+/// (lag in samples, correlation). 1.0 is the same shape at some gain; noise gives about 0.
+fn best_match(src: &[f64], out: &[f64], expect: usize, slack: usize) -> (isize, f64) {
+    let mut best = (0isize, f64::MIN);
+    for lag in -(slack as isize)..=(slack as isize) {
+        let start = expect as isize + lag;
+        if start < 0 || start as usize + src.len() > out.len() {
+            continue;
+        }
+        let seg = &out[start as usize..start as usize + src.len()];
+        let dot: f64 = src.iter().zip(seg).map(|(a, b)| a * b).sum();
+        let (na, nb): (f64, f64) = (src.iter().map(|a| a * a).sum(), seg.iter().map(|b| b * b).sum());
+        let corr = dot / (na * nb).sqrt().max(1e-12);
+        if corr > best.1 {
+            best = (lag, corr);
+        }
+    }
+    best
+}
+
+/// The song the user-sample test plays: a mono sample at bar 0 and a stereo one at bar 1, on the mixer
+/// groups of the golden fixture. The buffers are the ones the test loaded.
+fn user_sample_song(mono: i32, stereo: i32) -> Snapshot {
+    let region = |start: f64, synthdef: &str| serde_json::json!({
+        "startBar": start, "lengthBars": 1.0, "patternOffset": 0.0, "patternBars": 1.0, "steps": 16,
+        "notes": [], "hits": [{"step": 0, "params": {}, "rrand": {}, "synthdef": synthdef}],
+    });
+    serde_json::from_value(serde_json::json!({
+        "bpm": 120.0, "beatsPerBar": 4.0, "lengthBars": 2.0, "cycle": null, "metronome": null,
+        "tracks": [
+            {"id": "mono", "audible": true, "group": 31101, "bus": 32, "synthdef": "sonic-pi-basic_mono_player",
+             "bufnum": mono, "params": {}, "rrand": {}, "regions": [region(0.0, "sonic-pi-basic_mono_player")]},
+            {"id": "stereo", "audible": true, "group": 31106, "bus": 48, "synthdef": "sonic-pi-basic_stereo_player",
+             "bufnum": stereo, "params": {}, "rrand": {}, "regions": [region(1.0, "sonic-pi-basic_stereo_player")]},
+        ],
+    })).expect("user-sample song")
+}
+
+/// Bounces `snapshot` (bars `0..bars`) on a running server and returns the file (as `Bounced`).
+fn bounce_on(server: &Server, snapshot: Snapshot, bars: f64, tag: &str) -> Bounced {
+    let dir = std::env::temp_dir().join(format!("pistudio-user-bounce-{}-{tag}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let wav = dir.join("out.wav");
+    let _ = std::fs::remove_file(&wav);
+    let target = wav.display().to_string();
+    let temp = bounce::temp_path(&target);
+    let job = bounce::Job {
+        out: server.link.sender().unwrap(), rx: server.link.subscribe(), reg: server.reg.clone(),
+        ids: server.reg.reserve(temp.clone()).expect("a free buffer"), target, temp,
+        cancel: Arc::default(), late: server.late.clone(), timeout: bounce::REPLY_TIMEOUT,
+    };
+    let w = bounce::start(job, &server.seq, 0.0, bars, snapshot).unwrap_or_else(|e| panic!("bounce start: {e:?}"));
+    let done = bounce::watch(w, |_| {});
+    let BounceEvent::Done { lost_seconds, .. } = done else { panic!("bounce did not finish: {done:?}") };
+    assert!(lost_seconds < 0.03, "[{tag}] {lost_seconds:.3} s of audio lost");
+    let rate = wav_sample_rate(&wav);
+    let frames = read_wav(&wav);
+    Bounced { wav, rate, frames, late: 0, lost: lost_seconds, song_s: bars * 2.0 }
+}
+
+/// Checks the bounce against the two source files: the mono one at 0 s, the stereo one at bar 1 (2 s).
+/// Returns the two correlations, and asserts both are high (the mixer may change the level, not the shape).
+fn assert_bounce_matches(b: &Bounced, mono: &[f64], stereo_l: &[f64], stereo_r: &[f64], tag: &str) -> (f64, f64) {
+    let mid: Vec<f64> = b.frames.iter().map(|[l, r]| (*l as f64 + *r as f64) / 2.0).collect();
+    let slack = (0.02 * b.rate as f64) as usize;
+    let stereo_mid: Vec<f64> = stereo_l.iter().zip(stereo_r).map(|(l, r)| (l + r) / 2.0).collect();
+    let (lag_m, corr_m) = best_match(mono, &mid, 0, slack);
+    let (lag_s, corr_s) = best_match(&stereo_mid, &mid, (2.0 * b.rate as f64) as usize, slack);
+    eprintln!("[{tag}] mono corr {corr_m:.3} (lag {lag_m} samples), stereo corr {corr_s:.3} (lag {lag_s} samples)");
+    assert!(corr_m > 0.8, "[{tag}] the mono sample is not in the bounce (correlation {corr_m:.3})");
+    assert!(corr_s > 0.8, "[{tag}] the stereo sample is not in the bounce at bar 1 (correlation {corr_s:.3})");
+    (corr_m, corr_s)
+}
+
+/// The user samples on the real server: a missing file is named and does not stop the others; the song
+/// bounces with both samples and matches their sources; a restart forgets the buffers and they load and
+/// bounce again; freeing the buffers leaves nothing allocated.
+#[test]
+#[ignore = "realtime: needs the audio device — npm run test:bounce"]
+fn bounce_rt_user_samples_load_bounce_restart_and_free_on_the_real_server() {
+    use super::user_samples::{self, LinkIo, LOAD_TIMEOUT};
+    let _serial = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
+    let dir = std::env::temp_dir().join(format!("pistudio-user-rt-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let mono_file = dir.join("mono noise.wav");
+    let stereo_file = dir.join("stereo noise.wav");
+    let missing = dir.join("gone.wav");
+    let mono = write_noise_pcm16(&mono_file, 1, 22_050, 44_100, 1);
+    let stereo = write_noise_pcm16(&stereo_file, 2, 22_050, 44_100, 2);
+
+    // A fixture with the golden mixer setup and no bundled samples.
+    let mut f = fixture("golden.song.json");
+    f.samples.clear();
+
+    // First server: a missing file, then the two real ones.
+    let mut server = Server::boot(&f);
+    let io = LinkIo { sender: server.link.sender().expect("sender"), rx: server.link.subscribe() };
+    let err = user_samples::load(&io, 1001, &missing.display().to_string(), LOAD_TIMEOUT).unwrap_err();
+    assert!(err.contains("gone.wav"), "the missing file is not named: {err}");
+    user_samples::load(&io, 1002, &mono_file.display().to_string(), LOAD_TIMEOUT).expect("mono loads");
+    user_samples::load(&io, 1003, &stereo_file.display().to_string(), LOAD_TIMEOUT).expect("stereo loads");
+    let first = bounce_on(&server, user_sample_song(1002, 1003), 2.0, "first");
+    assert_bounce_matches(&first, &mono[0], &stereo[0], &stereo[1], "first");
+
+    // Restart: the old server is gone with its buffers; the samples load again and play again.
+    drop(io);
+    drop(server);
+    server = Server::boot(&f);
+    let io = LinkIo { sender: server.link.sender().expect("sender"), rx: server.link.subscribe() };
+    user_samples::load(&io, 1002, &mono_file.display().to_string(), LOAD_TIMEOUT).expect("mono loads after restart");
+    user_samples::load(&io, 1003, &stereo_file.display().to_string(), LOAD_TIMEOUT).expect("stereo loads after restart");
+    let second = bounce_on(&server, user_sample_song(1002, 1003), 2.0, "after-restart");
+    assert_bounce_matches(&second, &mono[0], &stereo[0], &stereo[1], "after-restart");
+
+    // Closing the song frees the buffers: the server then reports them as not allocated.
+    // scsynth frees a buffer off the audio thread: the free is done when its /done arrives.
+    let replies = server.link.subscribe();
+    for b in [1002, 1003] {
+        io.sender.send(msg("/b_free", vec![OscType::Int(b)])).expect("free");
+        let deadline = std::time::Instant::now() + Duration::from_secs(3);
+        loop {
+            let left = deadline.saturating_duration_since(std::time::Instant::now());
+            let m = replies.recv_timeout(left).unwrap_or_else(|_| panic!("no /done for the free of buffer {b}"));
+            if m.addr == "/done" && m.args.first() == Some(&OscType::String("/b_free".into())) {
+                break;
+            }
+        }
+    }
+    for b in [1002, 1003] {
+        // A freed buffer is reported empty: no frames, no channels.
+        let info = server.link.request(msg("/b_query", vec![OscType::Int(b)]), |m| m.addr == "/b_info", Duration::from_millis(200), Duration::from_secs(3))
+            .expect("the buffer query");
+        assert_eq!(info.args[1..3], [OscType::Int(0), OscType::Int(0)], "buffer {b} still holds audio after the free");
     }
     let _ = std::fs::remove_dir_all(&dir);
 }

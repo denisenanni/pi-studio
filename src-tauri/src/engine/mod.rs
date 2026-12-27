@@ -448,11 +448,19 @@ impl Engine {
     }
 
     /// Caches a loaded sample, unless the engine was restarted since `generation` was read.
-    fn cache_user_sample(&self, generation: u64, id: &str, loaded: user_samples::LoadedSample) {
+    /// Returns false when the cache was emptied since `generation`: the caller then frees the buffer itself.
+    fn cache_user_sample(&self, generation: u64, id: &str, loaded: user_samples::LoadedSample) -> bool {
         let mut cache = self.user_loaded.lock().unwrap_or_else(|e| e.into_inner());
-        if cache.generation == generation {
-            cache.loaded.insert(id.to_string(), loaded);
+        if cache.generation != generation {
+            return false;
         }
+        cache.loaded.insert(id.to_string(), loaded);
+        true
+    }
+
+    /// Starts a new generation: a load still in flight when a free begins is not cached, and is freed.
+    fn begin_user_free(&self) {
+        self.user_loaded.lock().unwrap_or_else(|e| e.into_inner()).generation += 1;
     }
 
     /// Loads a library sample into a buffer, unless it is loaded already. Waits on the engine (up to
@@ -470,15 +478,21 @@ impl Engine {
         // before the buffer number: a load that cannot start must not use one up.
         let (sender, rx) = self.with_link(|l| Ok((l.sender()?, l.subscribe())))?;
         let bufnum = self.user_buffers.lock().unwrap_or_else(|e| e.into_inner()).allocate()?;
-        let facts = user_samples::load(&user_samples::LinkIo { sender, rx }, bufnum, path, user_samples::LOAD_TIMEOUT)?;
+        let io = user_samples::LinkIo { sender, rx };
+        let facts = user_samples::load(&io, bufnum, path, user_samples::LOAD_TIMEOUT)?;
         let loaded = user_samples::LoadedSample { bufnum, facts };
-        self.cache_user_sample(generation, id, loaded);
+        if !self.cache_user_sample(generation, id, loaded) {
+            // The song closed while this loaded: nothing will free it later, so it goes now.
+            let _ = io.sender.send(osc::msg("/b_free", vec![OscType::Int(bufnum)]));
+            return Err("the song closed before the sample loaded".into());
+        }
         Ok(loaded)
     }
 
     /// Frees every user sample in the engine. Does not wait for a load in progress. The caller stops any
     /// playing hits first: a buffer that is still being played must not be freed.
     pub fn free_user_samples(&self) -> Result<(), String> {
+        self.begin_user_free();
         // With no engine running, its buffers went with it.
         let Ok(sender) = self.with_link(|l| l.sender()) else {
             self.forget_user_samples();
@@ -499,6 +513,7 @@ impl Engine {
             match send(bufnum) {
                 Ok(()) => {
                     self.user_loaded.lock().unwrap_or_else(|e| e.into_inner()).loaded.remove(&id);
+                    self.user_buffers.lock().unwrap_or_else(|e| e.into_inner()).release(bufnum);
                 }
                 Err(e) => {
                     first_error.get_or_insert(e);
@@ -748,6 +763,17 @@ mod user_sample_cache_tests {
     }
 
     #[test]
+    fn a_load_that_finishes_after_a_free_begins_is_not_cached() {
+        let engine = Engine::default();
+        let generation = engine.user_loaded.lock().unwrap().generation;
+        engine.begin_user_free();
+        assert!(!engine.cache_user_sample(generation, "a", loaded(1000)), "a load from before the free was cached");
+        assert!(engine.user_loaded.lock().unwrap().loaded.is_empty());
+        let now = engine.user_loaded.lock().unwrap().generation;
+        assert!(engine.cache_user_sample(now, "a", loaded(1001)));
+    }
+
+    #[test]
     fn a_restart_gives_the_buffer_numbers_back() {
         let engine = Engine::default();
         let mut used = 0;
@@ -757,6 +783,18 @@ mod user_sample_cache_tests {
         assert!(used > 0);
         engine.forget_user_samples();
         assert_eq!(engine.user_buffers.lock().unwrap().allocate(), Ok(user_samples::FIRST_BUFNUM));
+    }
+
+    #[test]
+    fn a_freed_sample_gives_its_buffer_number_back() {
+        let engine = Engine::default();
+        // Open and close songs with samples more times than there are numbers: each close frees them.
+        for round in 0..=(user_samples::END_BUFNUM - user_samples::FIRST_BUFNUM) {
+            let bufnum = engine.user_buffers.lock().unwrap().allocate().unwrap_or_else(|e| panic!("round {round}: {e}"));
+            let generation = engine.user_loaded.lock().unwrap().generation;
+            assert!(engine.cache_user_sample(generation, "a", loaded(bufnum)));
+            engine.free_loaded(|_| Ok(())).unwrap();
+        }
     }
 
     #[test]

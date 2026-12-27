@@ -32,6 +32,7 @@ function deps(over: Partial<ExportAudioDeps> = {}) {
   const calls: string[] = [];
   const d: ExportAudioDeps = {
     project: song({ cycle: { on: true, startBar: 2, endBar: 4 } }),
+    currentProject: () => d.project,
     busyReason: vi.fn(async () => null),
     pickPath: vi.fn(async () => { calls.push("dialog"); return "/Users/me/Desktop/take"; }),
     beforeBounce: vi.fn(() => { calls.push("before"); }),
@@ -81,7 +82,9 @@ describe("exportAudio", () => {
     const { d, calls } = deps();
     await exportAudio(d);
     expect(calls).toEqual(["dialog", "before", "started", "start"]);
-    expect(d.start).toHaveBeenCalledWith("/Users/me/Desktop/take.wav", 2, 4, d.project);
+    expect(d.start).toHaveBeenCalledWith("/Users/me/Desktop/take.wav", 2, 4, expect.any(Function));
+    const [, , , currentProject] = vi.mocked(d.start).mock.calls[0];
+    expect(currentProject()).toBe(d.project);
     expect(d.onStarted).toHaveBeenCalledWith("take.wav");
     expect(d.onMessage).not.toHaveBeenCalled();
   });

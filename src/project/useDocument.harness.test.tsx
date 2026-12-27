@@ -13,10 +13,11 @@ import { reducer, type StoreState } from "./store";
 import { notePattern, project, region, synthTrack } from "../test/builders";
 import { CodeEditor } from "../ui/CodeEditor";
 import { DialogHost } from "../ui/dialogs";
-import { bounceStart, bounceNotices, transportPlay } from "../engine/transport";
+import { bounceStart, bounceNotices, transportPlay, transportStop } from "../engine/transport";
 import { exportRb } from "./exportRb";
 import { exportMidi } from "./midiFile";
 import type { Project } from "./types";
+import { hasUserSamples, loadUserSample } from "../engine/userSamples";
 
 vi.mock("@tauri-apps/api/window", () => ({ getCurrentWindow: () => ({ setTitle: async () => {} }) }));
 vi.mock("@tauri-apps/plugin-dialog", () => ({ message: vi.fn(), save: vi.fn(), open: vi.fn() }));
@@ -26,6 +27,10 @@ vi.mock("../engine/client", () => ({
   getEngineError: () => null,
   getSample: () => undefined,
   restartEngine: vi.fn(async () => ({ kind: "ready" })),
+  onEngineState: () => () => {},
+  onEngineReplaced: () => () => {},
+  registerSample: () => {},
+  unregisterSample: () => {},
 }));
 vi.mock("../engine/transport", () => ({
   bounceBusy: vi.fn(async () => null),
@@ -153,7 +158,7 @@ describe("hooks send the text typed less than 300 ms before", () => {
     const notices = vi.mocked(bounceNotices).mock.calls.at(-1)![0] as Project;
     expect(notices.regions[0].code!.source).toBe(TYPED);
     const started = vi.mocked(bounceStart).mock.calls.at(-1)!;
-    expect((started[3] as Project).regions[0].code!.source).toBe(TYPED);
+    expect((started[3] as () => Project)().regions[0].code!.source).toBe(TYPED);
   });
 
   it("Quit asks to save: the typed text makes the song changed, so the prompt appears and Cancel keeps it open", async () => {
@@ -193,5 +198,26 @@ describe("hooks send the text typed less than 300 ms before", () => {
     await act(async () => { await api.current!.pb.play(); });
     const call = vi.mocked(transportPlay).mock.calls.at(-1)!;
     expect((call[1] as Project).regions[0].code!.source).toBe(TYPED);
+  });
+});
+
+describe("closing a song frees its user samples", () => {
+  it("New stops playback and frees the samples the song had loaded", async () => {
+    const id = "user:" + "ab".repeat(32);
+    tauri.handlers.sample_load = () => ({ bufnum: 1000, frames: 4410, channels: 1, sample_rate: 44100 });
+    // Only the document hook: after New the harness's editor (region "c") is gone, so it cannot render.
+    const api: { current: ReturnType<typeof useDocument> | null } = { current: null };
+    function Bare() {
+      const [state, dispatch] = useReducer(reducer, undefined, start);
+      api.current = useDocument({ project: state.project, dispatch, onMessage: () => {}, onEditCommand: () => {} });
+      return null;
+    }
+    render(<Bare />);
+    await act(async () => { await loadUserSample(id); });
+    expect(hasUserSamples()).toBe(true);
+    await act(async () => { await api.current!.newSong(); });
+    expect(vi.mocked(transportStop)).toHaveBeenCalled();
+    expect(tauri.callsTo("sample_free_all")).toHaveLength(1);
+    expect(hasUserSamples()).toBe(false);
   });
 });

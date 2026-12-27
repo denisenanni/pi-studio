@@ -14,7 +14,8 @@ import { FILE_EXT, launchSongAction, makeEmptyProject, openRefusal, parseProject
 import { createOpenRequests, type OpenRequests } from "./openRequests";
 import { restartWithMessages } from "../engine/restart";
 import { exportMidi, importMidi } from "./midiFile";
-import { bounceBusy, bounceNotices, bounceStart } from "../engine/transport";
+import { bounceBusy, bounceNotices, bounceStart, transportStop } from "../engine/transport";
+import { freeUserSamples, hasUserSamples } from "../engine/userSamples";
 import { confirmContinue } from "./warnings";
 import { appAsk } from "../ui/dialogs";
 import { exportRbFlow, exportWithWarning } from "./exportFlows";
@@ -92,6 +93,11 @@ export function useDocument(opts: {
 
   const loadProject = useCallback((p: Project, filePath: string | null) => {
     live.current.onBeforeLoad?.();
+    // The song closes (New, Open, Import MIDI): nothing may still play its user samples, which are freed.
+    if (hasUserSamples()) {
+      transportStop();
+      void freeUserSamples();
+    }
     savedRef.current = p;
     setPath(filePath);
     writeLocal(LAST_KEY, filePath);
@@ -205,6 +211,7 @@ export function useDocument(opts: {
   /** File ▸ Export ▸ Song as Audio File: realtime bounce of the cycle range, else bar 1 → last region. */
   const exportAudio = useCallback(() => { flushPendingEdits(); return runExportAudio({
     project: live.current.project,
+    currentProject: () => live.current.project,
     busyReason: async () => {
       if (live.current.isBouncing?.()) return "A bounce is already running: wait for it to finish or cancel it first";
       const why = await bounceBusy(); // e.g. a cancelled bounce still closing its file

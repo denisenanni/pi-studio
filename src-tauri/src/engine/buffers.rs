@@ -17,7 +17,7 @@ use std::time::{Duration, Instant};
 use rosc::{OscMessage, OscType};
 
 pub const SLOTS: usize = 16;
-const BUF_BASE: i32 = 4000;
+pub const BUF_BASE: i32 = 4000;
 const NODE_BASE: i32 = 199_950;
 /// No message at all from scsynth for this long while a bounce waits: it's dead. (Under heavy
 /// CPU load its audio thread stalled for ~20 s and recovered — well below this.)

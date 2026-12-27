@@ -177,6 +177,13 @@ pub struct OscSender {
 }
 
 impl OscSender {
+    /// Send one message now.
+    pub fn send(&self, msg: OscMessage) -> Result<(), String> {
+        let bytes = rosc::encoder::encode(&OscPacket::Message(msg)).map_err(|e| format!("encode failed: {e}"))?;
+        self.socket.send_to(&bytes, self.server).map_err(|e| format!("send failed: {e}"))?;
+        Ok(())
+    }
+
     /// Send messages as one bundle, scheduled at `at_unix_ms` (None = immediately).
     pub fn send_bundle(&self, msgs: Vec<OscMessage>, at_unix_ms: Option<f64>) -> Result<(), String> {
         if msgs.is_empty() {

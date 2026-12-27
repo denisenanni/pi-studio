@@ -167,6 +167,27 @@ fn save_binary_file(path: String, bytes: Vec<u8>) -> Result<(), String> {
     std::fs::write(&path, bytes).map_err(|e| format!("could not write {path}: {e}"))
 }
 
+/// Loads a library sample into the engine (once per engine) and returns its buffer and facts. Waits on
+/// the engine, so it runs on a worker thread, not the main thread.
+#[tauri::command]
+async fn sample_load(app: AppHandle, id: String) -> Result<engine::user_samples::LoadedSample, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let library = app.state::<samples::Library>();
+        let path = library
+            .path_of(&id)
+            .ok_or_else(|| format!("{id} is not in the sample library, or its file is missing"))?;
+        app.state::<Engine>().load_user_sample(&id, &path.to_string_lossy())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// Frees every user sample in the engine (the caller stops their playing hits first).
+#[tauri::command]
+fn sample_free_all(engine: State<'_, Engine>) -> Result<(), String> {
+    engine.free_user_samples()
+}
+
 /// The file's bytes as a raw response: the webview gets an ArrayBuffer. (A `Vec<u8>` return goes
 /// through JSON as an array of numbers: about 4 bytes of text per byte, and slow for long samples.)
 #[tauri::command]
@@ -257,6 +278,8 @@ pub fn run() {
         .manage(ClosePending::default())
         .manage(PendingOpens::default())
         .setup(|app| {
+            let library = app.path().app_data_dir()?.join("samples");
+            app.manage(samples::Library::new(library));
             let menu = app_menu::build(app.handle())?;
             app.set_menu(menu)?;
             app.on_menu_event(|app, event| app_menu::on_event(app, event.id().as_ref()));
@@ -270,7 +293,7 @@ pub fn run() {
             }
         })
         .invoke_handler(tauri::generate_handler![
-            engine_boot, engine_restart, engine_restart_begin, engine_restart_cancel, engine_status, engine_send, engine_quit,
+            sample_load, sample_free_all, engine_boot, engine_restart, engine_restart_begin, engine_restart_cancel, engine_status, engine_send, engine_quit,
             transport_play, transport_update, transport_stop, bounce_start, bounce_busy, bounce_cancel, save_text_file,
             midi_devices, midi_select, midi_set_target, midi_play, random_table,
             read_text_file, save_binary_file, read_binary_file,

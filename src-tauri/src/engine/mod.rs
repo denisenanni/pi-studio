@@ -13,6 +13,7 @@ pub mod midi;
 pub mod process;
 pub mod rand_table;
 pub mod sequencer;
+pub mod user_samples;
 pub mod wav;
 
 use std::process::Child;
@@ -67,6 +68,13 @@ pub struct BootInfo {
 }
 
 #[derive(Default)]
+pub struct UserCache {
+    /// Bumped at every boot.
+    generation: u64,
+    loaded: std::collections::HashMap<String, user_samples::LoadedSample>,
+}
+
+#[derive(Default)]
 pub struct Engine {
     child: Mutex<Option<Child>>,
     link: Mutex<Option<OscLink>>,
@@ -85,6 +93,13 @@ pub struct Engine {
     /// starts are refused meanwhile. Read and written under this lock only, so the check and the flag
     /// cannot be split by a bounce starting in between.
     restarting: Mutex<bool>,
+    /// Buffer numbers for user samples: never handed out twice within one scsynth. Reset at every boot.
+    user_buffers: Mutex<user_samples::Buffers>,
+    /// The user samples loaded into this scsynth. Emptied at every boot, and a load that was in flight
+    /// then is not cached (its generation is old).
+    user_loaded: Mutex<UserCache>,
+    /// One user-sample load at a time; the link itself is not held while waiting.
+    user_load: Mutex<()>,
 }
 
 impl Engine {
@@ -191,6 +206,8 @@ impl Engine {
             .map_err(|e| e.to_string())?;
         *self.buffers.lock().unwrap() = Some(registry);
         *self.link.lock().unwrap() = Some(link);
+        // After the link: a load that reads the new generation then also holds the new link.
+        self.forget_user_samples();
 
         let result = (|| {
             // Poll until the server answers.
@@ -421,6 +438,76 @@ impl Engine {
         }
     }
 
+    /// Empties the cache and starts a new generation, and gives the buffer numbers back: the scsynth they
+    /// were for is gone. Called at every boot, after the new link is set.
+    fn forget_user_samples(&self) {
+        let mut cache = self.user_loaded.lock().unwrap_or_else(|e| e.into_inner());
+        cache.loaded.clear();
+        cache.generation += 1;
+        *self.user_buffers.lock().unwrap_or_else(|e| e.into_inner()) = user_samples::Buffers::default();
+    }
+
+    /// Caches a loaded sample, unless the engine was restarted since `generation` was read.
+    fn cache_user_sample(&self, generation: u64, id: &str, loaded: user_samples::LoadedSample) {
+        let mut cache = self.user_loaded.lock().unwrap_or_else(|e| e.into_inner());
+        if cache.generation == generation {
+            cache.loaded.insert(id.to_string(), loaded);
+        }
+    }
+
+    /// Loads a library sample into a buffer, unless it is loaded already. Waits on the engine (up to
+    /// `LOAD_TIMEOUT`), so call it off the main thread. A failed load leaves nothing loaded.
+    pub fn load_user_sample(&self, id: &str, path: &str) -> Result<user_samples::LoadedSample, String> {
+        let _one_at_a_time = self.user_load.lock().unwrap_or_else(|e| e.into_inner());
+        let generation = {
+            let cache = self.user_loaded.lock().unwrap_or_else(|e| e.into_inner());
+            if let Some(loaded) = cache.loaded.get(id) {
+                return Ok(*loaded);
+            }
+            cache.generation
+        };
+        // The link is locked only to take a sender and subscribe; the wait happens without it. This comes
+        // before the buffer number: a load that cannot start must not use one up.
+        let (sender, rx) = self.with_link(|l| Ok((l.sender()?, l.subscribe())))?;
+        let bufnum = self.user_buffers.lock().unwrap_or_else(|e| e.into_inner()).allocate()?;
+        let facts = user_samples::load(&user_samples::LinkIo { sender, rx }, bufnum, path, user_samples::LOAD_TIMEOUT)?;
+        let loaded = user_samples::LoadedSample { bufnum, facts };
+        self.cache_user_sample(generation, id, loaded);
+        Ok(loaded)
+    }
+
+    /// Frees every user sample in the engine. Does not wait for a load in progress. The caller stops any
+    /// playing hits first: a buffer that is still being played must not be freed.
+    pub fn free_user_samples(&self) -> Result<(), String> {
+        // With no engine running, its buffers went with it.
+        let Ok(sender) = self.with_link(|l| l.sender()) else {
+            self.forget_user_samples();
+            return Ok(());
+        };
+        self.free_loaded(|bufnum| sender.send(osc::msg("/b_free", vec![OscType::Int(bufnum)])))
+    }
+
+    /// Frees each cached sample with `send`. An entry leaves the cache only once its free was sent, so a
+    /// failed free leaves it there; the first failure is returned, after the others were tried.
+    fn free_loaded(&self, mut send: impl FnMut(i32) -> Result<(), String>) -> Result<(), String> {
+        let snapshot: Vec<(String, i32)> = {
+            let cache = self.user_loaded.lock().unwrap_or_else(|e| e.into_inner());
+            cache.loaded.iter().map(|(id, s)| (id.clone(), s.bufnum)).collect()
+        };
+        let mut first_error = None;
+        for (id, bufnum) in snapshot {
+            match send(bufnum) {
+                Ok(()) => {
+                    self.user_loaded.lock().unwrap_or_else(|e| e.into_inner()).loaded.remove(&id);
+                }
+                Err(e) => {
+                    first_error.get_or_insert(e);
+                }
+            }
+        }
+        first_error.map_or(Ok(()), Err)
+    }
+
     fn with_link<T>(&self, f: impl FnOnce(&OscLink) -> Result<T, String>) -> Result<T, String> {
         let guard = self.link.lock().unwrap();
         let link = guard.as_ref().ok_or("engine not running")?;
@@ -624,3 +711,78 @@ mod restart_guard_tests {
     }
 }
 
+
+#[cfg(test)]
+mod user_sample_cache_tests {
+    use super::*;
+    use std::sync::mpsc::channel;
+    use std::time::Duration;
+
+    fn loaded(bufnum: i32) -> user_samples::LoadedSample {
+        user_samples::LoadedSample { bufnum, facts: user_samples::BufferFacts { frames: 1, channels: 1, sample_rate: 44_100.0 } }
+    }
+
+    #[test]
+    fn a_free_does_not_wait_for_a_load_in_progress() {
+        let engine = Arc::new(Engine::default());
+        engine.cache_user_sample(0, "a", loaded(1000));
+        // A load holds the load lock for its whole wait: the free must not queue behind it.
+        let _loading = engine.user_load.lock().unwrap();
+        let (tx, rx) = channel();
+        let e = engine.clone();
+        std::thread::spawn(move || tx.send(e.free_user_samples()).unwrap());
+        let r = rx.recv_timeout(Duration::from_secs(2)).expect("free waited for a load in progress");
+        assert!(r.is_ok());
+    }
+
+    #[test]
+    fn a_load_that_outlives_a_restart_is_not_cached_for_the_new_engine() {
+        let engine = Engine::default();
+        let generation = engine.user_loaded.lock().unwrap().generation;
+        engine.forget_user_samples(); // the restart
+        engine.cache_user_sample(generation, "a", loaded(1000));
+        assert!(engine.user_loaded.lock().unwrap().loaded.is_empty(), "an old load was cached");
+        let now = engine.user_loaded.lock().unwrap().generation;
+        engine.cache_user_sample(now, "a", loaded(1001));
+        assert_eq!(engine.user_loaded.lock().unwrap().loaded.get("a").map(|s| s.bufnum), Some(1001));
+    }
+
+    #[test]
+    fn a_restart_gives_the_buffer_numbers_back() {
+        let engine = Engine::default();
+        let mut used = 0;
+        while engine.user_buffers.lock().unwrap().allocate().is_ok() {
+            used += 1;
+        }
+        assert!(used > 0);
+        engine.forget_user_samples();
+        assert_eq!(engine.user_buffers.lock().unwrap().allocate(), Ok(user_samples::FIRST_BUFNUM));
+    }
+
+    #[test]
+    fn a_load_with_no_engine_running_does_not_use_up_a_buffer_number() {
+        let engine = Engine::default();
+        for _ in 0..3 {
+            let err = engine.load_user_sample("a", "/x/a.wav").unwrap_err();
+            assert!(err.contains("not running"), "{err}");
+        }
+        assert_eq!(engine.user_buffers.lock().unwrap().allocate(), Ok(user_samples::FIRST_BUFNUM));
+    }
+
+    #[test]
+    fn a_failed_free_keeps_its_entry_and_the_others_are_still_freed() {
+        let engine = Engine::default();
+        engine.cache_user_sample(0, "a", loaded(1000));
+        engine.cache_user_sample(0, "b", loaded(1001));
+        engine.cache_user_sample(0, "c", loaded(1002));
+        let mut calls = 0;
+        let r = engine.free_loaded(|bufnum| {
+            calls += 1;
+            if bufnum == 1001 { Err("send failed".into()) } else { Ok(()) }
+        });
+        assert_eq!(r, Err("send failed".to_string()));
+        assert_eq!(calls, 3, "a failure stopped the others");
+        let left: Vec<i32> = engine.user_loaded.lock().unwrap().loaded.values().map(|s| s.bufnum).collect();
+        assert_eq!(left, vec![1001], "only the failed free stays cached");
+    }
+}

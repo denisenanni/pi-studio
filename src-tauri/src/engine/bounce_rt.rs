@@ -241,6 +241,59 @@ fn bounce_once(name: &str, tag: &str, load: bool) -> Bounced {
 
 fn db(x: f32) -> f64 { 20.0 * (x.abs().max(1e-9) as f64).log10() }
 
+/// A 16-bit PCM WAV of `frames` frames (a ramp, so the file is not silent) for a user-sample test.
+fn write_pcm16(path: &std::path::Path, channels: u16, frames: u32, rate: u32) {
+    let mut data = Vec::new();
+    for i in 0..frames {
+        for _ in 0..channels {
+            data.extend_from_slice(&((i % 1000) as i16 * 16).to_le_bytes());
+        }
+    }
+    let mut fmt = Vec::new();
+    fmt.extend_from_slice(&1u16.to_le_bytes());
+    fmt.extend_from_slice(&channels.to_le_bytes());
+    fmt.extend_from_slice(&rate.to_le_bytes());
+    fmt.extend_from_slice(&(rate * channels as u32 * 2).to_le_bytes());
+    fmt.extend_from_slice(&(channels * 2).to_le_bytes());
+    fmt.extend_from_slice(&16u16.to_le_bytes());
+    let mut body = b"WAVE".to_vec();
+    body.extend_from_slice(b"fmt ");
+    body.extend_from_slice(&16u32.to_le_bytes());
+    body.extend_from_slice(&fmt);
+    body.extend_from_slice(b"data");
+    body.extend_from_slice(&(data.len() as u32).to_le_bytes());
+    body.extend_from_slice(&data);
+    let mut file = b"RIFF".to_vec();
+    file.extend_from_slice(&(body.len() as u32).to_le_bytes());
+    file.extend_from_slice(&body);
+    std::fs::write(path, file).unwrap();
+}
+
+#[test]
+#[ignore = "realtime: needs the audio device — npm run test:bounce"]
+fn bounce_rt_user_samples_load_mono_and_stereo_into_scsynth() {
+    use super::user_samples::{self, LinkIo, LOAD_TIMEOUT};
+    let _serial = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
+    let server = Server::boot(&fixture("golden.song.json"));
+    let dir = std::env::temp_dir().join(format!("pistudio-user-rt-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let mono = dir.join("mono.wav");
+    let stereo = dir.join("stereo.wav");
+    write_pcm16(&mono, 1, 4410, 44_100);
+    write_pcm16(&stereo, 2, 2205, 22_050);
+    let io = LinkIo { sender: server.link.sender().expect("sender"), rx: server.link.subscribe() };
+    let m = user_samples::load(&io, 1000, &mono.display().to_string(), LOAD_TIMEOUT).expect("mono load");
+    let st = user_samples::load(&io, 1001, &stereo.display().to_string(), LOAD_TIMEOUT).expect("stereo load");
+    eprintln!("mono {m:?}, stereo {st:?}");
+    assert_eq!((m.frames, m.channels), (4410, 1), "mono facts");
+    assert_eq!((st.frames, st.channels), (2205, 2), "stereo facts");
+    assert!((st.sample_rate - 22_050.0).abs() < 0.5, "stereo rate {}", st.sample_rate);
+    for b in [1000, 1001] {
+        io.sender.send(msg("/b_free", vec![OscType::Int(b)])).expect("free");
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 #[test]
 #[ignore = "realtime: needs the audio device — npm run test:bounce"]
 fn bounce_rt_first_sound_is_at_the_start_of_the_file() {

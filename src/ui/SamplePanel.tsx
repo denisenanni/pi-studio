@@ -4,7 +4,7 @@ import { isUserSample, sampleLabel, type Project, type RrandRange, type Track } 
 import { envelopeOf, filterOf, parseTyped, rateControl, rateValue, setEnvelope, setFilter, setPitch, setWindow, windowOf } from "../project/sampleRate";
 import { windowState } from "../project/sampleWindow";
 import type { SampleFacts } from "../project/sampleControls";
-import { limitsOf, moveHandle, stepHandle, type Win } from "../project/windowHandles";
+import { fineMoveHandle, limitsOf, moveHandle, stepHandle, windowGap, type Win } from "../project/windowHandles";
 import type { GripKey } from "./WindowGrips";
 import { getSample } from "../engine/client";
 import { stretchEnabled } from "../project/stretch";
@@ -27,16 +27,21 @@ export function SamplePanel({ track, project, dispatch }: { track: Track; projec
   const setWinDraft = (d: WindowDraft | null) => { draftRef.current = d; setWinDraftState(d); };
   // The boxes and the waveform show the draft while it is live; the song is unchanged until it is written.
   const winDraft = liveDraft(track, project, winDraftState);
-  const shownTrack = winDraft ? { ...track, params: setWindow(track.params, winDraft.win) } : track;
+  // The draft's moved handle is already placed by moveHandle; with no gap here, setWindow only stops it at the other
+  // handle as stored, which the draft keeps for a single-handle drag.
+  const shownTrack = winDraft ? { ...track, params: setWindow(track.params, winDraft.win, 0) } : track;
   const bounds = windowOf(shownTrack.params);
   const view = useWaveView(shownTrack, project);
+  // The sample's length sets the smallest gap between the handles (1%, or 20 ms of a longer sample).
+  const seconds = secondsOf(track.sample, view.kind === "ready" ? view.wave : undefined);
+  const gap = windowGap(seconds);
   const lock = view.kind === "ready" ? view.state.lock : {};
   const commitDraft = () => {
     const t = trackRef.current;
     const d = liveDraft(t, projectRef.current, draftRef.current);
     setWinDraft(null);
     if (!d || !alive.current) return;
-    const next = setWindow(t.params, { start: d.win.start, finish: d.win.finish });
+    const next = setWindow(t.params, { start: d.win.start, finish: d.win.finish }, gap);
     if ([...new Set([...Object.keys(next), ...Object.keys(t.params)])].every((k) => next[k] === t.params[k])) return;
     dispatch({ type: "updateTrack", trackId: t.id, patch: { params: next } });
   };
@@ -50,9 +55,12 @@ export function SamplePanel({ track, project, dispatch }: { track: Track; projec
     onDown: () => { setWinDraft(currentDraft()); },
     // A move or a key repeat only continues a live draft: once a draft is dropped (undo, a track or sample change,
     // Escape), nothing rebuilds it from the stored window.
-    onMove: (which: GripKey, fraction: number) => {
+    onMove: (which: GripKey, fraction: number, widthPx: number, fine: boolean, dFraction: number) => {
       const d = liveDraft(trackRef.current, projectRef.current, draftRef.current);
-      if (d) setWinDraft({ ...d, win: moveHandle(d.win, which, fraction) });
+      if (!d) return;
+      // Option held: the handle moves at most 5 ms per pixel (fineMoveHandle); otherwise it follows the pointer.
+      const win = fine ? fineMoveHandle(d.win, which, dFraction, widthPx, seconds) : moveHandle(d.win, which, fraction, gap);
+      setWinDraft({ ...d, win });
     },
     onUp: () => { commitDraft(); },
     onCancel: () => { setWinDraft(null); },
@@ -61,8 +69,8 @@ export function SamplePanel({ track, project, dispatch }: { track: Track; projec
       if (!live && repeat) return;
       const d = live ?? currentDraft();
       const win: Win = step === "min" || step === "max"
-        ? moveHandle(d.win, which, limitsOf(d.win, which)[step])
-        : stepHandle(d.win, which, step === "forward" ? 1 : -1, shift ? 0.1 : 0.01);
+        ? moveHandle(d.win, which, limitsOf(d.win, which, gap)[step], gap)
+        : stepHandle(d.win, which, step === "forward" ? 1 : -1, shift ? 0.1 : 0.01, gap);
       setWinDraft({ ...d, win });
     },
     // A held key is written when it is released; a blur writes what is held. (The grips skip both during a drag.)
@@ -146,9 +154,9 @@ export function SamplePanel({ track, project, dispatch }: { track: Track; projec
       </div>
       <div className="sx-sample-group">
         <NumberField label="Start" unit="%" range={track.rrandParams.start} rangeScale={100} onRemoveRange={() => removeRange("start")} title="Where playback starts, as a percentage of the sample. Start is kept below Finish."
-          shown={pct(bounds.start)} onCommit={(v) => writeParams(setWindow(track.params, { start: v / 100 }))} />
+          shown={pct(bounds.start)} onCommit={(v) => writeParams(setWindow(track.params, { start: v / 100 }, gap))} />
         <NumberField label="Finish" unit="%" range={track.rrandParams.finish} rangeScale={100} onRemoveRange={() => removeRange("finish")} title="Where playback ends, as a percentage of the sample."
-          shown={pct(bounds.finish)} onCommit={(v) => writeParams(setWindow(track.params, { finish: v / 100 }))} />
+          shown={pct(bounds.finish)} onCommit={(v) => writeParams(setWindow(track.params, { finish: v / 100 }, gap))} />
       </div>
       <div className="sx-sample-group">
         <NumberField label="Attack" unit="beats" range={track.rrandParams.attack} rangeScale={1} onRemoveRange={() => removeRange("attack")} title="How long the sample takes to reach full level, in beats (0 = at once)."
@@ -252,6 +260,13 @@ function NumberField({ label, unit, title, shown, emptyWord, onCommit, range, ra
       <span className="sx-inspector-unit">{Number.isNaN(Number(draft ?? shown)) ? "" : (unit ?? "")}</span>
     </label>
   );
+}
+
+/** The sample's length in seconds: the engine's figures, or the decoded file's before the engine has loaded it. */
+function secondsOf(sample: string, wave: { duration: number } | undefined): number {
+  const f = getSample(sample);
+  if (f && f.sample_rate > 0) return f.frames / f.sample_rate;
+  return wave?.duration ?? 0;
 }
 
 /** The sample's shape from its decoded file, before the engine has loaded it. */

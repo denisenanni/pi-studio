@@ -48,7 +48,8 @@ function drag(name: "Start" | "Finish", fractions: number[]) {
 
 beforeEach(() => {
   vi.mocked(useSampleWave).mockReturnValue({ kind: "ready", wave: { duration: 1, channels: 1, peaks: [] } });
-  vi.mocked(getSample).mockReturnValue({ name: "loop_amen", bufnum: 0, frames: 100000, sample_rate: 44100, channels: 1 } as ReturnType<typeof getSample>);
+  // One second: there the 1% gap and the 20 ms gap are the same, so these tests keep their 1% numbers.
+  vi.mocked(getSample).mockReturnValue({ name: "loop_amen", bufnum: 0, frames: 44100, sample_rate: 44100, channels: 1 } as ReturnType<typeof getSample>);
   vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue(
     { left: LEFT, top: 0, width: WIDTH, height: 64, right: LEFT + WIDTH, bottom: 64, x: LEFT, y: 0, toJSON: () => ({}) } as DOMRect);
 });
@@ -361,5 +362,32 @@ describe("a draft cannot be revived after it is dropped", () => {
     fireEvent.keyUp(slider("Finish"), { key: "ArrowLeft" });
     expect(dispatch).toHaveBeenCalledTimes(1);
     expect(dispatch.mock.calls[0][0]).toMatchObject({ type: "updateTrack", patch: { params: { start: 0.25, finish: 0.74, rate: 1 } } });
+  });
+});
+
+describe("fine drag (Option) on a 5-minute sample: at most 5 ms per pixel", () => {
+  const FIVE_MIN = 300 * 44100;
+  beforeEach(() => {
+    vi.mocked(getSample).mockReturnValue({ name: "loop_amen", bufnum: 0, frames: FIVE_MIN, sample_rate: 44100, channels: 1 } as ReturnType<typeof getSample>);
+  });
+
+  it("Option-drag Finish one pixel moves it 5 ms (to the fine grid), not 0.1%", () => {
+    mount({ start: 0.2, finish: 0.9 });
+    const f = slider("Finish");
+    // One pixel of the 200 px waveform, to the left, with Option held.
+    fireEvent.pointerDown(f, { pointerId: 1, clientX: at(0.9) });
+    fireEvent.pointerMove(f, { pointerId: 1, clientX: at(0.9) - 1, altKey: true });
+    fireEvent.pointerUp(f, { pointerId: 1, clientX: at(0.9) - 1, altKey: true });
+    const movedMs = (0.9 - params().finish) * 300 * 1000;
+    expect(movedMs).toBeGreaterThan(4.9);
+    // The fine grid (1e-7 of the file) is the only slack: 0.03 ms at this length.
+    expect(movedMs).toBeLessThanOrEqual(5 + 1e-7 * 300 * 1000);
+  });
+
+  it("a plain drag of the same pixel moves Finish to the 0.1% grid, as before", () => {
+    mount({ start: 0.2, finish: 0.9 });
+    const f = drag("Finish", [0.9, 0.9 - 1 / WIDTH]);
+    fireEvent.pointerUp(f, { pointerId: 1, clientX: at(0.9 - 1 / WIDTH) });
+    expect(params().finish).toBe(0.895);
   });
 });

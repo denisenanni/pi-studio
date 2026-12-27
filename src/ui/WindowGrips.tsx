@@ -13,7 +13,9 @@ export type WindowGripsProps = {
   finish: number;
   locked: { start: boolean; finish: boolean };
   onDown: (which: GripKey) => void;
-  onMove: (which: GripKey, fraction: number) => void;
+  /** `fraction`: the pointer across the waveform; `widthPx`: its width; `fine`: Option is held; `dFraction`: the pointer's
+   *  movement since the last report (for a fine drag, which moves by that and not to the pointer). */
+  onMove: (which: GripKey, fraction: number, widthPx: number, fine: boolean, dFraction: number) => void;
   onUp: () => void;
   onCancel: () => void;
   onKey: (which: GripKey, step: GripStep, shift: boolean, repeat: boolean) => void;
@@ -26,6 +28,8 @@ const KEY_STEP: Record<string, GripStep> = {
 };
 
 export function WindowGrips(props: WindowGripsProps) {
+  // The pointer's last position across the waveform: a fine drag moves by the change since then.
+  const lastFraction = useRef(0);
   const { start, finish, locked } = props;
   const overlay = useRef<HTMLDivElement>(null);
   // The drag in progress, if any. A ref: moving the pointer must not re-render the panel for every event.
@@ -71,13 +75,18 @@ export function WindowGrips(props: WindowGripsProps) {
           // it just stops when the pointer leaves the grip.
           try { e.currentTarget.setPointerCapture(e.pointerId); captured.current = true; } catch { captured.current = false; }
           e.currentTarget.focus();
+          lastFraction.current = overlay.current ? fractionOf(e.clientX, overlay.current.getBoundingClientRect()) : 0;
           dragging.current = which;
           latest.current.onDown(which);
         }}
         onPointerMove={(e) => {
           const at = dragging.current;
           if (at === null || !overlay.current) return;
-          latest.current.onMove(at, fractionOf(e.clientX, overlay.current.getBoundingClientRect()));
+          const rect = overlay.current.getBoundingClientRect();
+          const fraction = fractionOf(e.clientX, rect);
+          const dFraction = fraction - lastFraction.current;
+          lastFraction.current = fraction;
+          latest.current.onMove(at, fraction, rect.width, e.altKey, dFraction);
         }}
         onPointerLeave={() => {
           if (dragging.current === null || captured.current) return;

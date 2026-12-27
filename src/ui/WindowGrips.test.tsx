@@ -49,6 +49,18 @@ describe("WindowGrips: where the grips are", () => {
 });
 
 describe("WindowGrips: pointer", () => {
+  it("with Option held the move reports fine, and the movement since the last report", () => {
+    const rect = { left: 0, top: 0, width: 200, height: 64, right: 200, bottom: 64, x: 0, y: 0, toJSON: () => ({}) };
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue(rect as DOMRect);
+    const h = setup();
+    const f = screen.getByRole("slider", { name: "Finish" });
+    fireEvent.pointerDown(f, { pointerId: 1, clientX: 100 });
+    fireEvent.pointerMove(f, { pointerId: 1, clientX: 99, altKey: true });
+    expect(h.onMove).toHaveBeenLastCalledWith("finish", 0.495, 200, true, expect.closeTo(-0.005, 12));
+    fireEvent.pointerMove(f, { pointerId: 1, clientX: 98, altKey: true });
+    expect(h.onMove).toHaveBeenLastCalledWith("finish", 0.49, 200, true, expect.closeTo(-0.005, 12));
+  });
+
   it("a pointer down starts a drag; moves report where the pointer is across the waveform; up and cancel end it", () => {
     const rect = { left: 0, top: 0, width: 200, height: 64, right: 200, bottom: 64, x: 0, y: 0, toJSON: () => ({}) };
     vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue(rect as DOMRect);
@@ -57,7 +69,7 @@ describe("WindowGrips: pointer", () => {
     fireEvent.pointerDown(f, { pointerId: 1, clientX: 150 });
     expect(h.onDown).toHaveBeenCalledWith("finish");
     fireEvent.pointerMove(f, { pointerId: 1, clientX: 50 });
-    expect(h.onMove).toHaveBeenLastCalledWith("finish", 0.25);
+    expect(h.onMove).toHaveBeenLastCalledWith("finish", 0.25, 200, false, -0.5);
     fireEvent.pointerUp(f, { pointerId: 1, clientX: 50 });
     expect(h.onUp).toHaveBeenCalledTimes(1);
     fireEvent.pointerDown(f, { pointerId: 2, clientX: 100 });

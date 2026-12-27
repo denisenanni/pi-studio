@@ -37,11 +37,11 @@ export function parseTyped(text: string): number {
 }
 
 /** The params after an edit to Start or Finish (one of them). Defaults are removed from params. */
-export function setWindow(params: Record<string, number>, edit: { start?: number; finish?: number }): Record<string, number> {
+export function setWindow(params: Record<string, number>, edit: { start?: number; finish?: number }, gap = WINDOW_GAP): Record<string, number> {
   const cur = windowOf(params);
   let { start, finish } = cur;
-  if (edit.start !== undefined && Number.isFinite(edit.start)) start = clamp(edit.start, 0, cur.finish - WINDOW_GAP);
-  if (edit.finish !== undefined && Number.isFinite(edit.finish)) finish = clamp(edit.finish, cur.start + WINDOW_GAP, 1);
+  if (edit.start !== undefined && Number.isFinite(edit.start)) start = clamp(edit.start, 0, cur.finish - gap);
+  if (edit.finish !== undefined && Number.isFinite(edit.finish)) finish = clamp(edit.finish, cur.start + gap, 1);
   const out = { ...params };
   if (start === 0) delete out.start; else out.start = start;
   if (finish === 1) delete out.finish; else out.finish = finish;

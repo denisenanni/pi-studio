@@ -177,3 +177,12 @@ describe("S7: a 3 px drag is the same size either way", () => {
     expect(dragPitch(0, 3)).toBe(-1);
   });
 });
+
+describe("setWindow with the sample's gap", () => {
+  it("a 5-minute sample lets Start come 20 ms below Finish; the default still keeps 1%", () => {
+    const gap = 0.02 / 300;
+    const typed = setWindow({ finish: 0.5 }, { start: 0.5 }, gap);
+    expect(typed.start).toBeCloseTo(0.5 - gap, 12);
+    expect(setWindow({ finish: 0.5 }, { start: 0.5 }).start).toBeCloseTo(0.49, 12);
+  });
+});

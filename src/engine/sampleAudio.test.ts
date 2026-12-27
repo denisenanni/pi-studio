@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { clearSampleAudio, loadSampleAudio, LOAD_TIMEOUT_MS, type Decoded, type SampleAudioDeps } from "./sampleAudio";
+import { clearSampleAudio, loadSampleAudio, LOAD_TIMEOUT_MS, PEAK_BUCKETS, type Decoded, type SampleAudioDeps } from "./sampleAudio";
 import { tauri } from "../test/tauri";
 
 const DIR = "/app/samples";
@@ -82,6 +82,21 @@ describe("loadSampleAudio", () => {
     answer(decoded(8));
     await Promise.resolve();
     await expect(p).rejects.toThrow("took more than");
+  });
+
+  it("the cache holds peaks, duration and channel count, not the decoded audio", async () => {
+    const big = { channels: [new Float32Array(100_000), new Float32Array(100_000)], sampleRate: 44100, duration: 100_000 / 44100 };
+    const d = deps({ decode: vi.fn(async () => big) });
+    const out = await loadSampleAudio("loop_amen", d);
+    expect(out.channels).toBe(2);
+    expect(out.duration).toBe(big.duration);
+    // The only typed arrays kept are the peaks: min and max per channel, PEAK_BUCKETS each.
+    const held = out.peaks.reduce((n, p) => n + p.min.byteLength + p.max.byteLength, 0);
+    expect(held).toBe(2 * 2 * PEAK_BUCKETS * 4);
+    expect(out.peaks.some((p) => p.min.buffer === big.channels[0].buffer || p.max.buffer === big.channels[1].buffer)).toBe(false);
+    // The second call gets the same cached object, so nothing is decoded again.
+    expect(await loadSampleAudio("loop_amen", d)).toBe(out);
+    expect(d.decode).toHaveBeenCalledTimes(1);
   });
 
   it("the default read goes through read_binary_file with the path", async () => {

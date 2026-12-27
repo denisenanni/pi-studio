@@ -1,11 +1,17 @@
-// A bundled sample's decoded audio, for the waveform. The bytes come from the bundled FLAC through the backend
-// (read_binary_file) and are decoded in the webview. One load per sample: concurrent callers share it, a
-// failure is not kept (the next call tries again), and a load that does not finish in time is an error.
+// A bundled sample's waveform summary. The bytes come from the bundled FLAC through the backend
+// (read_binary_file) and are decoded in the webview; only the peaks, duration and channel count are kept, so
+// the decoded audio is freed when the load ends. One load per sample: concurrent callers share it, a failure
+// is not kept (the next call tries again), and a load that does not finish in time is an error.
 
 import { invoke } from "@tauri-apps/api/core";
+import { bucketPeaks, type Peaks } from "../project/waveform";
 
 export type Decoded = { channels: Float32Array[]; sampleRate: number; duration: number };
 export type Decoder = (bytes: ArrayBuffer) => Promise<Decoded>;
+/** What the Inspector draws from: peaks per channel at PEAK_BUCKETS, and the sample's shape. */
+export type SampleWave = { sampleRate: number; duration: number; channels: number; peaks: Peaks[] };
+/** Buckets per channel kept for drawing. Coarser views merge neighbouring buckets (min of mins, max of maxes). */
+export const PEAK_BUCKETS = 512;
 
 /** How long a load may take before it counts as failed. A late answer after that is ignored. */
 export const LOAD_TIMEOUT_MS = 10_000;
@@ -20,11 +26,21 @@ export type SampleAudioDeps = {
   timeoutMs?: number;
 };
 
-const cache = new Map<string, Promise<Decoded>>();
+const cache = new Map<string, Promise<SampleWave>>();
 
 /** Reads the file's bytes through the backend. */
 async function readBundled(path: string): Promise<Uint8Array> {
   return new Uint8Array(await invoke<number[]>("read_binary_file", { path }));
+}
+
+/** The part of a decoded sample that is kept: its shape and its peaks. */
+export function summarize(d: Decoded): SampleWave {
+  return {
+    sampleRate: d.sampleRate,
+    duration: d.duration,
+    channels: d.channels.length,
+    peaks: d.channels.map((c) => bucketPeaks(c, PEAK_BUCKETS)),
+  };
 }
 
 /** Decodes with the webview's audio decoder. The output rate is the decoder's, so duration is kept, not frames. */
@@ -37,7 +53,7 @@ export async function decodeInWebview(bytes: ArrayBuffer): Promise<Decoded> {
 
 /** The decoded audio of a sample. Rejects with a reason when the sample is unknown, the read or decode fails,
  *  or the load takes longer than the timeout. */
-export function loadSampleAudio(name: string, deps: SampleAudioDeps): Promise<Decoded> {
+export function loadSampleAudio(name: string, deps: SampleAudioDeps): Promise<SampleWave> {
   if (!deps.known(name)) return Promise.reject(new Error(`${name} is not in the engine's samples`));
   const path = `${deps.samplesDir}/${name}.flac`;
   const hit = cache.get(path);
@@ -49,7 +65,7 @@ export function loadSampleAudio(name: string, deps: SampleAudioDeps): Promise<De
   const timeout = new Promise<never>((_, reject) => {
     timer = setTimeout(() => reject(new Error(`${name}: loading took more than ${ms / 1000} s`)), ms);
   });
-  const load = Promise.race([read(path).then((b) => decode(b.slice().buffer)), timeout]).finally(() => clearTimeout(timer));
+  const load = Promise.race([read(path).then((b) => decode(b.slice().buffer)).then(summarize), timeout]).finally(() => clearTimeout(timer));
   cache.set(path, load);
   // A failure is not kept: the next call starts a new load.
   load.catch(() => { if (cache.get(path) === load) cache.delete(path); });

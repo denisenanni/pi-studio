@@ -251,6 +251,7 @@ Rules for every task below: values come from one place (`sampleOptions` and `sen
 
 ## Review nits backlog (low priority)
 
+- [ ] Before sharing the app with anyone: restrict `read_binary_file` (`src-tauri/src/lib.rs`), which reads any absolute path today, to the sample library and the song folders. Needs your decision on the allowed folders.
 - [ ] Review nits from /code-review, one line each. Fix each when its area is next touched; each fix ships with its own test.
   - Stalled scsynth confirming the close after the reply timeout: the complete recording in the temp file is deleted (keep it / finish the rename on the late confirmation) — stalled-scsynth case, TODO only
   - A local OSC send error during open/cleanup leaves the buffer slot reserved until the next boot (send result ignored) — rare; needs fault injection to test

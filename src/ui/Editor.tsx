@@ -5,7 +5,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { isDialogOpen } from "./Modal";
 import { isHandleTarget } from "./keyTarget";
 import type { Note, Pattern, Project, Region, Track } from "../project/types";
-import { newId } from "../project/types";
+import { newId, sampleLabel } from "../project/types";
 import type { Action } from "../project/store";
 import { SCALES } from "../data/scales";
 import { previewNote, previewSample } from "../engine/preview";
@@ -77,7 +77,7 @@ export function Editor({ project, region, track, dispatch, playhead }: EditorPro
           <span className="sx-tab on">{track.kind === "synth" ? "Piano Roll" : "Step Grid"}</span>
         </div>
         <span className="sx-editor-title" style={{ ["--rc" as string]: track.color }}>
-          {region.name} · {track.kind === "synth" ? track.synth : track.sample}
+          {region.name} · {track.kind === "synth" ? track.synth : sampleLabel(project, track.sample)}
         </span>
         <label className="sx-toolbar-group" style={{ marginLeft: "auto" }}>
           <span>Pattern</span>
@@ -477,7 +477,7 @@ function StepGrid({ project, pattern, track, onCommit, playhead, region }: {
       <div className="sx-steps-scroll">
         <div className="sx-steps-row" style={{ position: "relative" }}>
           <PatternPlayhead playhead={playhead} region={region} pxPerBar={spb * STEP} offsetPx={144} snapPx={STEP} className="sx-steps-now" />
-          <div className="sx-steps-label" style={{ ["--rc" as string]: track.color }}>{track.sample}</div>
+          <div className="sx-steps-label" style={{ ["--rc" as string]: track.color }}>{sampleLabel(project, track.sample)}</div>
           {Array.from({ length: p.steps }, (_, s) => (
             <button
               key={s}

@@ -83,6 +83,18 @@ describe("piano roll: keys while a dialog is open", () => {
   });
 });
 
+describe("an imported sample is labelled by its name, not its id", () => {
+  it("the step grid and the title show the imported name", () => {
+    const track = sampleTrack("k", "user:abc");
+    const r = region("r", "k", 0, 1, hitPattern(1, [0]));
+    const p = { ...project([track], [r]), sampleMeta: { "user:abc": { name: "Kick one", fileName: "Kick one.wav" } } };
+    const { container } = render(<Editor project={p} region={r} track={track} dispatch={vi.fn()} playhead={createLive(0)} />);
+    expect(container.querySelector(".sx-steps-label")?.textContent).toBe("Kick one");
+    expect(container.querySelector(".sx-editor-title")?.textContent).toMatch(/Kick one$/);
+    expect(container.textContent).not.toContain("user:abc");
+  });
+});
+
 describe("S7: the pitch strip under each hit", () => {
   const track = sampleTrack("k", "bd_haus");
   const pattern = hitPattern(1, [0, 4]);

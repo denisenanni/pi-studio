@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useSampleWave } from "./useSampleWave";
 import { getEngine } from "../engine/client";
 import { loadSampleAudio, type SampleWave } from "../engine/sampleAudio";
+import { samplePath } from "../engine/userSamples";
 
 vi.mock("../engine/client", () => ({
   getEngine: vi.fn(),
@@ -11,6 +12,7 @@ vi.mock("../engine/client", () => ({
   onEngineState: vi.fn(() => () => {}),
 }));
 vi.mock("../engine/sampleAudio", () => ({ loadSampleAudio: vi.fn() }));
+vi.mock("../engine/userSamples", () => ({ samplePath: vi.fn() }));
 
 const wave = (duration: number): SampleWave => ({ duration, channels: 1, peaks: [] });
 const engine = { info: { paths: { samples: "/samples" } } } as unknown as ReturnType<typeof getEngine>;
@@ -59,5 +61,23 @@ describe("useSampleWave", () => {
     await waitFor(() => expect(result.current).toEqual({ kind: "ready", wave: wave(2) }));
     await act(async () => { answerFirst(wave(1)); });
     expect(result.current).toEqual({ kind: "ready", wave: wave(2) });
+  });
+
+  it("an imported sample is read from its library file, and needs no engine", async () => {
+    vi.mocked(getEngine).mockReturnValue(null);
+    vi.mocked(samplePath).mockResolvedValue("/lib/abc/Kick one.wav");
+    vi.mocked(loadSampleAudio).mockResolvedValue(wave(1));
+    const { result } = renderHook(() => useSampleWave("user:abc"));
+    await waitFor(() => expect(result.current.kind).toBe("ready"));
+    expect(samplePath).toHaveBeenCalledWith("user:abc");
+    expect(vi.mocked(loadSampleAudio).mock.calls[0][1]).toMatchObject({ path: "/lib/abc/Kick one.wav" });
+  });
+
+  it("an imported sample whose file is gone says why", async () => {
+    vi.mocked(samplePath).mockRejectedValue(new Error("user:abc is not in the sample library, or its file is missing"));
+    const { result } = renderHook(() => useSampleWave("user:abc"));
+    await waitFor(() => expect(result.current.kind).toBe("error"));
+    expect(result.current).toMatchObject({ message: expect.stringContaining("its file is missing") });
+    expect(loadSampleAudio).not.toHaveBeenCalled();
   });
 });

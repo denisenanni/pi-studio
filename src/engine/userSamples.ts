@@ -44,6 +44,11 @@ export function hasUserSamples(): boolean {
   return entries.size > 0;
 }
 
+/** Where the library keeps an imported sample's file (the waveform reads it from there). Rejects when it is gone. */
+export function samplePath(id: string): Promise<string> {
+  return invoke<string>("sample_path", { id });
+}
+
 /** Loads one sample. Concurrent calls share one load; a failed one is tried again. Never rejects. */
 export function loadUserSample(id: string): Promise<void> {
   const e = entries.get(id);

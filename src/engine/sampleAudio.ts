@@ -17,8 +17,10 @@ export const PEAK_BUCKETS = 512;
 export const LOAD_TIMEOUT_MS = 10_000;
 
 export type SampleAudioDeps = {
-  /** The engine's samples folder (absolute). */
-  samplesDir: string;
+  /** The engine's samples folder (absolute), for a bundled sample. */
+  samplesDir?: string;
+  /** The file to read, when it is not a bundled sample (an imported sample's library file). */
+  path?: string;
   /** Whether the engine has a sample by this name. */
   known: (name: string) => boolean;
   read?: (path: string) => Promise<Uint8Array>;
@@ -55,7 +57,8 @@ export async function decodeInWebview(bytes: ArrayBuffer): Promise<Decoded> {
  *  or the load takes longer than the timeout. */
 export function loadSampleAudio(name: string, deps: SampleAudioDeps): Promise<SampleWave> {
   if (!deps.known(name)) return Promise.reject(new Error(`${name} is not in the engine's samples`));
-  const path = `${deps.samplesDir}/${name}.flac`;
+  const path = deps.path ?? (deps.samplesDir === undefined ? undefined : `${deps.samplesDir}/${name}.flac`);
+  if (path === undefined) return Promise.reject(new Error(`${name}: no file to read`));
   const hit = cache.get(path);
   if (hit) return hit;
   const read = deps.read ?? readBundled;

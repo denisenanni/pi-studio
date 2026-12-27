@@ -182,6 +182,12 @@ async fn sample_load(app: AppHandle, id: String) -> Result<engine::user_samples:
     .map_err(|e| e.to_string())?
 }
 
+/// Where the library keeps an imported sample's file, for the waveform. An error when it is not there.
+#[tauri::command]
+fn sample_path(app: AppHandle, id: String) -> Result<String, String> {
+    app.state::<samples::Library>().path_text(&id)
+}
+
 /// Frees every user sample in the engine (the caller stops their playing hits first).
 #[tauri::command]
 fn sample_free_all(engine: State<'_, Engine>) -> Result<(), String> {
@@ -293,7 +299,7 @@ pub fn run() {
             }
         })
         .invoke_handler(tauri::generate_handler![
-            sample_load, sample_free_all, engine_boot, engine_restart, engine_restart_begin, engine_restart_cancel, engine_status, engine_send, engine_quit,
+            sample_load, sample_path, sample_free_all, engine_boot, engine_restart, engine_restart_begin, engine_restart_cancel, engine_status, engine_send, engine_quit,
             transport_play, transport_update, transport_stop, bounce_start, bounce_busy, bounce_cancel, save_text_file,
             midi_devices, midi_select, midi_set_target, midi_play, random_table,
             read_text_file, save_binary_file, read_binary_file,

@@ -354,6 +354,13 @@ impl Library {
         self.save_index(&index)
     }
 
+    /// The file's path as text, for the webview's waveform. The error names the sample when it is not there.
+    pub fn path_text(&self, id: &str) -> Result<String, String> {
+        self.path_of(id)
+            .map(|p| p.to_string_lossy().into_owned())
+            .ok_or_else(|| format!("{id} is not in the sample library, or its file is missing"))
+    }
+
     /// Where a sample's file is, when it is in the library and the file is there.
     pub fn path_of(&self, id: &str) -> Option<PathBuf> {
         let hash = hash_of(id)?;
@@ -763,6 +770,25 @@ mod tests {
         assert_eq!((after[0].id.as_str(), after[0].file_name.as_str()), (entry.id.as_str(), "a.wav"));
         assert!(lib.path_of(&entry.id).is_some());
         assert!(lib.rename(&entry.id, "   ").is_err(), "an empty name was accepted");
+    }
+
+    #[test]
+    fn the_path_text_of_an_imported_sample_is_its_library_file_and_missing_ones_are_named() {
+        let dir = temp_dir("path-text");
+        let bytes = wav_bytes(1, 4410, 44_100, None);
+        let src = write(&dir, "Kick one.wav", &bytes);
+        let lib = Library::new(dir.join("lib"));
+        let Imported::Added { entry, .. } = lib.import(&src).unwrap() else { panic!("expected a new sample") };
+        let text = lib.path_text(&entry.id).expect("the file is in the library");
+        assert_eq!(text, lib.path_of(&entry.id).unwrap().to_string_lossy());
+        assert!(text.ends_with("Kick one.wav"), "{text}");
+        // A sample not in the library, and a sample whose folder was deleted, are both named in the error.
+        let unknown = lib.path_text("user:".to_string().as_str()).unwrap_err();
+        assert!(unknown.contains("user:") && unknown.contains("missing"), "{unknown}");
+        let folder = lib.root().join(hash_of(&entry.id).unwrap());
+        fs::remove_dir_all(&folder).unwrap();
+        let gone = lib.path_text(&entry.id).unwrap_err();
+        assert!(gone.contains(&entry.id) && gone.contains("missing"), "{gone}");
     }
 
     #[test]

@@ -79,6 +79,12 @@ export type SampleMeta = { name: string; fileName: string };
 export const USER_SAMPLE_PREFIX = "user:";
 export const isUserSample = (sample: string): boolean => sample.startsWith(USER_SAMPLE_PREFIX);
 
+/** What a sample is called on screen: the imported name for a user sample, the name itself for a bundled one. */
+export function sampleLabel(project: Pick<Project, "sampleMeta"> | undefined, sample: string): string {
+  if (!isUserSample(sample)) return sample;
+  return project?.sampleMeta?.[sample]?.name ?? "imported sample";
+}
+
 export type Project = {
   name: string;
   bpm: number;

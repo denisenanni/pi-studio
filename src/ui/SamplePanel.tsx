@@ -1,8 +1,9 @@
 import { useEffect, useId, useRef, useState } from "react";
 import type { Action } from "../project/store";
-import type { Project, RrandRange, Track } from "../project/types";
+import { isUserSample, sampleLabel, type Project, type RrandRange, type Track } from "../project/types";
 import { envelopeOf, filterOf, parseTyped, rateControl, rateValue, setEnvelope, setFilter, setPitch, setWindow, windowOf } from "../project/sampleRate";
 import { windowState } from "../project/sampleWindow";
+import type { SampleFacts } from "../project/sampleControls";
 import { limitsOf, moveHandle, stepHandle, type Win } from "../project/windowHandles";
 import type { GripKey } from "./WindowGrips";
 import { getSample } from "../engine/client";
@@ -253,12 +254,19 @@ function NumberField({ label, unit, title, shown, emptyWord, onCommit, range, ra
   );
 }
 
+/** The sample's shape from its decoded file, before the engine has loaded it. */
+function factsOfWave(wave: { duration: number; channels: number }): SampleFacts {
+  return { frames: Math.round(wave.duration * 44100), sample_rate: 44100, channels: wave.channels };
+}
+
 /** What the waveform shows for a track: the engine's state, the load, or the window state of its song. */
 function useWaveView(track: Track, project: Project): WaveView {
   const load = useSampleWave(track.sample);
-  const facts = getSample(track.sample);
   if (load.kind !== "ready") return load;
-  if (!facts) return { kind: "unknown", name: track.sample };
+  // An imported sample the engine has not loaded yet has no engine facts: the decoded file stands in
+  // (the webview's decoder resamples to 44.1 kHz). The engine's figures take over once it has loaded it.
+  const facts = getSample(track.sample) ?? (isUserSample(track.sample) ? factsOfWave(load.wave) : undefined);
+  if (!facts) return { kind: "unknown", name: sampleLabel(project, track.sample) };
   const patterns = project.regions.filter((r) => r.trackId === track.id).map((r) => r.pattern);
   return { kind: "ready", wave: load.wave, state: windowState(track, patterns, project, facts) };
 }

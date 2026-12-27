@@ -1,7 +1,7 @@
 import { memo, useEffect, useRef, useState, type ReactElement } from "react";
 import { isDialogOpen } from "./Modal";
 import type { Pattern, Project, Region, Track } from "../project/types";
-import { emptyPattern } from "../project/types";
+import { emptyPattern, sampleLabel } from "../project/types";
 import type { Action, Selection } from "../project/store";
 import { IconDrum, IconPlus, IconSynth } from "./icons";
 import { onLibraryDrag, type LibraryItem } from "./libraryDrag";
@@ -379,6 +379,7 @@ export function Tracks(props: TracksProps) {
             <TrackHeader
               key={t.id}
               track={t}
+              source={t.kind === "synth" ? t.synth : sampleLabel(project, t.sample)}
               selected={selection.trackId === t.id}
               dimmed={t.mute || (anySolo && !t.solo)}
               dispatch={dispatch}
@@ -551,8 +552,8 @@ export const ZOOM_MIN = 24;
 export const ZOOM_MAX = 400;
 export const clampZoom = (px: number) => Math.round(Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, px)));
 
-function TrackHeader({ track, selected, dimmed, dispatch, onMenu, renaming, onRename, onStartRename, armed, onArm }: {
-  track: Track; selected: boolean; dimmed: boolean; dispatch: (a: Action) => void; onMenu: (x: number, y: number) => void;
+function TrackHeader({ track, source, selected, dimmed, dispatch, onMenu, renaming, onRename, onStartRename, armed, onArm }: {
+  track: Track; source: string; selected: boolean; dimmed: boolean; dispatch: (a: Action) => void; onMenu: (x: number, y: number) => void;
   renaming: boolean; onRename: (name: string | null) => void; onStartRename: () => void;
   armed: boolean; onArm: (extend: boolean) => void;
 }) {
@@ -582,7 +583,7 @@ function TrackHeader({ track, selected, dimmed, dispatch, onMenu, renaming, onRe
       ) : (
         <div
           className="sx-track-name"
-          title={`${track.kind === "synth" ? track.synth : track.sample} · double-click to rename`}
+          title={`${source} · double-click to rename`}
           onDoubleClick={onStartRename}
         >{track.name}</div>
       )}

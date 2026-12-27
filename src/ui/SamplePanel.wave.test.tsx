@@ -19,6 +19,8 @@ function show(load: WaveLoad, facts: unknown) {
   render(<SamplePanel track={track} project={project([track], [])} dispatch={vi.fn()} />);
 }
 
+const peak = () => ({ min: new Float32Array([-0.1, -0.2]), max: new Float32Array([0.1, 0.2]) });
+
 describe("SamplePanel: the waveform's state", () => {
   it("while the sample loads, says so", () => {
     show({ kind: "loading" }, undefined);
@@ -28,6 +30,15 @@ describe("SamplePanel: the waveform's state", () => {
   it("a loaded sample the engine does not know says the track is silent", () => {
     show({ kind: "ready", wave: { duration: 1, channels: 1, peaks: [] } }, undefined);
     expect(screen.getByText(/no_such is not in the engine's samples. The track is silent./)).toBeTruthy();
+  });
+
+  it("an imported sample the engine has not loaded yet shows its waveform, both channels of a stereo one", () => {
+    vi.mocked(useSampleWave).mockReturnValue({ kind: "ready", wave: { duration: 2, channels: 2, peaks: [peak(), peak()] } });
+    vi.mocked(getSample).mockReturnValue(undefined);
+    const track = sampleTrack("k", "user:abc", {});
+    const { container } = render(<SamplePanel track={track} project={project([track], [])} dispatch={vi.fn()} />);
+    expect(document.body.textContent).not.toMatch(/not in the engine's samples|silent/);
+    expect(container.querySelectorAll("path.sx-wave-peak")).toHaveLength(2);
   });
 
   it("a read failure shows its message and not the silent claim", () => {

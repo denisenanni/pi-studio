@@ -1,4 +1,5 @@
 mod app_menu;
+mod samples;
 mod engine;
 
 use engine::midi::{LiveTarget, MidiDevice};

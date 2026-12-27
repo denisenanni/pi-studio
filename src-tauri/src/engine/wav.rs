@@ -12,11 +12,15 @@ pub struct WavInfo {
     pub bits: u16,
     /// Byte offset of the `data` chunk's size field (the samples follow 4 bytes later).
     pub data_size_at: u64,
+    /// Bytes of sample data the `data` header claims, before capping to the file's size: more than
+    /// `data_bytes` when the file is truncated.
+    pub claimed_data_bytes: u64,
     pub data_bytes: u64,
 }
 
 impl WavInfo {
-    pub fn frame_bytes(&self) -> u64 { self.channels as u64 * self.bits as u64 / 8 }
+    /// Bytes per frame: each sample takes whole bytes (20 bits fill 3), so this is the container size.
+    pub fn frame_bytes(&self) -> u64 { self.channels as u64 * self.bits.div_ceil(8) as u64 }
     pub fn frames(&self) -> u64 { self.data_bytes / self.frame_bytes().max(1) }
 }
 
@@ -60,7 +64,7 @@ pub fn info(path: &Path) -> Result<WavInfo, String> {
             let (sample_rate, channels, bits) = fmt.ok_or_else(|| format!("{}: data before fmt", path.display()))?;
             let file_len = f.metadata().map_err(|e| e.to_string())?.len();
             let data_bytes = len.min(file_len - (pos + 8)); // an unfinished header may claim more
-            return Ok(WavInfo { sample_rate, channels, bits, data_size_at: pos + 4, data_bytes });
+            return Ok(WavInfo { sample_rate, channels, bits, data_size_at: pos + 4, claimed_data_bytes: len, data_bytes });
         } else {
             f.seek(SeekFrom::Current((len + (len & 1)) as i64)).map_err(|e| e.to_string())?;
         }
@@ -212,5 +216,37 @@ pub mod tests {
         std::fs::write(&p, &b).unwrap();
         let e = info(&p).unwrap_err();
         assert!(e.contains("fmt chunk"), "unexpected error: {e}");
+    }
+}
+
+#[cfg(test)]
+mod frame_size_tests {
+    use super::*;
+
+    /// A WAV whose samples are `bits` wide in `container`-byte slots: the frame is `channels * container` bytes.
+    #[test]
+    fn a_20_bit_sample_takes_a_3_byte_slot_so_a_stereo_frame_is_6_bytes() {
+        let channels = 2u16;
+        let container = 3u16;
+        let frames = 100u32;
+        let mut fmt = Vec::new();
+        fmt.extend_from_slice(&1u16.to_le_bytes());
+        fmt.extend_from_slice(&channels.to_le_bytes());
+        fmt.extend_from_slice(&96_000u32.to_le_bytes());
+        fmt.extend_from_slice(&(96_000 * 6u32).to_le_bytes());
+        fmt.extend_from_slice(&(channels * container).to_le_bytes());
+        fmt.extend_from_slice(&20u16.to_le_bytes());
+        let data = vec![0u8; (frames * channels as u32 * container as u32) as usize];
+        let mut body = b"WAVE".to_vec();
+        body.extend_from_slice(b"fmt "); body.extend_from_slice(&16u32.to_le_bytes()); body.extend_from_slice(&fmt);
+        body.extend_from_slice(b"data"); body.extend_from_slice(&(data.len() as u32).to_le_bytes()); body.extend_from_slice(&data);
+        let mut file = b"RIFF".to_vec();
+        file.extend_from_slice(&(body.len() as u32).to_le_bytes());
+        file.extend_from_slice(&body);
+        let p = std::env::temp_dir().join(format!("pistudio-wav20-{}.wav", std::process::id()));
+        std::fs::write(&p, file).unwrap();
+        let got = info(&p).unwrap().frames();
+        let _ = std::fs::remove_file(&p);
+        assert_eq!(got, 100, "a 20-bit stereo frame is 6 bytes");
     }
 }

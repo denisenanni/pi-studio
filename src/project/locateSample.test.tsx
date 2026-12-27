@@ -90,6 +90,23 @@ describe("Locate file… on a missing sample", () => {
     expect(api.current!.state.project.tracks.map((t) => t.sample)).toEqual([OLD, OLD, "bd_haus"]);
   });
 
+  it("a song opened while the import runs: the sample is imported, no track of the new song changes, and the user is told", async () => {
+    vi.mocked(open).mockResolvedValue("/work/Kick two.wav");
+    let finish!: () => void;
+    tauri.handlers.sample_import = () => new Promise((resolve) => { finish = () => resolve({ entry: NEW_FILE, existing: false, warnings: [] }); });
+    const api = await mount();
+    let located!: Promise<void>;
+    await act(async () => { located = api.current!.doc.locateSample(OLD); });
+    await act(async () => {});
+    // Another song (it also plays the missing sample) is opened while the import is still running.
+    await act(async () => { await api.current!.doc.newSong(); });
+    await act(async () => { api.current!.dispatch({ type: "load", project: project([sampleTrack("z", OLD)], []) }); });
+    await act(async () => { finish(); await located; });
+    expect(tauri.calls.some((c) => c.cmd === "sample_import")).toBe(true);
+    expect(api.current!.state.project.tracks.map((t) => t.sample)).toEqual([OLD]);
+    expect(api.current!.messages.at(-1)).toMatch(/another song is open/);
+  });
+
   it("picking the same content says so and changes nothing", async () => {
     vi.mocked(open).mockResolvedValue("/work/Kick one.wav");
     tauri.handlers.sample_import = () => ({ entry: { ...NEW_FILE, id: OLD }, existing: true, warnings: [] });

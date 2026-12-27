@@ -173,7 +173,7 @@ export function AppShell() {
   const isBouncing = useCallback(() => bounceGuard.active(), [bounceGuard]);
   const doc = useDocument({ project, dispatch, onMessage: showToast, onEditCommand, onBeforeLoad, onBeforeRestart, onBeforeBounce, onBounceStarted, onBounceStartFailed, isBouncing });
   // Files dragged in from Finder: onto the Library they are imported; onto the Tracks lanes they are placed too.
-  useFileDrop({ importPaths: doc.importPaths, message: showToast });
+  useFileDrop({ importPaths: doc.importPaths, message: showToast, songNow: doc.songNow });
   const exportSong = doc.exportCode;
 
   // After picking a value in any dropdown, give focus back so key commands (C, K, Space…) work again.

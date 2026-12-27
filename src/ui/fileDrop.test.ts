@@ -54,7 +54,7 @@ function deps(over: Partial<FileDropDeps> = {}) {
   const emitDrop = vi.fn<FileDropDeps["emitDrop"]>();
   const aim = vi.fn<FileDropDeps["aim"]>(() => ({ ...LANDING }));
   const message = vi.fn<FileDropDeps["message"]>();
-  const d: FileDropDeps = { importPaths: vi.fn(async () => []), aim, emitDrop, message, ...over };
+  const d: FileDropDeps = { importPaths: vi.fn(async () => []), aim, emitDrop, message, songNow: () => 1, ...over };
   return { d, emitDrop, aim, message };
 }
 const entry = { id: "user:ab", name: "Kick one", file_name: "Kick one.wav", bytes: 1, facts: null };
@@ -119,6 +119,18 @@ describe("a file dropped on a zone", () => {
     await handleFileDrop("tracks", ["/x/broken.txt", "/x/Kick one.wav"], { x: 1, y: 1 }, d);
     expect(emitDrop).not.toHaveBeenCalled();
     expect(message).toHaveBeenLastCalledWith("Only the first file goes on a track, and it did not import, so nothing was placed.", true);
+  });
+
+  it("a song opened while the file imports: the file is in My samples, nothing is placed in the new song, and the user is told", async () => {
+    let song = 1;
+    const { d, emitDrop, message } = deps({
+      songNow: () => song,
+      importPaths: vi.fn(async () => { song = 2; return [entry]; }),
+    });
+    await handleFileDrop("tracks", ["/x/Kick one.wav"], { x: 1, y: 1 }, d);
+    expect(d.importPaths).toHaveBeenCalled();
+    expect(emitDrop).not.toHaveBeenCalled();
+    expect(message).toHaveBeenCalledWith("The sample is in My samples. Nothing was placed: another song is open.");
   });
 
   it("when placing fails: the error names the file", async () => {

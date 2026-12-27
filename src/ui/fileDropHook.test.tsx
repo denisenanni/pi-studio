@@ -34,7 +34,7 @@ const flush = () => new Promise((r) => setTimeout(r, 0));
 describe("files dragged in from Finder, as Tauri reports them", () => {
   it("over the Tracks lanes: a hint at the pointer, in the points Tauri reports, then cancelled on leave", async () => {
     const importPaths = vi.fn(async () => []);
-    renderHook(() => useFileDrop({ importPaths, message: vi.fn() }));
+    renderHook(() => useFileDrop({ importPaths, message: vi.fn(), songNow: () => 1 }));
     await flush();
     fire("enter", { paths: ["/x/Kick one.wav"], position: { x: 40, y: 60 } });
     expect(fileDragZone()).toBe("tracks");
@@ -49,7 +49,7 @@ describe("files dragged in from Finder, as Tauri reports them", () => {
     const landing = { row: 2, bar: 4, swap: false, trackId: null, fx: false, label: "Kick one" } as const;
     const aim = vi.fn(() => landing);
     setDropAim(aim);
-    renderHook(() => useFileDrop({ importPaths, message: vi.fn() }));
+    renderHook(() => useFileDrop({ importPaths, message: vi.fn(), songNow: () => 1 }));
     await flush();
     fire("enter", { paths: ["/x/Kick one.wav"], position: { x: 40, y: 60 } });
     fire("drop", { paths: ["/x/Kick one.wav"], position: { x: 40, y: 60 } });
@@ -70,7 +70,7 @@ describe("files dragged in from Finder, as Tauri reports them", () => {
     document.body.appendChild(library);
     document.elementFromPoint = () => inside;
     const importPaths = vi.fn(async () => [entry]);
-    renderHook(() => useFileDrop({ importPaths, message: vi.fn() }));
+    renderHook(() => useFileDrop({ importPaths, message: vi.fn(), songNow: () => 1 }));
     await flush();
     fire("drop", { paths: ["/x/Kick one.wav"], position: { x: 40, y: 60 } });
     await flush();
@@ -86,7 +86,7 @@ describe("the line at the pointer while a file is in the air or importing", () =
     library.setAttribute("data-drop-zone", "library");
     document.body.appendChild(library);
     const { result } = renderHook(() => ({ note: useFileNote() }));
-    renderHook(() => useFileDrop({ importPaths: vi.fn(async () => []), message: vi.fn() }));
+    renderHook(() => useFileDrop({ importPaths: vi.fn(async () => []), message: vi.fn(), songNow: () => 1 }));
     await flush();
     document.elementFromPoint = () => document.body;
     fire("over", { position: { x: 40, y: 60 } });
@@ -101,7 +101,7 @@ describe("the line at the pointer while a file is in the air or importing", () =
     let finish!: (v: unknown[]) => void;
     const importPaths = vi.fn(() => new Promise<never[]>((r) => { finish = r as never; }));
     const { result } = renderHook(() => ({ note: useFileNote() }));
-    renderHook(() => useFileDrop({ importPaths, message: vi.fn() }));
+    renderHook(() => useFileDrop({ importPaths, message: vi.fn(), songNow: () => 1 }));
     await flush();
     fire("drop", { paths: ["/x/Mono tone.wav"], position: { x: 40, y: 60 } });
     await waitFor(() => expect(result.current.note?.text).toBe("Importing Mono tone.wav…"));
@@ -114,7 +114,7 @@ describe("the line at the pointer while a file is in the air or importing", () =
     const finishers: Array<(v: unknown[]) => void> = [];
     const importPaths = vi.fn(() => new Promise<never[]>((r) => { finishers.push(r as never); }));
     const { result } = renderHook(() => ({ note: useFileNote() }));
-    renderHook(() => useFileDrop({ importPaths, message: vi.fn() }));
+    renderHook(() => useFileDrop({ importPaths, message: vi.fn(), songNow: () => 1 }));
     await flush();
     fire("drop", { paths: ["/x/First.wav"], position: { x: 40, y: 60 } });
     await waitFor(() => expect(importPaths).toHaveBeenCalledTimes(1));
@@ -133,7 +133,7 @@ describe("the line at the pointer while a file is in the air or importing", () =
     const message = vi.fn();
     const importPaths = vi.fn(async () => []);
     const { result } = renderHook(() => ({ note: useFileNote() }));
-    renderHook(() => useFileDrop({ importPaths, message }));
+    renderHook(() => useFileDrop({ importPaths, message, songNow: () => 1 }));
     await flush();
     document.elementFromPoint = () => document.body;
     fire("drop", { paths: ["/x/a.wav"], position: { x: 40, y: 60 } });
@@ -149,7 +149,7 @@ describe("the line at the pointer while a file is in the air or importing", () =
     let finish!: (v: unknown[]) => void;
     const importPaths = vi.fn(() => new Promise<never[]>((r) => { finish = r as never; }));
     const { result } = renderHook(() => ({ note: useFileNote() }));
-    renderHook(() => useFileDrop({ importPaths, message: vi.fn() }));
+    renderHook(() => useFileDrop({ importPaths, message: vi.fn(), songNow: () => 1 }));
     await flush();
     const tracks = document.createElement("section");
     tracks.setAttribute("data-drop-zone", "tracks");

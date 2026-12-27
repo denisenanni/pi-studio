@@ -67,6 +67,8 @@ export function useDocument(opts: {
 
   const [path, setPath] = useState<string | null>(null);
   const pathRef = useRef<string | null>(null);
+  // Counts the songs loaded (New, Open, Import MIDI): a background action checks it to see the song it began in is still open.
+  const songSeqRef = useRef(0);
   pathRef.current = path;
   // The project object as last saved/opened. Edits create new objects, and undoing back to it
   // returns the very same object, so "unsaved" is simply `project !== saved`.
@@ -98,6 +100,7 @@ export function useDocument(opts: {
   useEffect(() => { invoke("set_recent_menu", { paths: recent }).catch(() => {}); }, [recent]);
 
   const loadProject = useCallback((opened: Project, filePath: string | null) => {
+    songSeqRef.current += 1;
     live.current.onBeforeLoad?.();
     // Names of imported samples follow the library; this is part of the song as opened, so it is not a change.
     const p = refreshSampleNames(opened, librarySamples());
@@ -421,14 +424,23 @@ export function useDocument(opts: {
     await importPaths(paths);
   }
 
+  /** Which song is open: changes each time a song is loaded (see loadProject). */
+  const songNow = () => songSeqRef.current;
+
   /** "Locate file…" for a missing sample: picks a file, imports it through the normal path, and points every track that
    *  played the missing sample at it, as one undo step. */
   async function locateSample(from: string) {
+    const song = songSeqRef.current;
     const picked = await open({ title: "Locate Sample", multiple: false, filters: [{ name: "Audio file", extensions: [...AUDIO_EXTENSIONS] }] });
     const path = Array.isArray(picked) ? picked[0] : picked;
     if (!path) return;
     const [entry] = await importPaths([path]);
     if (!entry) return;
+    // Another song was opened meanwhile: the sample stays in My samples, but no track of that song changes.
+    if (songSeqRef.current !== song) {
+      live.current.onMessage("The sample is in My samples. No track changed: another song is open.");
+      return;
+    }
     const action = relinkAction(from, entry);
     if (action) live.current.dispatch(action);
     else live.current.onMessage("That file is already the sample this song uses.");
@@ -485,5 +497,5 @@ export function useDocument(opts: {
     });
   }
 
-  return { path, dirty, saveSong, newSong, openDialog, exportCode, exportMid, importMid, importSamples, importPaths, locateSample, renameLibrarySample, deleteLibrarySample };
+  return { path, dirty, saveSong, newSong, openDialog, exportCode, exportMid, importMid, importSamples, importPaths, locateSample, songNow, renameLibrarySample, deleteLibrarySample };
 }

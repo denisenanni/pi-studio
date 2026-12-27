@@ -40,6 +40,8 @@ export type FileDropDeps = {
   importPaths: (paths: string[]) => Promise<(LibrarySample | null)[]>;
   /** Where a sample released at this point would land on the Tracks, read at the moment of the drop. */
   aim: (x: number, y: number) => Outcome | null;
+  /** The song open now (a count that moves when another song is loaded): a drop lands only in the song it began in. */
+  songNow: () => number;
   /** Puts an imported sample on the Tracks at the landing that was decided when it was released. */
   emitDrop: (item: LibraryItem, landing: Outcome) => void;
   message: (text: string, error?: boolean) => void;
@@ -56,6 +58,7 @@ export async function handleFileDrop(zone: DropZone | null, paths: string[], at:
   }
   if (paths.length === 0) return;
   const aim = zone === "tracks" ? d.aim(at.x, at.y) : null;
+  const song = d.songNow();
   let imported: (LibrarySample | null)[];
   try {
     imported = await d.importPaths(paths);
@@ -66,6 +69,10 @@ export async function handleFileDrop(zone: DropZone | null, paths: string[], at:
   if (zone === "library") return;
   if (aim === null) { d.message(WHERE_TO_DROP, true); return; }
   if ("refused" in aim) { d.message(aim.refused, true); return; }
+  if (d.songNow() !== song) {
+    d.message("The sample is in My samples. Nothing was placed: another song is open.");
+    return;
+  }
   // Only the first dropped file goes on a track: if it did not import, nothing is placed (its failure is reported).
   const first = imported[0];
   if (paths.length > 1) {
@@ -134,7 +141,7 @@ function hintItem(paths: string[]): LibraryItem {
 }
 
 /** Listens for files dragged in from Finder for the life of the app. The callbacks are read at each event. */
-export function useFileDrop(deps: { importPaths: FileDropDeps["importPaths"]; message: FileDropDeps["message"] }) {
+export function useFileDrop(deps: { importPaths: FileDropDeps["importPaths"]; message: FileDropDeps["message"]; songNow: FileDropDeps["songNow"] }) {
   const live = useRef(deps);
   live.current = deps;
   useEffect(() => {
@@ -172,6 +179,7 @@ export function useFileDrop(deps: { importPaths: FileDropDeps["importPaths"]; me
         aim: (x, y) => aimDrop(x, y, "sample"),
         emitDrop: (item, landing) => emitLibraryDrag({ phase: "drop", item, clientX: 0, clientY: 0, landing }),
         message: (t, err) => live.current.message(t, err),
+        songNow: () => live.current.songNow(),
       };
       if (zone === null || dropped.length === 0) {
         void handleFileDrop(zone, dropped, { x: e.x, y: e.y }, deps);

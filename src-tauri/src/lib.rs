@@ -188,6 +188,40 @@ fn sample_path(app: AppHandle, id: String) -> Result<String, String> {
     app.state::<samples::Library>().path_text(&id)
 }
 
+/// The imported samples, in the order the library lists them.
+#[tauri::command]
+fn sample_list(library: State<'_, samples::Library>) -> Result<Vec<samples::Entry>, String> {
+    library.entries()
+}
+
+/// Imports a file into the library (File ▸ Import Audio File…). It is read, so it runs off the main thread.
+#[tauri::command]
+async fn sample_import(app: AppHandle, path: String) -> Result<samples::ImportReport, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let library = app.state::<samples::Library>();
+        library.import(std::path::Path::new(&path)).map(samples::ImportReport::from)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+fn sample_rename(library: State<'_, samples::Library>, id: String, name: String) -> Result<(), String> {
+    library.rename(&id, &name)
+}
+
+/// Deletes an imported sample: its buffer is freed in the engine, then its folder goes to the Trash.
+/// The caller stops the songs' playing hits first.
+#[tauri::command]
+fn sample_delete(app: AppHandle, id: String) -> Result<String, String> {
+    // The folder goes to the Trash first; only then is the buffer freed. A failed free keeps the buffer in the
+    // engine's cache, where a later free frees it, so it is not reported as a failed delete.
+    let engine = app.state::<Engine>();
+    app.state::<samples::Library>().delete(&id, || {
+        let _ = engine.free_user_sample(&id);
+    })
+}
+
 /// Frees every user sample in the engine (the caller stops their playing hits first).
 #[tauri::command]
 fn sample_free_all(engine: State<'_, Engine>) -> Result<(), String> {
@@ -299,7 +333,7 @@ pub fn run() {
             }
         })
         .invoke_handler(tauri::generate_handler![
-            sample_load, sample_path, sample_free_all, engine_boot, engine_restart, engine_restart_begin, engine_restart_cancel, engine_status, engine_send, engine_quit,
+            sample_load, sample_path, sample_free_all, sample_list, sample_import, sample_rename, sample_delete, engine_boot, engine_restart, engine_restart_begin, engine_restart_cancel, engine_status, engine_send, engine_quit,
             transport_play, transport_update, transport_stop, bounce_start, bounce_busy, bounce_cancel, save_text_file,
             midi_devices, midi_select, midi_set_target, midi_play, random_table,
             read_text_file, save_binary_file, read_binary_file,

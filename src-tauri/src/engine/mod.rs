@@ -498,15 +498,24 @@ impl Engine {
             self.forget_user_samples();
             return Ok(());
         };
-        self.free_loaded(|bufnum| sender.send(osc::msg("/b_free", vec![OscType::Int(bufnum)])))
+        self.free_loaded(|_| true, |bufnum| sender.send(osc::msg("/b_free", vec![OscType::Int(bufnum)])))
     }
 
-    /// Frees each cached sample with `send`. An entry leaves the cache only once its free was sent, so a
-    /// failed free leaves it there; the first failure is returned, after the others were tried.
-    fn free_loaded(&self, mut send: impl FnMut(i32) -> Result<(), String>) -> Result<(), String> {
+    /// Frees one imported sample's buffer, before its file is deleted. A sample that is not loaded: nothing to free.
+    pub fn free_user_sample(&self, id: &str) -> Result<(), String> {
+        let Ok(sender) = self.with_link(|l| l.sender()) else {
+            self.user_loaded.lock().unwrap_or_else(|e| e.into_inner()).loaded.remove(id);
+            return Ok(());
+        };
+        self.free_loaded(|x| x == id, |bufnum| sender.send(osc::msg("/b_free", vec![OscType::Int(bufnum)])))
+    }
+
+    /// Frees each cached sample whose id `wanted` accepts, with `send`. An entry leaves the cache only once its
+    /// free was sent, so a failed free leaves it there; the first failure is returned, after the others were tried.
+    fn free_loaded(&self, wanted: impl Fn(&str) -> bool, mut send: impl FnMut(i32) -> Result<(), String>) -> Result<(), String> {
         let snapshot: Vec<(String, i32)> = {
             let cache = self.user_loaded.lock().unwrap_or_else(|e| e.into_inner());
-            cache.loaded.iter().map(|(id, s)| (id.clone(), s.bufnum)).collect()
+            cache.loaded.iter().filter(|(id, _)| wanted(id)).map(|(id, s)| (id.clone(), s.bufnum)).collect()
         };
         let mut first_error = None;
         for (id, bufnum) in snapshot {
@@ -793,7 +802,7 @@ mod user_sample_cache_tests {
             let bufnum = engine.user_buffers.lock().unwrap().allocate().unwrap_or_else(|e| panic!("round {round}: {e}"));
             let generation = engine.user_loaded.lock().unwrap().generation;
             assert!(engine.cache_user_sample(generation, "a", loaded(bufnum)));
-            engine.free_loaded(|_| Ok(())).unwrap();
+            engine.free_loaded(|_| true, |_| Ok(())).unwrap();
         }
     }
 
@@ -808,13 +817,26 @@ mod user_sample_cache_tests {
     }
 
     #[test]
+    fn freeing_one_sample_leaves_the_others_loaded_and_gives_its_number_back() {
+        let engine = Engine::default();
+        engine.cache_user_sample(0, "a", loaded(1000));
+        engine.cache_user_sample(0, "b", loaded(1001));
+        let mut sent = Vec::new();
+        engine.free_loaded(|id| id == "a", |b| { sent.push(b); Ok(()) }).unwrap();
+        assert_eq!(sent, vec![1000]);
+        assert!(engine.user_loaded.lock().unwrap().loaded.contains_key("b"), "the other sample was freed too");
+        assert!(!engine.user_loaded.lock().unwrap().loaded.contains_key("a"));
+        assert_eq!(engine.user_buffers.lock().unwrap().allocate(), Ok(1000), "the freed number was not given back");
+    }
+
+    #[test]
     fn a_failed_free_keeps_its_entry_and_the_others_are_still_freed() {
         let engine = Engine::default();
         engine.cache_user_sample(0, "a", loaded(1000));
         engine.cache_user_sample(0, "b", loaded(1001));
         engine.cache_user_sample(0, "c", loaded(1002));
         let mut calls = 0;
-        let r = engine.free_loaded(|bufnum| {
+        let r = engine.free_loaded(|_| true, |bufnum| {
             calls += 1;
             if bufnum == 1001 { Err("send failed".into()) } else { Ok(()) }
         });

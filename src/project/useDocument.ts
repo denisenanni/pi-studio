@@ -17,7 +17,11 @@ import { exportMidi, importMidi } from "./midiFile";
 import { bounceBusy, bounceNotices, bounceStart, transportStop } from "../engine/transport";
 import { freeUserSamples, hasUserSamples } from "../engine/userSamples";
 import { confirmContinue } from "./warnings";
-import { appAsk } from "../ui/dialogs";
+import { appAsk, askDialog } from "../ui/dialogs";
+import { deleteSample, importSample, librarySamples, refreshLibrary, renameSample, selectLibrarySample } from "../engine/libraryApi";
+import { forgetUserSample } from "../engine/userSamples";
+import { stopLibraryPreview } from "../engine/preview";
+import { confirmAndDelete, openSongName, refreshSampleNames, songsUsing } from "./libraryActions";
 import { exportRbFlow, exportWithWarning } from "./exportFlows";
 import { randomTable } from "../code/randomTable";
 import { flushPendingEdits } from "./pendingEdits";
@@ -91,8 +95,10 @@ export function useDocument(opts: {
   }, []);
   useEffect(() => { invoke("set_recent_menu", { paths: recent }).catch(() => {}); }, [recent]);
 
-  const loadProject = useCallback((p: Project, filePath: string | null) => {
+  const loadProject = useCallback((opened: Project, filePath: string | null) => {
     live.current.onBeforeLoad?.();
+    // Names of imported samples follow the library; this is part of the song as opened, so it is not a change.
+    const p = refreshSampleNames(opened, librarySamples());
     // The song closes (New, Open, Import MIDI): nothing may still play its user samples, which are freed.
     if (hasUserSamples()) {
       transportStop();
@@ -284,6 +290,7 @@ export function useDocument(opts: {
     save: () => void saveSong(),
     "save-as": () => void saveAs(),
     "import-mid": () => void importMid(),
+    "import-audio": () => void importSamples(),
     "export-rb": () => void exportCode(),
     "export-mid": () => void exportMid(),
     "export-wav": () => void exportAudio(),
@@ -395,5 +402,64 @@ export function useDocument(opts: {
     return () => window.clearInterval(id);
   }, []);
 
-  return { path, dirty, saveSong, newSong, openDialog, exportCode, exportMid, importMid };
+  // ---- My samples (the library): import from the File menu, rename and delete from the Library ----
+
+  const readSong = async (songPath: string): Promise<Project> => {
+    const bytes = new Uint8Array(await invoke<ArrayBuffer>("read_binary_file", { path: songPath }));
+    return parseProject(new TextDecoder().decode(bytes));
+  };
+
+  async function importSamples() {
+    const picked = await open({
+      title: "Import Audio File",
+      multiple: true,
+      filters: [{ name: "Audio file", extensions: ["wav", "wave", "aif", "aiff", "flac"] }],
+    });
+    const paths = Array.isArray(picked) ? picked : typeof picked === "string" ? [picked] : [];
+    for (const p of paths) {
+      const file = p.split(/[\\/]/).pop() ?? p;
+      try {
+        const r = await importSample(p);
+        selectLibrarySample(r.entry.id);
+        live.current.onMessage(r.existing ? `${r.entry.name} is already in My samples. It is selected.` : `Imported ${r.entry.name}.`);
+        for (const w of r.warnings) live.current.onMessage(w, true);
+      } catch (e) {
+        live.current.onMessage(`Could not import ${file}: ${String(e)}`, true);
+      }
+    }
+    if (paths.length) {
+      const err = await refreshLibrary();
+      if (err) live.current.onMessage(err, true);
+    }
+  }
+
+  /** Renames the sample in the library, and in the open song when it plays it. Songs closed keep their old name. */
+  async function renameLibrarySample(id: string, name: string) {
+    const clean = name.trim();
+    if (!clean) return;
+    try {
+      await renameSample(id, clean);
+    } catch (e) {
+      live.current.onMessage(`Could not rename: ${String(e)}`, true);
+      return;
+    }
+    const fileName = librarySamples().find((s) => s.id === id)?.file_name ?? "";
+    live.current.dispatch({ type: "renameSample", id, name: clean, fileName });
+    const err = await refreshLibrary();
+    if (err) live.current.onMessage(err, true);
+  }
+
+  async function deleteLibrarySample(id: string, name: string) {
+    await confirmAndDelete(id, name, {
+      usage: () => songsUsing(id, { name: openSongName(path, live.current.project), project: live.current.project, path }, recent, readSong),
+      ask: askDialog,
+      stopHits: () => transportStop(),
+      deleteSample: async (x) => { stopLibraryPreview(); return deleteSample(x); },
+      forget: forgetUserSample,
+      refresh: refreshLibrary,
+      message: (t, e) => live.current.onMessage(t, e),
+    });
+  }
+
+  return { path, dirty, saveSong, newSong, openDialog, exportCode, exportMid, importMid, importSamples, renameLibrarySample, deleteLibrarySample };
 }

@@ -4,9 +4,7 @@
 //! once, and the original is only read. `index.json` lists the samples; when it is missing or damaged
 //! it is rebuilt from the folders. Writes go to a temporary file first and are then renamed into place.
 //!
-//! Nothing in the app calls this yet (the import command comes with the Library UI), so the module
-//! allows dead code until then.
-#![allow(dead_code)]
+//! Deleting moves a sample's folder to the macOS Trash and then drops it from the index.
 
 use std::fs::{self, File};
 use std::io::{Read, Seek, SeekFrom, Write};
@@ -52,6 +50,38 @@ pub struct Entry {
     pub file_name: String,
     pub bytes: u64,
     pub facts: Option<Facts>,
+}
+
+/// What an import tells the webview: the sample, whether it was already in the library, and what could not be read.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct ImportReport {
+    pub entry: Entry,
+    pub existing: bool,
+    pub warnings: Vec<String>,
+}
+
+impl From<Imported> for ImportReport {
+    fn from(i: Imported) -> Self {
+        match i {
+            Imported::Added { entry, warnings } => ImportReport { entry, existing: false, warnings },
+            Imported::Existing { entry } => ImportReport { entry, existing: true, warnings: Vec::new() },
+        }
+    }
+}
+
+/// Moves a path to the macOS Trash through NSFileManager. The crate's default asks the Finder with AppleScript,
+/// which this app does not do (CLAUDE.md: no UI scripting).
+#[cfg(target_os = "macos")]
+pub fn move_to_trash(path: &Path) -> Result<(), String> {
+    use trash::macos::{DeleteMethod, TrashContextExtMacos};
+    let mut ctx = trash::TrashContext::default();
+    ctx.set_delete_method(DeleteMethod::NsFileManager);
+    ctx.delete(path).map_err(|e| format!("could not move {} to the Trash: {e}", path.display()))
+}
+
+#[cfg(not(target_os = "macos"))]
+pub fn move_to_trash(path: &Path) -> Result<(), String> {
+    trash::delete(path).map_err(|e| format!("could not move {} to the Trash: {e}", path.display()))
 }
 
 #[derive(Debug, PartialEq)]
@@ -271,6 +301,7 @@ impl Library {
         Library { root, lock: Mutex::new(()) }
     }
 
+    #[cfg(test)]
     pub fn root(&self) -> &Path {
         &self.root
     }
@@ -339,6 +370,29 @@ impl Library {
     pub fn entries(&self) -> Result<Vec<Entry>, String> {
         let _guard = self.lock.lock().unwrap_or_else(|e| e.into_inner());
         self.load_index()
+    }
+
+    /// Deletes a sample: its folder goes to the Trash, then it leaves the index. Returns its name. When the Trash
+    /// refuses, nothing changes. When the index cannot be written after the folder moved, the sample stays listed
+    /// as missing (its file is in the Trash, where it can be put back).
+    /// `after` runs once the folder is in the Trash (the engine frees the sample's buffer there). A refused Trash
+    /// runs nothing.
+    pub fn delete(&self, id: &str, after: impl FnOnce()) -> Result<String, String> {
+        self.delete_with(id, move_to_trash, after)
+    }
+
+    fn delete_with(&self, id: &str, trasher: impl FnOnce(&Path) -> Result<(), String>, after: impl FnOnce()) -> Result<String, String> {
+        let _guard = self.lock.lock().unwrap_or_else(|e| e.into_inner());
+        let mut index = self.load_index()?;
+        let at = index.iter().position(|e| e.id == id).ok_or_else(|| format!("{id} is not in the library"))?;
+        let folder = self.root.join(hash_of(id).ok_or_else(|| format!("{id} is not a library id"))?);
+        if folder.exists() {
+            trasher(&folder)?;
+        }
+        after();
+        let gone = index.remove(at);
+        self.save_index(&index)?;
+        Ok(gone.name)
     }
 
     /// Changes a sample's display name. The file, its folder and its id stay as they are.
@@ -770,6 +824,65 @@ mod tests {
         assert_eq!((after[0].id.as_str(), after[0].file_name.as_str()), (entry.id.as_str(), "a.wav"));
         assert!(lib.path_of(&entry.id).is_some());
         assert!(lib.rename(&entry.id, "   ").is_err(), "an empty name was accepted");
+    }
+
+    /// A stand-in for the Trash: moves the folder into `bin`, as the Trash would.
+    fn fake_trash(bin: PathBuf) -> impl FnOnce(&Path) -> Result<(), String> {
+        move |p: &Path| {
+            fs::create_dir_all(&bin).unwrap();
+            fs::rename(p, bin.join(p.file_name().unwrap())).map_err(|e| e.to_string())
+        }
+    }
+
+    #[test]
+    fn deleting_moves_the_folder_to_the_trash_and_drops_the_sample() {
+        let dir = temp_dir("delete");
+        let src = write(&dir, "Kick one.wav", &wav_bytes(1, 4410, 44_100, None));
+        let lib = Library::new(dir.join("lib"));
+        let Imported::Added { entry, .. } = lib.import(&src).unwrap() else { panic!("expected a new sample") };
+        let folder = lib.root().join(hash_of(&entry.id).unwrap());
+        let bin = dir.join("bin");
+        let mut told = 0;
+        assert_eq!(lib.delete_with(&entry.id, fake_trash(bin.clone()), || told += 1), Ok("Kick one".to_string()));
+        assert_eq!(told, 1, "the engine was not told after the Trash");
+        assert!(!folder.exists(), "the folder is still in the library");
+        assert!(bin.join(hash_of(&entry.id).unwrap()).is_dir(), "the folder is not in the Trash");
+        assert!(lib.entries().unwrap().is_empty(), "the sample is still listed");
+        assert!(src.is_file(), "the original was touched");
+    }
+
+    #[test]
+    fn a_refused_trash_keeps_the_sample_and_its_file() {
+        let dir = temp_dir("delete-refused");
+        let src = write(&dir, "Kick one.wav", &wav_bytes(1, 4410, 44_100, None));
+        let lib = Library::new(dir.join("lib"));
+        let Imported::Added { entry, .. } = lib.import(&src).unwrap() else { panic!("expected a new sample") };
+        let mut told = 0;
+        let err = lib.delete_with(&entry.id, |_| Err("could not move it to the Trash".into()), || told += 1).unwrap_err();
+        assert!(err.contains("Trash"), "{err}");
+        assert_eq!(told, 0, "the engine's buffer was freed although the Trash refused");
+        assert_eq!(lib.entries().unwrap(), vec![entry.clone()]);
+        assert!(lib.path_of(&entry.id).is_some(), "the file was removed");
+    }
+
+    #[test]
+    fn deleting_an_unknown_sample_says_so_and_touches_nothing() {
+        let dir = temp_dir("delete-unknown");
+        let lib = Library::new(dir.join("lib"));
+        let err = lib.delete_with(&id_of(&"ab".repeat(32)), |_| panic!("the Trash was asked for a sample not there"), || panic!("the engine was told")).unwrap_err();
+        assert!(err.contains("not in the library"), "{err}");
+    }
+
+    #[test]
+    fn an_import_report_says_whether_the_sample_was_already_there() {
+        let dir = temp_dir("report");
+        let src = write(&dir, "Kick one.wav", &wav_bytes(1, 4410, 44_100, None));
+        let lib = Library::new(dir.join("lib"));
+        let first = ImportReport::from(lib.import(&src).unwrap());
+        assert!(!first.existing);
+        let again = ImportReport::from(lib.import(&src).unwrap());
+        assert!(again.existing, "the same content was imported as a new sample");
+        assert_eq!(again.entry, first.entry);
     }
 
     #[test]

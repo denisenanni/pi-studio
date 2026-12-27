@@ -17,6 +17,7 @@ afterEach(() => { cleanup(); tauri.handlers = {}; tauri.calls.length = 0; tauri.
 function answerStartup() {
   tauri.handlers.take_pending_opens = () => [];
   tauri.handlers.midi_devices = () => [];
+  tauri.handlers.sample_list = () => [];
 }
 
 function failingEngine() {

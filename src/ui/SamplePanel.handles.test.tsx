@@ -15,7 +15,7 @@ import { getSample } from "../engine/client";
 
 // The waveform is ready (no engine in tests): the handles are on the picture, and the sample's shape is known.
 vi.mock("./useSampleWave", () => ({ useSampleWave: vi.fn() }));
-vi.mock("../engine/client", () => ({ getSample: vi.fn(), getEngine: vi.fn(() => null), onEngineState: vi.fn(() => () => {}) }));
+vi.mock("../engine/client", () => ({ getSample: vi.fn(), getEngine: vi.fn(() => null), onEngineState: vi.fn(() => () => {}), onEngineReplaced: vi.fn(() => () => {}) }));
 
 let latest: StoreState;
 let send: (a: Action) => void;

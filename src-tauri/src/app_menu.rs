@@ -52,6 +52,7 @@ pub fn build(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
         .item(&item(app, "save", "Save", Some("CmdOrCtrl+S"))?)
         .item(&item(app, "save-as", "Save As…", Some("Shift+CmdOrCtrl+S"))?)
         .separator()
+        .item(&item(app, "import-audio", "Import Audio File…", None)?)
         .item(&item(app, "import-mid", "Import MIDI File…", None)?)
         .item(&export)
         .separator()

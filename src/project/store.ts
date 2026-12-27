@@ -5,7 +5,7 @@ import { makeDemoProject } from "./demo";
 import { parse } from "../code/parser";
 import { applyConversion, conversionBasis, type ToNotes } from "../code/toNotes";
 import { overlapsTake, placeTake, type RecMode, type Take } from "./takes";
-import { emptyPattern, newId, TRACK_COLORS, type Pattern, type Project, type Region, type Track } from "./types";
+import { emptyPattern, newId, TRACK_COLORS, type Pattern, type Project, type Region, type SampleMeta, type Track } from "./types";
 
 export type Selection = { trackId: string | null; regionIds: string[] };
 
@@ -26,6 +26,10 @@ export type Action =
   // tracks
   | { type: "addTrack"; track: Partial<Track> & Pick<Track, "name" | "kind">; region?: { startBar: number; lengthBars: number; pattern: Pattern; name?: string } }
   | { type: "updateTrack"; trackId: string; patch: Partial<Track>; undoable?: boolean }
+  // An imported sample's name, kept with the song (not undoable: the track drop that needs it is the undo step).
+  | { type: "setSampleMeta"; id: string; meta: SampleMeta }
+  // The library renamed an imported sample: the open song shows the new name (undoable).
+  | { type: "renameSample"; id: string; name: string; fileName: string }
   | { type: "deleteTrack"; trackId: string }
   | { type: "duplicateTrack"; trackId: string }
   // regions
@@ -139,6 +143,16 @@ export function reducer(state: StoreState, action: Action): StoreState {
       return commit(state, { ...p, tracks: [...p.tracks, t], regions: [...p.regions, r] }, { trackId: t.id, regionIds: [r.id] });
     }
 
+    case "setSampleMeta":
+      return { ...state, project: { ...p, sampleMeta: { ...p.sampleMeta, [action.id]: action.meta } } };
+    case "renameSample": {
+      // A song keeps a name only for the samples its tracks play; a song that plays it without a stored name gets one now.
+      if (!p.tracks.some((t) => t.kind === "sample" && t.sample === action.id)) return state;
+      const stored = p.sampleMeta?.[action.id];
+      if (stored?.name === action.name) return state;
+      const meta = stored ?? { name: action.name, fileName: action.fileName };
+      return commit(state, { ...p, sampleMeta: { ...p.sampleMeta, [action.id]: { ...meta, name: action.name } } });
+    }
     case "updateTrack": {
       const next = { ...p, tracks: p.tracks.map((t) => (t.id === action.trackId ? { ...t, ...action.patch } : t)) };
       // Fader drags etc. can opt out of undo to avoid one entry per pixel.

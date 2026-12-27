@@ -28,6 +28,50 @@ describe("user-sample registry", () => {
     expect(client.getSample("bd_haus")).toBeDefined();   // bundled, untouched
   });
 
+  it("forgetting a loaded sample takes it out of the engine's registry", async () => {
+    const { client } = await freshEngine();
+    const us = await import("./userSamples");
+    tauri.handlers.sample_load = (a) => info(a.id as string);
+    await us.loadUserSample(ID);
+    expect(client.getSample(ID)).toBeDefined();
+    us.forgetUserSample(ID);
+    expect(client.getSample(ID)).toBeUndefined();
+    expect(us.isSampleReady(ID)).toBe(false);
+  });
+
+  it("a sample forgotten while it loads is not registered when its load answers late", async () => {
+    const { client } = await freshEngine();
+    const us = await import("./userSamples");
+    const d = deferred<unknown>();
+    tauri.handlers.sample_load = () => d.promise;
+    const p = us.loadUserSample(ID);
+    us.forgetUserSample(ID);
+    d.resolve(info(ID));
+    await p;
+    expect(client.getSample(ID)).toBeUndefined();
+    expect(us.isSampleReady(ID)).toBe(false);
+  });
+
+  it("an old load that answers after its sample was forgotten and loaded again does not stand in for the new one", async () => {
+    const { client } = await freshEngine();
+    const us = await import("./userSamples");
+    const first = deferred<unknown>();
+    const second = deferred<unknown>();
+    tauri.handlers.sample_load = () => first.promise;
+    const p1 = us.loadUserSample(ID);
+    us.forgetUserSample(ID);
+    tauri.handlers.sample_load = () => second.promise;
+    const p2 = us.loadUserSample(ID);
+    first.resolve(info(ID));
+    await p1;
+    expect(client.getSample(ID)).toBeUndefined();
+    expect(us.isSampleReady(ID)).toBe(false);
+    second.resolve(info(ID));
+    await p2;
+    expect(client.getSample(ID)).toBeDefined();
+    expect(us.isSampleReady(ID)).toBe(true);
+  });
+
   it("a load asked for twice while in flight is sent once", async () => {
     await freshEngine();
     const us = await import("./userSamples");

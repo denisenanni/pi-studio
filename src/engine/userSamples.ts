@@ -8,7 +8,8 @@ import { isUserSample, type Project } from "../project/types";
 /** How long Play or Bounce waits for the samples the song uses before it goes ahead without them. */
 export const LOAD_WAIT_MS = 15_000;
 
-type Entry = { status: "loading"; done: Promise<void> } | { status: "ready" } | { status: "failed"; message: string };
+// A loading entry has a token: a load that answers after its sample was forgotten (or reloaded) finds another one.
+type Entry = { status: "loading"; done: Promise<void>; token: object } | { status: "ready" } | { status: "failed"; message: string };
 
 const entries = new Map<string, Entry>();
 /** Bumped whenever the registry is emptied. A load that finishes under an older number changes nothing. */
@@ -55,21 +56,34 @@ export function loadUserSample(id: string): Promise<void> {
   if (e?.status === "ready") return Promise.resolve();
   if (e?.status === "loading") return e.done;
   const gen = generation;
+  const token = {};
+  const current = () => {
+    const x = entries.get(id);
+    return gen === generation && x?.status === "loading" && x.token === token;
+  };
   const done = invoke<Omit<SampleInfo, "name">>("sample_load", { id }).then(
     (info) => {
-      if (gen !== generation) return;
+      if (!current()) return;
       registerSample({ ...info, name: id });
       entries.set(id, { status: "ready" });
       for (const cb of listeners) cb(id, "ready");
     },
     (err: unknown) => {
-      if (gen !== generation) return;
+      if (!current()) return;
       entries.set(id, { status: "failed", message: String(err).replace(/^Error: /, "") });
       for (const cb of listeners) cb(id, "failed");
     },
   );
-  entries.set(id, { status: "loading", done });
+  entries.set(id, { status: "loading", done, token });
   return done;
+}
+
+/** Drops one sample from the registry: the song's name for it goes, and a load still running cannot register it.
+ *  Its engine buffer is not touched here (the delete that calls this frees it). */
+export function forgetUserSample(id: string): void {
+  if (!entries.has(id)) return;
+  entries.delete(id);
+  unregisterSample(id);
 }
 
 /** Starts loading a sample the song has just begun to use, unless it has been tried before. A sample that

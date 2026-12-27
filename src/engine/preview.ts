@@ -5,6 +5,8 @@ import { getEngine, getNextNodeId, getSample, samplePlayerFor, type OscArg, type
 import { previewTarget, syncMixer, trackNodes } from "./mixer";
 import type { Pattern, Project, Track } from "../project/types";
 import { sampleSend } from "../project/sampleControls";
+import { isUserSample } from "../project/types";
+import { isSampleReady, loadUserSample, sampleProblem } from "./userSamples";
 
 /** Sonic Pi time params are in beats; scsynth wants seconds. */
 const BEAT_PARAMS = new Set(["attack", "decay", "sustain", "release"]);
@@ -95,16 +97,38 @@ function playLibraryPreview(build: (id: number, group: number, bus: number) => O
   e.sendBundle(msgs);
 }
 
+// Each library click gets a number. An imported sample loads before it plays; a load that finishes after a later
+// click (or Stop) plays nothing.
+let libraryClick = 0;
+
 /** Audition a Sonic Pi synth from the library (one note, ~1 s). */
 export function previewLibrarySynth(synth: string, midi = 60) {
+  libraryClick++;
   playLibraryPreview((id, group, bus) => ({
     address: "/s_new",
     args: [`sonic-pi-${synth}`, id, 0, group, "note", midi, "amp", 0.7, "out_bus", bus, "release", 0.9],
   }));
 }
 
-/** Audition a sample from the library. Starting another preview (or calling stop) cuts it. */
-export function previewLibrarySample(name: string) {
+/** Audition a sample from the library. An imported sample (`user:` id) loads first. Starting another preview
+ *  (or calling stop) cuts it, and a load still running is then cancelled. */
+export function previewLibrarySample(name: string, onFailure?: (message: string) => void) {
+  const click = ++libraryClick;
+  if (!isUserSample(name)) {
+    playLibrarySample(name);
+    return;
+  }
+  void loadUserSample(name).then(() => {
+    if (click !== libraryClick) return;
+    if (!isSampleReady(name)) {
+      onFailure?.(sampleProblem(name) ?? "The sample could not be loaded.");
+      return;
+    }
+    playLibrarySample(name);
+  });
+}
+
+function playLibrarySample(name: string) {
   const s = getSample(name);
   if (!s) return;
   playLibraryPreview((id, group, bus) => ({
@@ -114,6 +138,7 @@ export function previewLibrarySample(name: string) {
 }
 
 export function stopLibraryPreview() {
+  libraryClick++;
   if (libraryPreviewNode === null) return;
   getEngine()?.send("/n_free", libraryPreviewNode);
   libraryPreviewNode = null;

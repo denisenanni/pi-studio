@@ -10,7 +10,6 @@ import { useDocument } from "../project/useDocument";
 import { midiSetTarget } from "../engine/midi";
 import { bounceCancel, onBounce } from "../engine/transport";
 import { SynthPanel } from "./SynthPanel";
-import { findSynth } from "../data/synths";
 import { BounceOverlay } from "./BounceOverlay";
 import { DialogHost } from "./dialogs";
 import { applyBounceEvent, overlayGuard, type BounceOverlayState } from "../project/bounce";
@@ -19,7 +18,8 @@ import { useMidiNoteEngine } from "./midiNotes";
 import { useRecorder, type RecQuantize } from "../project/useRecorder";
 import type { RecMode } from "../project/takes";
 import { SYNTH_FX_LIST } from "../data/synthFx";
-import { sampleLabel, type Track } from "../project/types";
+import { type Track } from "../project/types";
+import { inspectorTitle } from "./inspectorTitle";
 import { Tracks, clampZoom, type SnapMode } from "./Tracks";
 import { Editor } from "./Editor";
 import { useResizable } from "./useResizable";
@@ -342,7 +342,12 @@ export function AppShell() {
       <div className="sx-main">
         {panels.library && (
           <>
-            <Library width={library.size} />
+            <Library
+              width={library.size}
+              onRename={doc.renameLibrarySample}
+              onDelete={doc.deleteLibrarySample}
+              onMessage={showToast}
+            />
             <div className={`sx-resize-v ${library.dragging ? "dragging" : ""}`} {...library.handleProps} />
           </>
         )}
@@ -353,9 +358,7 @@ export function AppShell() {
               <div className="sx-panel-header">Inspector</div>
               <div className="sx-panel-body" style={{ display: "flex", flexDirection: "column" }}>
                 <div className="sx-placeholder" style={{ height: "auto", padding: "12px 10px" }}>
-                  {selectedTrack
-                    ? `${selectedTrack.name} · ${selectedTrack.kind === "synth" ? (findSynth(selectedTrack.synth)?.label ?? selectedTrack.synth) : sampleLabel(project, selectedTrack.sample)}`
-                    : "No track selected"}
+                  {selectedTrack ? inspectorTitle(selectedTrack, project) : "No track selected"}
                 </div>
                 {selectedTrack?.kind === "sample" && <SamplePanel key={selectedTrack.id} track={selectedTrack} project={project} dispatch={dispatch} />}
                 {selectedTrack?.kind === "synth" && <SynthPanel track={selectedTrack} dispatch={dispatch}

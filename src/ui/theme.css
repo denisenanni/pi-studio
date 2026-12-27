@@ -708,9 +708,16 @@ button { font: inherit; color: inherit; }
 .sx-sample-group { padding: 3px 0; }
 .sx-sample-group + .sx-sample-group { border-top: 1px solid var(--sx-line); }
 .sx-inspector-option {
-  display: grid; grid-template-columns: 1fr 64px 36px; align-items: center; column-gap: 4px;
+  display: grid; grid-template-columns: 1fr 64px 36px 18px; align-items: center; column-gap: 4px;
   padding: 2px 10px; min-height: 24px; font-size: 11px; color: var(--sx-text); cursor: pointer;
 }
+.sx-inspector-range input[readonly] { color: var(--sx-text-dim); cursor: default; }
+.sx-range-x {
+  width: 18px; height: 20px; padding: 0; margin: 0; background: none; border: none; border-radius: 3px;
+  color: var(--sx-text-dim); font-size: 13px; line-height: 1; cursor: pointer;
+}
+.sx-range-x:hover { color: var(--sx-text); }
+.sx-range-x:focus-visible { outline: 2px solid var(--sx-accent); outline-offset: 1px; }
 .sx-inspector-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .sx-inspector-unit { font-size: 10px; color: var(--sx-text-dim); white-space: nowrap; }
 .sx-inspector-option input, .sx-inspector-toggles input { accent-color: var(--sx-accent); margin: 0; }

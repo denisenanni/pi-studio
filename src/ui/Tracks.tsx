@@ -4,11 +4,11 @@ import type { Pattern, Project, Region, Track } from "../project/types";
 import { emptyPattern, sampleLabel } from "../project/types";
 import type { Action, Selection } from "../project/store";
 import { IconDrum, IconPlus, IconSynth } from "./icons";
-import { onLibraryDrag, type LibraryItem } from "./libraryDrag";
+import { onLibraryDrag, setDropAim, type LibraryItem } from "./libraryDrag";
 import { useLive, type Live } from "./live";
-import { starterRegion, swapInstrument, trackFromLibrary } from "../project/dropDefaults";
+import { libraryDropActions } from "../project/dropDefaults";
+import { dropHintFor, placeAt, type Landing, type Outcome } from "./trackDropTarget";
 import { newTrackFx } from "./FxSlots";
-import { MAX_FX_PER_TRACK } from "../engine/mixer";
 import { newSeed, STARTER_CODE } from "../code/ghost";
 import { CodeGhostPreview } from "./GhostNotes";
 import { REC_QUANTIZE_LABEL, type RecPreview, type RecQuantize } from "../project/useRecorder";
@@ -77,7 +77,7 @@ export function Tracks(props: TracksProps) {
   const [view, setView] = useState<DragView | null>(null);
   const [menu, setMenu] = useState<{ x: number; y: number; trackId: string; regionIds?: string[] } | null>(null);
   const [renamingId, setRenamingId] = useState<string | null>(null);
-  const [dropHint, setDropHint] = useState<{ row: number; bar: number; swap: boolean; label: string } | null>(null);
+  const [dropHint, setDropHint] = useState<{ landing: Landing } | { refused: string } | null>(null);
 
   // Latest values for the window listeners without re-binding them.
   const live = useRef({ barPx, grid, tracks, regions, dispatch, cycle, lengthBars });
@@ -171,55 +171,47 @@ export function Tracks(props: TracksProps) {
     };
   }, []);
 
-  // Library drops: same-kind track → swap its instrument; empty space / other kind → new track + region.
+  // Drops (Library items and Finder files) land by the rules in trackDropTarget; this only measures the pointer.
   const projectRef = useRef(project);
   projectRef.current = project;
   useEffect(() => {
-    const target = (item: LibraryItem, x: number, y: number) => {
+    const outcomeAt = (kind: LibraryItem["kind"], label: string, x: number, y: number): Outcome | null => {
+      const head = headersRef.current;
       const el = lanesRef.current;
-      if (!el) return null;
-      const r = el.getBoundingClientRect();
-      if (x < r.left || x > r.right || y < r.top || y > r.bottom) return null;
+      if (!el || !head) return null;
       const { tracks: ts, barPx: bp, grid: g } = { ...live.current };
-      const contentY = y - r.top + el.scrollTop - RULER_H;
-      if (contentY < 0) return null;
-      const row = Math.floor(contentY / TRACK_H);
-      const bar = Math.max(0, Math.floor((x - r.left + el.scrollLeft) / bp / Math.max(g, 1)) * Math.max(g, 1));
-      const t = ts[row];
-      if (item.kind === "fx") {
-        // Effects go onto an existing track only.
-        return t && t.fxChain.length < MAX_FX_PER_TRACK ? { row, bar, swap: true, track: t, fx: true } : null;
-      }
-      const swap = !!t && t.kind === item.kind;
-      return { row: swap ? row : ts.length, bar, swap, track: swap ? t : null, fx: false };
+      const hr = head.getBoundingClientRect();
+      const lr = el.getBoundingClientRect();
+      const place = placeAt(x, y, {
+        headers: { left: hr.left, top: hr.top, right: hr.right, bottom: hr.bottom },
+        lanes: { left: lr.left, top: lr.top, right: lr.right, bottom: lr.bottom },
+        scrollTop: el.scrollTop, scrollLeft: el.scrollLeft, barPx: bp, grid: g, rulerH: RULER_H, trackH: TRACK_H,
+      });
+      const slots = ts.map((t) => ({ id: t.id, kind: t.kind, name: t.name, fxCount: t.fxChain.length }));
+      return dropHintFor(place, { kind, label }, slots);
     };
-    return onLibraryDrag((e) => {
-      const tgt = e.phase === "cancel" ? null : target(e.item, e.clientX, e.clientY);
+    // A file's landing is decided at release (e.landing); a Library drag is measured here, at each event.
+    setDropAim((x, y, kind) => outcomeAt(kind, "", x, y));
+    const off = onLibraryDrag((e) => {
+      const o = e.phase === "cancel" ? null : e.landing ?? outcomeAt(e.item.kind, e.item.label, e.clientX, e.clientY);
       if (e.phase === "move") {
-        setDropHint(tgt ? { row: tgt.row, bar: tgt.bar, swap: tgt.swap, label: tgt.fx ? `Add ${e.item.label} to ${tgt.track!.name}` : e.item.label } : null);
+        setDropHint(o === null ? null : "refused" in o ? { refused: o.refused } : { landing: o });
         return;
       }
       setDropHint(null);
-      if (!tgt || e.phase !== "drop") return;
+      if (!o || "refused" in o || e.phase !== "drop") return;
       const send = live.current.dispatch;
-      if (e.item.kind === "fx") {
-        const t = tgt.track!;
-        send({ type: "updateTrack", trackId: t.id, patch: { fxChain: [...t.fxChain, newTrackFx(e.item.name)] } });
-        send({ type: "selectTrack", trackId: t.id });
+      const track = o.trackId ? projectRef.current.tracks.find((t) => t.id === o.trackId) ?? null : null;
+      if (o.fx) {
+        if (!track) return;
+        send({ type: "updateTrack", trackId: track.id, patch: { fxChain: [...track.fxChain, newTrackFx(e.item.name)] } });
+        send({ type: "selectTrack", trackId: track.id });
         return;
       }
-      const kind = e.item.kind;
-      if (tgt.track) {
-        send({ type: "updateTrack", trackId: tgt.track.id, patch: swapInstrument(tgt.track, kind, e.item.name) });
-        send({ type: "selectTrack", trackId: tgt.track.id });
-      } else {
-        send({
-          type: "addTrack",
-          track: trackFromLibrary(kind, e.item.name),
-          region: starterRegion(kind, e.item.name, projectRef.current, tgt.bar),
-        });
-      }
+      const item = { kind: e.item.kind as "synth" | "sample", name: e.item.name, label: e.item.label, fileName: e.item.fileName };
+      for (const a of libraryDropActions(item, { track, bar: o.bar }, projectRef.current)) send(a);
     });
+    return () => { off(); setDropAim(null); };
   }, []);
 
   // ⌘/Ctrl + wheel zooms the timeline around the pointer.
@@ -327,7 +319,7 @@ export function Tracks(props: TracksProps) {
   const copying = dragRef.current?.kind === "move" && dragRef.current.copy;
 
   return (
-    <section className="sx-tracks">
+    <section className="sx-tracks" data-drop-zone="tracks">
       {menu && (
         <ContextMenu x={menu.x} y={menu.y} onClose={() => setMenu(null)} items={[
           ...(menu.regionIds?.length ? regionMenuItems(menu.regionIds) : []),
@@ -401,6 +393,7 @@ export function Tracks(props: TracksProps) {
         <div
           className="sx-lanes"
           ref={lanesRef}
+          data-drop-zone="tracks"
           onScroll={(e) => { if (headersRef.current) headersRef.current.scrollTop = e.currentTarget.scrollTop; }}
         >
           <div style={{ width, position: "relative", minHeight: "100%", paddingBottom: 200 }}>
@@ -465,12 +458,20 @@ export function Tracks(props: TracksProps) {
                 })}
               </div>
             ))}
-            {dropHint && (
-              <div
-                className={`sx-drop-hint ${dropHint.swap ? "swap" : "new"}`}
-                style={{ top: RULER_H + dropHint.row * TRACK_H, height: TRACK_H, left: dropHint.swap ? 0 : dropHint.bar * barPx, right: dropHint.swap ? 0 : undefined, width: dropHint.swap ? undefined : 4 * barPx }}
-              >
-                {dropHint.label.startsWith("Add ") ? dropHint.label : dropHint.swap ? `Replace instrument with ${dropHint.label}` : `New track: ${dropHint.label}`}
+            {dropHint && "landing" in dropHint && (() => {
+              const L = dropHint.landing;
+              return (
+                <div
+                  className={`sx-drop-hint ${L.swap ? "swap" : "new"}`}
+                  style={{ top: RULER_H + L.row * TRACK_H, height: TRACK_H, left: L.swap ? 0 : L.bar * barPx, right: L.swap ? 0 : undefined, width: L.swap ? undefined : 4 * barPx }}
+                >
+                  {L.label.startsWith("Add ") ? L.label : L.swap ? `Replace instrument with ${L.label}` : `New track: ${L.label}`}
+                </div>
+              );
+            })()}
+            {dropHint && "refused" in dropHint && (
+              <div className="sx-drop-refused" role="status" style={{ position: "absolute", left: 8, top: RULER_H + 8, zIndex: 5, maxWidth: 360, padding: "6px 10px", borderRadius: 6, background: "var(--sx-panel-2, #2a2a2e)", color: "var(--sx-text, #eee)", border: "1px solid #c0504d", fontSize: 12, pointerEvents: "none" }}>
+                Can’t drop here: {dropHint.refused}
               </div>
             )}
             <RecordingOverlay preview={recPreview} tracks={tracks} barPx={barPx} />

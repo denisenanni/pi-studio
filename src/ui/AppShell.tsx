@@ -20,6 +20,8 @@ import type { RecMode } from "../project/takes";
 import { SYNTH_FX_LIST } from "../data/synthFx";
 import { type Track } from "../project/types";
 import { inspectorTitle } from "./inspectorTitle";
+import { useFileDrop } from "./fileDrop";
+import { FileDragNote } from "./FileDragNote";
 import { Tracks, clampZoom, type SnapMode } from "./Tracks";
 import { Editor } from "./Editor";
 import { useResizable } from "./useResizable";
@@ -170,6 +172,8 @@ export function AppShell() {
   const onBounceStartFailed = useCallback(() => { bounceGuard.failed(); setBounce(null); }, [bounceGuard]);
   const isBouncing = useCallback(() => bounceGuard.active(), [bounceGuard]);
   const doc = useDocument({ project, dispatch, onMessage: showToast, onEditCommand, onBeforeLoad, onBeforeRestart, onBeforeBounce, onBounceStarted, onBounceStartFailed, isBouncing });
+  // Files dragged in from Finder: onto the Library they are imported; onto the Tracks lanes they are placed too.
+  useFileDrop({ importPaths: doc.importPaths, message: showToast });
   const exportSong = doc.exportCode;
 
   // After picking a value in any dropdown, give focus back so key commands (C, K, Space…) work again.
@@ -313,6 +317,7 @@ export function AppShell() {
 
   return (
     <div className="sx-app">
+      <FileDragNote />
       {toast && <div className={`sx-toast ${toast.error ? "error" : ""}`}>{toast.text}</div>}
       {bounce && <BounceOverlay name={bounce.name} seconds={bounce.seconds} total={bounce.total} onCancel={bounceCancel} />}
       <DialogHost />

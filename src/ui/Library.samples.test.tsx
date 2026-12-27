@@ -3,6 +3,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { Library } from "./Library";
 import { tauri } from "../test/tauri";
+import { onLibraryDrag, type LibraryDragEvent } from "./libraryDrag";
+import { setFileDragZone } from "./fileDrop";
 
 vi.mock("../engine/preview", () => ({
   previewLibrarySample: vi.fn(),
@@ -106,6 +108,26 @@ describe("the My samples section of the Library", () => {
     fireEvent.contextMenu(await screen.findByText("Pad"));
     fireEvent.click(screen.getByText("Delete…"));
     expect(props.onDelete).toHaveBeenCalledWith(PAD.id, "Pad");
+  });
+
+  it("dragging an imported sample to Tracks carries its name and file name", async () => {
+    setup();
+    const got: LibraryDragEvent[] = [];
+    const off = onLibraryDrag((e) => got.push(e));
+    fireEvent.pointerDown(await screen.findByText("Kick one"), { button: 0, clientX: 10, clientY: 10 });
+    fireEvent.pointerMove(window, { clientX: 40, clientY: 40 });
+    fireEvent.pointerUp(window, { clientX: 40, clientY: 40 });
+    off();
+    const drop = got.find((e) => e.phase === "drop");
+    expect(drop?.item).toEqual({ kind: "sample", name: KICK.id, label: "Kick one", fileName: "Kick one.wav" });
+  });
+
+  it("while a file is over the Library, it shows that the file will be imported", async () => {
+    setup();
+    setFileDragZone("library");
+    expect(await screen.findByText("Release to import")).toBeTruthy();
+    setFileDragZone(null);
+    await waitFor(() => expect(screen.queryByText("Release to import")).toBeNull());
   });
 
   it("a failed read of the library says why", async () => {

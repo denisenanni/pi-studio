@@ -9,6 +9,7 @@ import { AppShell } from "./AppShell";
 
 // The window title is the only window call; jsdom has no Tauri window.
 vi.mock("@tauri-apps/api/window", () => ({ getCurrentWindow: () => ({ setTitle: async () => {} }) }));
+vi.mock("@tauri-apps/api/webview", () => ({ getCurrentWebview: () => ({ onDragDropEvent: async () => () => {} }) }));
 
 const ENGINE_FAILS = { timeout: 15000 };
 

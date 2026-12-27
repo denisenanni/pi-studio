@@ -3,17 +3,54 @@
 
 import { SYNTHS } from "../data/synths";
 import { getSample } from "../engine/client";
+import { librarySamples } from "../engine/libraryApi";
 import { changeSynth } from "./synthParams";
-import { emptyPattern, newId, type Pattern, type Project, type Track } from "./types";
+import type { Action } from "./store";
+import { emptyPattern, isUserSample, newId, type Pattern, type Project, type Track } from "./types";
 
 const ROOTS = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
 
-export function trackFromLibrary(kind: "synth" | "sample", name: string): Partial<Track> & Pick<Track, "name" | "kind"> {
+/** A new track for a library item. An imported sample is named by its label (its library name), not its id. */
+export function trackFromLibrary(kind: "synth" | "sample", name: string, label: string = name): Partial<Track> & Pick<Track, "name" | "kind"> {
   if (kind === "synth") {
-    const label = SYNTHS.find((s) => s.name === name)?.label ?? name;
-    return { name: label, kind: "synth", synth: name };
+    const synthLabel = SYNTHS.find((s) => s.name === name)?.label ?? name;
+    return { name: synthLabel, kind: "synth", synth: name };
   }
-  return { name, kind: "sample", sample: name };
+  return { name: label, kind: "sample", sample: name };
+}
+
+/** The frames and rate of a sample: from the engine once it is loaded, else from the library's record of the file. */
+function sampleFrames(name: string): { frames: number; sample_rate: number } | undefined {
+  const loaded = getSample(name);
+  if (loaded) return loaded;
+  const rec = isUserSample(name) ? librarySamples().find((s) => s.id === name)?.facts : null;
+  return rec ? { frames: rec.frames, sample_rate: rec.sample_rate } : undefined;
+}
+
+/**
+ * What dropping a Library item does to the song: an imported sample's name is stored with the song first, then the
+ * track is either added (at the bar, on empty space) or its sample is replaced.
+ */
+export function libraryDropActions(
+  item: { kind: "synth" | "sample"; name: string; label: string; fileName?: string },
+  target: { track: Track | null; bar: number },
+  project: Project,
+): Action[] {
+  const acts: Action[] = [];
+  if (item.kind === "sample" && isUserSample(item.name)) {
+    acts.push({ type: "setSampleMeta", id: item.name, meta: { name: item.label, fileName: item.fileName ?? "" } });
+  }
+  if (target.track) {
+    acts.push({ type: "updateTrack", trackId: target.track.id, patch: swapInstrument(target.track, item.kind, item.name) });
+    acts.push({ type: "selectTrack", trackId: target.track.id });
+  } else {
+    acts.push({
+      type: "addTrack",
+      track: trackFromLibrary(item.kind, item.name, item.label),
+      region: starterRegion(item.kind, item.name, project, target.bar),
+    });
+  }
+  return acts;
 }
 
 /** Starter region: synths get one held root note per bar; one-shots hit every beat; loops play once per their length. */
@@ -32,7 +69,7 @@ export function starterRegion(kind: "synth" | "sample", name: string, project: P
     return { startBar, lengthBars: 4, pattern };
   }
 
-  const info = getSample(name);
+  const info = sampleFrames(name);
   const barSec = (beats * 60) / project.bpm;
   const durSec = info ? info.frames / info.sample_rate : 0;
   if (durSec > barSec * 0.75) {

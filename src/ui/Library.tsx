@@ -5,6 +5,7 @@ import { SYNTH_FX_LIST } from "../data/synthFx";
 import { previewLibrarySample, previewLibrarySynth, stopLibraryPreview } from "../engine/preview";
 import { refreshLibrary, useLibrary } from "../engine/libraryApi";
 import { emitLibraryDrag, type LibraryItem } from "./libraryDrag";
+import { useFileDragZone } from "./fileDrop";
 
 const DRAG_THRESHOLD_PX = 4;
 
@@ -20,6 +21,7 @@ export type LibraryProps = {
 export function Library({ width, onRename, onDelete, onMessage }: LibraryProps) {
   const [query, setQuery] = useState("");
   const lib = useLibrary();
+  const fileZone = useFileDragZone();
   const [renaming, setRenaming] = useState<{ id: string; value: string } | null>(null);
   const [menu, setMenu] = useState<{ id: string; name: string; x: number; y: number } | null>(null);
   // Set when the rename box is left by Enter or Escape, so the blur that follows does not save again.
@@ -103,10 +105,14 @@ export function Library({ width, onRename, onDelete, onMessage }: LibraryProps) 
   });
 
   return (
-    <aside className="sx-panel sx-library" style={{ width }}>
+    <aside
+      className={`sx-panel sx-library${fileZone === "library" ? " sx-drop-target" : ""}`}
+      style={{ width, ...(fileZone === "library" ? { outline: "2px solid var(--sx-accent)", outlineOffset: -2 } : {}) }}
+      data-drop-zone="library"
+    >
       <div className="sx-panel-header">Library</div>
       <input className="sx-search" placeholder="Search" value={query} onChange={(e) => setQuery(e.target.value)} />
-      <div className="sx-panel-hint">Click to hear · drag into Tracks</div>
+      <div className="sx-panel-hint">{fileZone === "library" ? "Release to import" : "Click to hear · drag into Tracks"}</div>
       <div className="sx-panel-body">
         <div className="sx-list-section">My samples · {mine.length}</div>
         {mine.length === 0 && <div className="sx-panel-hint" style={{ paddingLeft: 12 }}>File ▸ Import Audio File… adds one</div>}
@@ -131,7 +137,7 @@ export function Library({ width, onRename, onDelete, onMessage }: LibraryProps) 
               />
             );
           }
-          const p = itemProps({ kind: "sample", name: s.id, label: s.name });
+          const p = itemProps({ kind: "sample", name: s.id, label: s.name, fileName: s.file_name });
           return (
             <div
               key={s.id}

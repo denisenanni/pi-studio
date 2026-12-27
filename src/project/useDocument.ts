@@ -18,10 +18,11 @@ import { bounceBusy, bounceNotices, bounceStart, transportStop } from "../engine
 import { freeUserSamples, hasUserSamples } from "../engine/userSamples";
 import { confirmContinue } from "./warnings";
 import { appAsk, askDialog } from "../ui/dialogs";
-import { deleteSample, importSample, librarySamples, refreshLibrary, renameSample, selectLibrarySample } from "../engine/libraryApi";
+import { deleteSample, importSample, librarySamples, refreshLibrary, renameSample, selectLibrarySample, type LibrarySample } from "../engine/libraryApi";
 import { forgetUserSample } from "../engine/userSamples";
 import { stopLibraryPreview } from "../engine/preview";
 import { confirmAndDelete, openSongName, refreshSampleNames, songsUsing } from "./libraryActions";
+import { importErrorText } from "./importText";
 import { exportRbFlow, exportWithWarning } from "./exportFlows";
 import { randomTable } from "../code/randomTable";
 import { flushPendingEdits } from "./pendingEdits";
@@ -416,21 +417,30 @@ export function useDocument(opts: {
       filters: [{ name: "Audio file", extensions: ["wav", "wave", "aif", "aiff", "flac"] }],
     });
     const paths = Array.isArray(picked) ? picked : typeof picked === "string" ? [picked] : [];
+    await importPaths(paths);
+  }
+
+  /** Imports files into the library (the menu, or files dropped from Finder). Returns one entry per path, in order:
+   *  the sample (imported or already there), or null for a file that failed; the failure says why, the others still go in. */
+  async function importPaths(paths: string[]): Promise<(LibrarySample | null)[]> {
+    const done: (LibrarySample | null)[] = [];
     for (const p of paths) {
-      const file = p.split(/[\\/]/).pop() ?? p;
       try {
         const r = await importSample(p);
         selectLibrarySample(r.entry.id);
+        done.push(r.entry);
         live.current.onMessage(r.existing ? `${r.entry.name} is already in My samples. It is selected.` : `Imported ${r.entry.name}.`);
         for (const w of r.warnings) live.current.onMessage(w, true);
       } catch (e) {
-        live.current.onMessage(`Could not import ${file}: ${String(e)}`, true);
+        done.push(null);
+        live.current.onMessage(importErrorText(p, e), true);
       }
     }
     if (paths.length) {
       const err = await refreshLibrary();
       if (err) live.current.onMessage(err, true);
     }
+    return done;
   }
 
   /** Renames the sample in the library, and in the open song when it plays it. Songs closed keep their old name. */
@@ -461,5 +471,5 @@ export function useDocument(opts: {
     });
   }
 
-  return { path, dirty, saveSong, newSong, openDialog, exportCode, exportMid, importMid, importSamples, renameLibrarySample, deleteLibrarySample };
+  return { path, dirty, saveSong, newSong, openDialog, exportCode, exportMid, importMid, importSamples, importPaths, renameLibrarySample, deleteLibrarySample };
 }

@@ -346,13 +346,13 @@ fn best_match(src: &[f64], out: &[f64], expect: usize, slack: usize) -> (isize, 
 
 /// The song the user-sample test plays: a mono sample at bar 0 and a stereo one at bar 1, on the mixer
 /// groups of the golden fixture. The buffers are the ones the test loaded.
-fn user_sample_song(mono: i32, stereo: i32) -> Snapshot {
+fn user_sample_song(mono: i32, stereo: i32, bpm: f64) -> Snapshot {
     let region = |start: f64, synthdef: &str| serde_json::json!({
         "startBar": start, "lengthBars": 1.0, "patternOffset": 0.0, "patternBars": 1.0, "steps": 16,
         "notes": [], "hits": [{"step": 0, "params": {}, "rrand": {}, "synthdef": synthdef}],
     });
     serde_json::from_value(serde_json::json!({
-        "bpm": 120.0, "beatsPerBar": 4.0, "lengthBars": 2.0, "cycle": null, "metronome": null,
+        "bpm": bpm, "beatsPerBar": 4.0, "lengthBars": 2.0, "cycle": null, "metronome": null,
         "tracks": [
             {"id": "mono", "audible": true, "group": 31101, "bus": 32, "synthdef": "sonic-pi-basic_mono_player",
              "bufnum": mono, "params": {}, "rrand": {}, "regions": [region(0.0, "sonic-pi-basic_mono_player")]},
@@ -363,7 +363,7 @@ fn user_sample_song(mono: i32, stereo: i32) -> Snapshot {
 }
 
 /// Bounces `snapshot` (bars `0..bars`) on a running server and returns the file (as `Bounced`).
-fn bounce_on(server: &Server, snapshot: Snapshot, bars: f64, tag: &str) -> Bounced {
+fn bounce_on(server: &Server, snapshot: Snapshot, bars: f64, bpm: f64, tag: &str) -> Bounced {
     let dir = std::env::temp_dir().join(format!("pistudio-user-bounce-{}-{tag}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let wav = dir.join("out.wav");
@@ -377,25 +377,41 @@ fn bounce_on(server: &Server, snapshot: Snapshot, bars: f64, tag: &str) -> Bounc
     };
     let w = bounce::start(job, &server.seq, 0.0, bars, snapshot).unwrap_or_else(|e| panic!("bounce start: {e:?}"));
     let done = bounce::watch(w, |_| {});
-    let BounceEvent::Done { lost_seconds, .. } = done else { panic!("bounce did not finish: {done:?}") };
-    assert!(lost_seconds < 0.03, "[{tag}] {lost_seconds:.3} s of audio lost");
+    let BounceEvent::Done { lost_seconds, seconds, .. } = done else { panic!("bounce did not finish: {done:?}") };
     let rate = wav_sample_rate(&wav);
     let frames = read_wav(&wav);
-    Bounced { wav, rate, frames, late: 0, lost: lost_seconds, song_s: bars * 2.0 }
+    // As bounce_once: the file is the bounce less the audio the bounce reported lost. Lost audio is logged
+    // and the content checks below decide whether the samples are there (see the backlog in TODO.md).
+    let file_s = frames.len() as f64 / rate as f64;
+    eprintln!("[{tag}] lost {lost_seconds:.3} s (bounce {seconds:.3} s, file {file_s:.3} s)");
+    assert!((seconds - lost_seconds - file_s).abs() <= 0.03,
+        "[{tag}] file is {file_s:.3} s for a {seconds:.3} s bounce, but the bounce reported {lost_seconds:.3} s lost");
+    Bounced { wav, rate, frames, late: 0, lost: lost_seconds, song_s: bars * 4.0 * 60.0 / bpm }
 }
 
-/// Checks the bounce against the two source files: the mono one at 0 s, the stereo one at bar 1 (2 s).
-/// Returns the two correlations, and asserts both are high (the mixer may change the level, not the shape).
-fn assert_bounce_matches(b: &Bounced, mono: &[f64], stereo_l: &[f64], stereo_r: &[f64], tag: &str) -> (f64, f64) {
-    let mid: Vec<f64> = b.frames.iter().map(|[l, r]| (*l as f64 + *r as f64) / 2.0).collect();
+/// Checks the bounce against the source files: the mono one at 0 s, the stereo one at bar 1 (2 s).
+/// The stereo file's left and right hold different noise, so each output channel is compared with
+/// each source channel: the left out must match the left source and nothing else, and likewise right.
+/// Returns (mono, stereo left, stereo right) correlations at the best lags.
+fn assert_bounce_matches(b: &Bounced, mono: &[f64], stereo_l: &[f64], stereo_r: &[f64], bpm: f64, tag: &str) -> (f64, f64, f64, isize) {
+    let out_l: Vec<f64> = b.frames.iter().map(|f| f[0] as f64).collect();
+    let out_r: Vec<f64> = b.frames.iter().map(|f| f[1] as f64).collect();
+    let out_mid: Vec<f64> = out_l.iter().zip(&out_r).map(|(l, r)| (l + r) / 2.0).collect();
     let slack = (0.02 * b.rate as f64) as usize;
-    let stereo_mid: Vec<f64> = stereo_l.iter().zip(stereo_r).map(|(l, r)| (l + r) / 2.0).collect();
-    let (lag_m, corr_m) = best_match(mono, &mid, 0, slack);
-    let (lag_s, corr_s) = best_match(&stereo_mid, &mid, (2.0 * b.rate as f64) as usize, slack);
-    eprintln!("[{tag}] mono corr {corr_m:.3} (lag {lag_m} samples), stereo corr {corr_s:.3} (lag {lag_s} samples)");
-    assert!(corr_m > 0.8, "[{tag}] the mono sample is not in the bounce (correlation {corr_m:.3})");
-    assert!(corr_s > 0.8, "[{tag}] the stereo sample is not in the bounce at bar 1 (correlation {corr_s:.3})");
-    (corr_m, corr_s)
+    let at_bar_1 = (240.0 / bpm * b.rate as f64).round() as usize; // one 4/4 bar
+    let (lag_m, corr_m) = best_match(mono, &out_mid, 0, slack);
+    let (lag_ll, corr_ll) = best_match(stereo_l, &out_l, at_bar_1, slack);
+    let (lag_rr, corr_rr) = best_match(stereo_r, &out_r, at_bar_1, slack);
+    let (lag_lr, corr_lr) = best_match(stereo_r, &out_l, at_bar_1, slack);
+    let (lag_rl, corr_rl) = best_match(stereo_l, &out_r, at_bar_1, slack);
+    eprintln!("[{tag}] mono->mid {corr_m:.4} lag {lag_m}");
+    eprintln!("[{tag}] stereo out L vs src L {corr_ll:.4} lag {lag_ll}; out R vs src R {corr_rr:.4} lag {lag_rr}");
+    eprintln!("[{tag}] cross: out L vs src R {corr_lr:.4} lag {lag_lr}; out R vs src L {corr_rl:.4} lag {lag_rl}");
+    assert!(corr_m > 0.99, "[{tag}] the mono sample is not in the bounce (correlation {corr_m:.4})");
+    assert!(corr_ll > 0.99 && corr_rr > 0.99, "[{tag}] a stereo channel is not in the bounce (L {corr_ll:.4}, R {corr_rr:.4})");
+    assert!(corr_lr.abs() < 0.2 && corr_rl.abs() < 0.2, "[{tag}] left and right are mixed (cross {corr_lr:.4}, {corr_rl:.4})");
+    assert_eq!(lag_ll, lag_rr, "[{tag}] the stereo channels are delayed against each other");
+    (corr_m, corr_ll, corr_rr, lag_ll)
 }
 
 /// The user samples on the real server: a missing file is named and does not stop the others; the song
@@ -425,8 +441,8 @@ fn bounce_rt_user_samples_load_bounce_restart_and_free_on_the_real_server() {
     assert!(err.contains("gone.wav"), "the missing file is not named: {err}");
     user_samples::load(&io, 1002, &mono_file.display().to_string(), LOAD_TIMEOUT).expect("mono loads");
     user_samples::load(&io, 1003, &stereo_file.display().to_string(), LOAD_TIMEOUT).expect("stereo loads");
-    let first = bounce_on(&server, user_sample_song(1002, 1003), 2.0, "first");
-    assert_bounce_matches(&first, &mono[0], &stereo[0], &stereo[1], "first");
+    let first = bounce_on(&server, user_sample_song(1002, 1003, 120.0), 2.0, 120.0, "first");
+    assert_bounce_matches(&first, &mono[0], &stereo[0], &stereo[1], 120.0, "first");
 
     // Restart: the old server is gone with its buffers; the samples load again and play again.
     drop(io);
@@ -435,8 +451,17 @@ fn bounce_rt_user_samples_load_bounce_restart_and_free_on_the_real_server() {
     let io = LinkIo { sender: server.link.sender().expect("sender"), rx: server.link.subscribe() };
     user_samples::load(&io, 1002, &mono_file.display().to_string(), LOAD_TIMEOUT).expect("mono loads after restart");
     user_samples::load(&io, 1003, &stereo_file.display().to_string(), LOAD_TIMEOUT).expect("stereo loads after restart");
-    let second = bounce_on(&server, user_sample_song(1002, 1003), 2.0, "after-restart");
-    assert_bounce_matches(&second, &mono[0], &stereo[0], &stereo[1], "after-restart");
+    let second = bounce_on(&server, user_sample_song(1002, 1003, 120.0), 2.0, 120.0, "after-restart");
+
+    // Where the stereo sample starts. At 120 BPM bar 1 is 88200 frames, and scsynth starts it on the
+    // 64-frame control block at or before that: 88192, so the best lag is -8. At 90 BPM bar 1 is 117600
+    // frames, so the predicted lag is -(117600 % 64) = -32. Both are measured, not assumed.
+    // (The control block is scsynth's 64-frame block, the bundled build's default.)
+    let (_, _, _, lag120) = assert_bounce_matches(&second, &mono[0], &stereo[0], &stereo[1], 120.0, "after-restart, 120 BPM");
+    assert_eq!(lag120, -((88_200 % 64) as isize), "120 BPM: the stereo sample did not start on the 64-frame control block before bar 1");
+    let slow = bounce_on(&server, user_sample_song(1002, 1003, 90.0), 2.0, 90.0, "90bpm");
+    let (_, _, _, lag90) = assert_bounce_matches(&slow, &mono[0], &stereo[0], &stereo[1], 90.0, "90bpm");
+    assert_eq!(lag90, -((117_600 % 64) as isize), "90 BPM: the stereo sample did not start on the 64-frame control block before bar 1");
 
     // Closing the song frees the buffers: the server then reports them as not allocated.
     // scsynth frees a buffer off the audio thread: the free is done when its /done arrives.

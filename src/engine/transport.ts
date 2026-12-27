@@ -230,8 +230,9 @@ export function transportStop() {
 
 // While playing, the song is sent again once the random table settles (loaded, or failed, which sets the
 // notice that says why). Until then, code that draws random numbers is silent.
+// Not while a Play waits for its samples: that Play starts with the song as it is then.
 randomTable.subscribe((s) => {
-  if ((s.status === "ready" || s.status === "error") && live) transportUpdate(live.project, live.opts);
+  if ((s.status === "ready" || s.status === "error") && live && !pendingPlay) transportUpdate(live.project, live.opts);
 });
 
 // A user sample that becomes ready (or fails) while the song plays: the snapshot is sent again, so its track

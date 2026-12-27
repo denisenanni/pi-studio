@@ -4,7 +4,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { freshEngine } from "../test/engine";
 import { tauri } from "../test/tauri";
-import { project, sampleTrack, synthTrack } from "../test/builders";
+import { notePattern, project, region, sampleTrack, synthTrack } from "../test/builders";
 import type { Project } from "../project/types";
 
 const ID = "user:" + "ab".repeat(32);
@@ -58,6 +58,36 @@ describe("Play waits for the user samples", () => {
     d.resolve(info);
     await new Promise((r) => setTimeout(r, 10));
     expect(tauri.callsTo("transport_play")).toHaveLength(0);
+  });
+
+  it("the recorder's count-in (Play with a 1-bar count-in) waits too, and Stop cancels it", async () => {
+    const { transport } = await freshEngine();
+    const d = deferred<unknown>();
+    tauri.handlers.sample_load = () => d.promise;
+    transport.transportPlay(0, song(), {}, 1);
+    transport.transportStop();
+    d.resolve(info);
+    await new Promise((r) => setTimeout(r, 10));
+    expect(tauri.callsTo("transport_play")).toHaveLength(0);
+  });
+
+  it("a random table that settles while Play waits for a sample sends nothing until the sample is ready", async () => {
+    const { transport } = await freshEngine();
+    const { randomTable } = await import("../code/randomTable");
+    const { STREAM_LENGTH } = await import("../code/random");
+    const d = deferred<unknown>();
+    tauri.handlers.sample_load = () => d.promise;
+    tauri.handlers.random_table = () => new Array<number>(STREAM_LENGTH).fill(0.25);
+    const code = { source: "play 60\nsleep 1", valid: "play 60\nsleep 1", seed: 0 };
+    const withCode = project([synthTrack("s"), sampleTrack("k", ID)], [region("c1", "s", 0, 2, notePattern(1, []), { code })]);
+    transport.transportPlay(0, withCode);
+    await randomTable.load();
+    await new Promise((r) => setTimeout(r, 10));
+    expect(tauri.callsTo("transport_update")).toHaveLength(0);
+    expect(tauri.callsTo("transport_play")).toHaveLength(0);
+    d.resolve(info);
+    await new Promise((r) => setTimeout(r, 10));
+    expect(tauri.callsTo("transport_play")).toHaveLength(1);
   });
 
   it("a sample that never loads: Play goes ahead after the wait, without its track, and says why", async () => {

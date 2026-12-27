@@ -30,6 +30,8 @@ export type Action =
   | { type: "setSampleMeta"; id: string; meta: SampleMeta }
   // The library renamed an imported sample: the open song shows the new name (undoable).
   | { type: "renameSample"; id: string; name: string; fileName: string }
+  // A missing sample is located: every track that plays `from` plays `to` now (one undo step).
+  | { type: "relinkSample"; from: string; to: string; name: string; fileName: string }
   | { type: "deleteTrack"; trackId: string }
   | { type: "duplicateTrack"; trackId: string }
   // regions
@@ -152,6 +154,11 @@ export function reducer(state: StoreState, action: Action): StoreState {
       if (stored?.name === action.name) return state;
       const meta = stored ?? { name: action.name, fileName: action.fileName };
       return commit(state, { ...p, sampleMeta: { ...p.sampleMeta, [action.id]: { ...meta, name: action.name } } });
+    }
+    case "relinkSample": {
+      if (action.from === action.to || !p.tracks.some((t) => t.kind === "sample" && t.sample === action.from)) return state;
+      const tracks = p.tracks.map((t) => (t.kind === "sample" && t.sample === action.from ? { ...t, sample: action.to } : t));
+      return commit(state, { ...p, tracks, sampleMeta: { ...p.sampleMeta, [action.to]: { name: action.name, fileName: action.fileName } } });
     }
     case "updateTrack": {
       const next = { ...p, tracks: p.tracks.map((t) => (t.id === action.trackId ? { ...t, ...action.patch } : t)) };

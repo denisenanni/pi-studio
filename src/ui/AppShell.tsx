@@ -365,7 +365,7 @@ export function AppShell() {
                 <div className="sx-placeholder" style={{ height: "auto", padding: "12px 10px" }}>
                   {selectedTrack ? inspectorTitle(selectedTrack, project) : "No track selected"}
                 </div>
-                {selectedTrack?.kind === "sample" && <SamplePanel key={selectedTrack.id} track={selectedTrack} project={project} dispatch={dispatch} />}
+                {selectedTrack?.kind === "sample" && <SamplePanel key={selectedTrack.id} track={selectedTrack} project={project} dispatch={dispatch} onLocate={() => void doc.locateSample(selectedTrack.sample)} />}
                 {selectedTrack?.kind === "synth" && <SynthPanel track={selectedTrack} dispatch={dispatch}
                   codeRegions={project.regions.some((r) => r.trackId === selectedTrack.id && r.code !== undefined)} />}
                 {selectedTrack && <FxSlots track={selectedTrack} dispatch={dispatch} />}

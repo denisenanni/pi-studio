@@ -8,6 +8,11 @@ import { useSampleWave, type WaveLoad } from "./useSampleWave";
 import { getSample } from "../engine/client";
 
 vi.mock("./useSampleWave", () => ({ useSampleWave: vi.fn() }));
+// The imported sample's file is in the library (so it is not missing); the engine just has not loaded it.
+vi.mock("../engine/libraryApi", async (orig) => ({
+  ...(await orig<typeof import("../engine/libraryApi")>()),
+  useLibrary: () => ({ samples: [{ id: "user:abc", name: "abc", file_name: "abc.wav", bytes: 1, facts: null }], selected: null, loaded: true }),
+}));
 vi.mock("../engine/client", () => ({ getSample: vi.fn(), getEngine: vi.fn(() => null), onEngineState: vi.fn(() => () => {}) }));
 
 afterEach(() => { cleanup(); vi.clearAllMocks(); });

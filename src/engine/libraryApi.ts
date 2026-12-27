@@ -16,6 +16,8 @@ export const deleteSample = (id: string) => invoke<string>("sample_delete", { id
 
 let current: LibrarySample[] = [];
 let selected: string | null = null;
+// Set once the list has been read: before that, "not in the library" means "not read yet", not "missing".
+let loaded = false;
 const listeners = new Set<() => void>();
 
 function tell() {
@@ -29,10 +31,10 @@ export function selectLibrarySample(id: string): void {
 }
 
 /** The library list and its selection; the screen re-renders when either changes. */
-export function useLibrary(): { samples: LibrarySample[]; selected: string | null } {
+export function useLibrary(): { samples: LibrarySample[]; selected: string | null; loaded: boolean } {
   const [, bump] = useReducer((n: number) => n + 1, 0);
   useEffect(() => subscribeLibrary(() => bump()), []);
-  return { samples: current, selected };
+  return { samples: current, selected, loaded };
 }
 
 /** The last list read from the library (empty until the first refresh). */
@@ -51,6 +53,7 @@ export async function refreshLibrary(): Promise<string | null> {
     const list = await listSamples();
     if (!Array.isArray(list)) throw new Error("the library did not send its list of samples");
     current = list;
+    loaded = true;
     tell();
     return null;
   } catch (e) {

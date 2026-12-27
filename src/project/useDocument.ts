@@ -23,6 +23,7 @@ import { forgetUserSample } from "../engine/userSamples";
 import { stopLibraryPreview } from "../engine/preview";
 import { confirmAndDelete, openSongName, refreshSampleNames, songsUsing } from "./libraryActions";
 import { AUDIO_EXTENSIONS, importErrorText } from "./importText";
+import { relinkAction } from "./relink";
 import { exportRbFlow, exportWithWarning } from "./exportFlows";
 import { randomTable } from "../code/randomTable";
 import { flushPendingEdits } from "./pendingEdits";
@@ -420,6 +421,19 @@ export function useDocument(opts: {
     await importPaths(paths);
   }
 
+  /** "Locate file…" for a missing sample: picks a file, imports it through the normal path, and points every track that
+   *  played the missing sample at it, as one undo step. */
+  async function locateSample(from: string) {
+    const picked = await open({ title: "Locate Sample", multiple: false, filters: [{ name: "Audio file", extensions: [...AUDIO_EXTENSIONS] }] });
+    const path = Array.isArray(picked) ? picked[0] : picked;
+    if (!path) return;
+    const [entry] = await importPaths([path]);
+    if (!entry) return;
+    const action = relinkAction(from, entry);
+    if (action) live.current.dispatch(action);
+    else live.current.onMessage("That file is already the sample this song uses.");
+  }
+
   /** Imports files into the library (the menu, or files dropped from Finder). Returns one entry per path, in order:
    *  the sample (imported or already there), or null for a file that failed; the failure says why, the others still go in. */
   async function importPaths(paths: string[]): Promise<(LibrarySample | null)[]> {
@@ -471,5 +485,5 @@ export function useDocument(opts: {
     });
   }
 
-  return { path, dirty, saveSong, newSong, openDialog, exportCode, exportMid, importMid, importSamples, importPaths, renameLibrarySample, deleteLibrarySample };
+  return { path, dirty, saveSong, newSong, openDialog, exportCode, exportMid, importMid, importSamples, importPaths, locateSample, renameLibrarySample, deleteLibrarySample };
 }

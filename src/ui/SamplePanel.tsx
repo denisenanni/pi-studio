@@ -7,13 +7,18 @@ import type { SampleFacts } from "../project/sampleControls";
 import { fineMoveHandle, limitsOf, moveHandle, stepHandle, windowGap, type Win } from "../project/windowHandles";
 import type { GripKey } from "./WindowGrips";
 import { getSample } from "../engine/client";
+import { useLibrary } from "../engine/libraryApi";
+import { missingFileName } from "../project/relink";
 import { stretchEnabled } from "../project/stretch";
 import { useSampleWave } from "./useSampleWave";
 import { Waveform, type WaveView } from "./Waveform";
 
 /** The Inspector's controls for a sample track's own sound. Writes the whole params object (the store
  *  replaces `params` as a whole). */
-export function SamplePanel({ track, project, dispatch }: { track: Track; project: Project; dispatch: (a: Action) => void }) {
+export function SamplePanel({ track, project, dispatch, onLocate }: { track: Track; project: Project; dispatch: (a: Action) => void; onLocate?: () => void }) {
+  const library = useLibrary();
+  // Missing only once the library has been read: before that, a sample not yet listed is not known to be gone.
+  const missing = library.loaded ? missingFileName(track, project, new Set(library.samples.map((s) => s.id))) : null;
   const { speed, reverse } = rateControl(track.params.rate);
   // The window draft: the handle being dragged or held with a key. It is written once, when the drag or the key ends.
   const [winDraftState, setWinDraftState] = useState<WindowDraft | null>(null);
@@ -112,7 +117,14 @@ export function SamplePanel({ track, project, dispatch }: { track: Track; projec
   const env = envelopeOf(track.params);
   return (
     <div className="sx-sample-panel">
-      <Waveform view={view} grips={grips} />
+      {missing ? (
+        <div className="sx-missing" role="status">
+          <p>&quot;{missing}&quot; is missing. The track is silent until you locate the file. Importing the same file also reconnects it.</p>
+          {onLocate && <button type="button" className="sx-mini-btn" onClick={onLocate}>Locate file…</button>}
+        </div>
+      ) : (
+        <Waveform view={view} grips={grips} />
+      )}
       <div className="sx-sample-group">
         {track.rrandParams.rate ? (
           <RangeRow label="Rate" text={rangeText(track.rrandParams.rate, 1)} onRemove={() => removeRange("rate")} />

@@ -8,7 +8,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { message, open, save } from "@tauri-apps/plugin-dialog";
-import type { Action } from "./store";
+import { LAUNCHED_KEY, type Action } from "./store";
 import type { Project } from "./types";
 import { FILE_EXT, launchSongAction, makeEmptyProject, openRefusal, parseProject, serializeProject, songNameFromPath, withSongExt } from "./projectFile";
 import { createOpenRequests, type OpenRequests } from "./openRequests";
@@ -201,8 +201,11 @@ export function useDocument(opts: {
 
   // ── Opening ───────────────────────────────────────────────────────────────
 
+  /** Why the last openPath failed (for the launch's notice). */
+  const lastOpenError = useRef("");
   const openPath = useCallback(async (filePath: string, quiet = false): Promise<boolean> => {
     try {
+      lastOpenError.current = "";
       const refusal = openRefusal(filePath);
       if (refusal) throw new Error(refusal);
       const text = await invoke<string>("read_text_file", { path: filePath });
@@ -211,7 +214,8 @@ export function useDocument(opts: {
       void queueAutosave("autosave_clear");   // the song it replaced is gone (Don't Save), so no recovery copy of it
       return true;
     } catch (err) {
-      if (!quiet) live.current.onMessage(String(err).replace(/^Error: /, ""), true);
+      lastOpenError.current = String(err).replace(/^Error: /, "");
+      if (!quiet) live.current.onMessage(lastOpenError.current, true);
       pushRecent(filePath, true);
       return false;
     }
@@ -386,7 +390,9 @@ export function useDocument(opts: {
         if (skipped > 0) {
           live.current.onMessage(`Only one song opens at a time: opened “${songNameFromPath(path)}”. ${skipped} other file${skipped === 1 ? "" : "s"} not opened.`);
         }
-        if (await confirmDiscardRef.current()) await openPathRef.current(path);
+        // A cancelled discard keeps the current song: the launch is handled, so the last song does not replace it.
+        if (!(await confirmDiscardRef.current())) return true;
+        return await openPathRef.current(path);
       },
     );
   }
@@ -399,6 +405,9 @@ export function useDocument(opts: {
     started.current = true;
     void (async () => {
       const requests = openRequestsRef.current!;
+      // Counted as a launch from here on, whatever it shows (a restored recovery included).
+      let firstLaunch = true;
+      try { firstLaunch = localStorage.getItem(LAUNCHED_KEY) === null; localStorage.setItem(LAUNCHED_KEY, "1"); } catch { /* ignore */ }
       let restored = false;
       const raw = await invoke<string | null>("autosave_read").catch(() => null);
       if (raw) {
@@ -431,9 +440,20 @@ export function useDocument(opts: {
       if (action === "forget") {
         try { localStorage.removeItem(LAST_KEY); } catch { /* ignore */ }
       } else if (action === "open") {
-        const ok = await openPath(last!, true);
-        if (!ok) live.current.onMessage("The last song couldn't be found — starting with the demo");
+        if (await openPath(last!, true)) return;
+        const why = lastOpenError.current;
+        loadProject(makeEmptyProject(), null);
+        // The pointer stays whatever the reason: a drive that is not mounted yet, or a file put back, opens next time.
+        writeLocal(LAST_KEY, last);
+        if (/no such file|os error 2/i.test(why)) {
+          live.current.onMessage("The last song couldn't be found, so PiStudio starts with an empty song.");
+        } else {
+          live.current.onMessage(`The last song couldn't be opened (${why}), so PiStudio starts with an empty song.`);
+        }
+        return;
       }
+      // Nothing to reopen: an empty song, except on the first launch, which shows the demo.
+      if (!firstLaunch) loadProject(makeEmptyProject(), null);
     })();
   }, [loadProject, openPath]);
 

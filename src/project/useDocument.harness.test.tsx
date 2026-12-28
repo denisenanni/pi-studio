@@ -9,7 +9,8 @@ import { message, open, save } from "@tauri-apps/plugin-dialog";
 import { tauri } from "../test/tauri";
 import { useDocument } from "./useDocument";
 import { usePlayback } from "./usePlayback";
-import { reducer, type StoreState } from "./store";
+import { initialState, reducer, type StoreState } from "./store";
+import { makeDemoProject } from "./demo";
 import { notePattern, project, region, synthTrack } from "../test/builders";
 import { CodeEditor } from "../ui/CodeEditor";
 import { DialogHost } from "../ui/dialogs";
@@ -99,6 +100,7 @@ const sentCode = (text: string) => text.includes(TYPED);
 
 beforeEach(() => {
   vi.useFakeTimers();
+  localStorage.clear();   // a launch reads the last song and whether it is the first one: each test starts as a first launch
   tauri.reset();
   tauri.listeners = {};
   tauri.handlers.take_pending_opens = () => [];   // the app's startup answers (as in AppShell.test)
@@ -248,8 +250,8 @@ describe("New and quit: an old song never comes back at the next start", () => {
   });
 
   it("New, then quit: the next start finds no autosave and no last song", async () => {
-    localStorage.setItem("sx-last-file", "/work/old.pistudio");
     await typeNow();
+    localStorage.setItem("sx-last-file", "/work/old.pistudio");   // the song was opened from here; New must forget it
     await act(async () => { vi.advanceTimersByTime(30_000); });
     await act(async () => { vi.advanceTimersByTime(2000); });
     expect(file).not.toBeNull();   // the song was autosaved
@@ -310,5 +312,108 @@ describe("New and quit: an old song never comes back at the next start", () => {
     await menu("new");
     await act(async () => { vi.advanceTimersByTime(100); });
     expect(tauri.callsTo("autosave_clear").length).toBeGreaterThan(0);
+  });
+});
+
+// ── Startup: what a launch shows (autosave, then the last song, then an empty song) ──
+
+type LaunchApi = { current: { newSong: () => Promise<void>; project: Project } | null };
+/** The real launch: the store's own starting state and the document hook, with no editor. */
+function Launch({ api, notes }: { api: LaunchApi; notes: string[] }) {
+  const [state, dispatch] = useReducer(reducer, undefined, initialState);
+  const doc = useDocument({ project: state.project, dispatch, onMessage: (t) => { notes.push(t); }, onEditCommand: () => {} });
+  api.current = { newSong: doc.newSong, project: state.project };
+  return null;
+}
+
+async function launch(): Promise<{ api: LaunchApi; notes: string[]; unmount: () => void }> {
+  const api: LaunchApi = { current: null };
+  const notes: string[] = [];
+  const r = render(<Launch api={api} notes={notes} />);
+  await act(async () => { await vi.advanceTimersByTimeAsync(50); });
+  return { api, notes, unmount: r.unmount };
+}
+
+describe("startup: autosave, then the last song, then an empty song", () => {
+  it("a first launch (nothing before) still shows the demo song", async () => {
+    const { api } = await launch();
+    expect(api.current!.project.name).toBe(makeDemoProject().name);
+    expect(api.current!.project.tracks.length).toBeGreaterThan(0);
+  });
+
+  it("New, quit, reopen gives an empty song, not the demo and not the old song", async () => {
+    localStorage.setItem("sx-launched", "1");   // an earlier launch happened
+    localStorage.setItem("sx-last-file", "/work/old.pistudio");
+    tauri.handlers.read_text_file = () => serializeProject(makeEmptyProject());
+    const first = await launch();
+    vi.mocked(message).mockResolvedValue("Don't Save");
+    await act(async () => { await first.api.current!.newSong(); });
+    expect(localStorage.getItem("sx-last-file")).toBeNull();
+    first.unmount();
+    const second = await launch();
+    expect(second.api.current!.project.regions).toHaveLength(0);
+    expect(second.api.current!.project.name).toBe("Untitled");
+  });
+
+  it("the last song's file is gone: start with an empty song and say so", async () => {
+    localStorage.setItem("sx-launched", "1");
+    localStorage.setItem("sx-last-file", "/work/gone.pistudio");
+    tauri.handlers.read_text_file = () => Promise.reject(new Error("No such file"));
+    const { api, notes } = await launch();
+    expect(api.current!.project.regions).toHaveLength(0);
+    expect(notes.join(" ")).toMatch(/couldn't be found.*empty song/);
+    expect(localStorage.getItem("sx-last-file")).toBe("/work/gone.pistudio");   // kept: the file may come back
+  });
+
+  it("a Finder file that cannot open at a later launch starts an empty song, not the demo", async () => {
+    localStorage.setItem("sx-launched", "1");
+    tauri.handlers.take_pending_opens = () => ["/work/bad.txt"];   // not a song: refused, nothing opens
+    const { api } = await launch();
+    expect(api.current!.project.name).toBe("Untitled");
+    expect(api.current!.project.regions).toHaveLength(0);
+  });
+
+  it("a Finder file that cannot open falls through to the last song", async () => {
+    localStorage.setItem("sx-launched", "1");
+    localStorage.setItem("sx-last-file", "/work/last.pistudio");
+    tauri.handlers.take_pending_opens = () => ["/work/bad.txt"];
+    tauri.handlers.read_text_file = () => serializeProject({ ...makeEmptyProject(), name: "Last" });
+    const { api } = await launch();
+    expect(api.current!.project.name).toBe("last");   // a song is named after its file
+  });
+
+  it("a last song that exists but cannot be read starts empty, keeps the pointer, and says why", async () => {
+    localStorage.setItem("sx-launched", "1");
+    localStorage.setItem("sx-last-file", "/Volumes/Drive/last.pistudio");
+    tauri.handlers.read_text_file = () => Promise.reject(new Error("EACCES: permission denied"));
+    const { api, notes } = await launch();
+    expect(api.current!.project.regions).toHaveLength(0);
+    expect(notes.join(" ")).toMatch(/couldn't be opened.*EACCES/);
+    expect(localStorage.getItem("sx-last-file")).toBe("/Volumes/Drive/last.pistudio");
+  });
+
+  it("a restored crash recovery counts as a launch", async () => {
+    tauri.handlers.autosave_read = () => JSON.stringify({ path: null, savedAt: new Date().toISOString(), file: serializeProject({ ...makeEmptyProject(), name: "Restored" }) });
+    vi.mocked(message).mockResolvedValue("Restore");
+    await launch();
+    expect(localStorage.getItem("sx-launched")).not.toBeNull();
+  });
+
+  it("a returning launch never starts from the demo, not even for a moment", () => {
+    localStorage.setItem("sx-launched", "1");
+    expect(initialState().project.name).toBe("Untitled");
+    expect(initialState().project.regions).toHaveLength(0);
+  });
+
+  it("an autosave is offered before the last song, and the last song is not opened when it is restored", async () => {
+    localStorage.setItem("sx-launched", "1");
+    localStorage.setItem("sx-last-file", "/work/last.pistudio");
+    const restored = makeEmptyProject();
+    tauri.handlers.autosave_read = () => JSON.stringify({ path: null, savedAt: new Date().toISOString(), file: serializeProject({ ...restored, name: "Restored" }) });
+    tauri.handlers.read_text_file = () => serializeProject(makeEmptyProject());
+    vi.mocked(message).mockResolvedValue("Restore");
+    const { api } = await launch();
+    expect(api.current!.project.name).toBe("Restored");
+    expect(tauri.callsTo("read_text_file")).toHaveLength(0);
   });
 });

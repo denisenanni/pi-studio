@@ -6,13 +6,15 @@
 export type OpenRequests = {
   /** A new file arrived (event). Ignored until launch has finished; then it is opened. */
   request: () => Promise<void>;
-  /** Launch is over: open what was queued. Resolves true when a file was opened (the last song must not open then). */
+  /** Launch is over: open what was queued. Resolves true when a file was opened (the last song must not open then);
+   *  a file that could not open (refused or failed) resolves false, so the launch goes on to the last song. */
   finishLaunch: () => Promise<boolean>;
 };
 
 export function createOpenRequests(
   take: () => Promise<string[]>,
-  openFirst: (path: string, skipped: number) => Promise<void>,
+  /** Resolves true when the launch is handled (a song opened, or the user kept the current one); false when the file could not open. */
+  openFirst: (path: string, skipped: number) => Promise<boolean>,
 ): OpenRequests {
   let launching = true;
   let busy = false;
@@ -30,10 +32,7 @@ export function createOpenRequests(
       do {
         again = false;
         const paths = await take().catch(() => [] as string[]);
-        if (paths.length > 0) {
-          await openFirst(paths[0], paths.length - 1);
-          opened = true;
-        }
+        if (paths.length > 0 && (await openFirst(paths[0], paths.length - 1))) opened = true;
       } while (again);
     } finally {
       busy = false;

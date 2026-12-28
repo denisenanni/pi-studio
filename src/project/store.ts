@@ -2,6 +2,7 @@
 
 import { useCallback, useReducer } from "react";
 import { makeDemoProject } from "./demo";
+import { makeEmptyProject } from "./projectFile";
 import { parse } from "../code/parser";
 import { applyConversion, conversionBasis, type ToNotes } from "../code/toNotes";
 import { overlapsTake, placeTake, type RecMode, type Take } from "./takes";
@@ -373,13 +374,19 @@ export function reducer(state: StoreState, action: Action): StoreState {
   }
 }
 
-function init(): StoreState {
-  const project = makeDemoProject();
+/** Set by the first launch: a later launch never starts from the demo (it starts empty until the launch decides). */
+export const LAUNCHED_KEY = "sx-launched";
+
+/** The state a launch starts from: the demo on the first launch, an empty song after that. */
+export function initialState(): StoreState {
+  let returning = false;
+  try { returning = localStorage.getItem(LAUNCHED_KEY) !== null; } catch { /* ignore */ }
+  const project = returning ? makeEmptyProject() : makeDemoProject();
   return { project, selection: { trackId: project.tracks[0]?.id ?? null, regionIds: [] }, undo: [], redo: [] };
 }
 
 export function useProjectStore() {
-  const [state, dispatch] = useReducer(reducer, undefined, init);
+  const [state, dispatch] = useReducer(reducer, undefined, initialState);
   const canUndo = state.undo.length > 0;
   const canRedo = state.redo.length > 0;
   const undo = useCallback(() => dispatch({ type: "undo" }), []);

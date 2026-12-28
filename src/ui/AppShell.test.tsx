@@ -2,7 +2,7 @@
 // Component tests: the whole app renders with Tauri mocked. A failed engine start is retried
 // five times, 1.5 s apart, before the status turns to error, so these tests wait for that.
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { tauri } from "../test/tauri";
 import { fakeEngineBackend } from "../test/engine";
 import { AppShell } from "./AppShell";
@@ -14,6 +14,8 @@ vi.mock("@tauri-apps/api/webview", () => ({ getCurrentWebview: () => ({ onDragDr
 const ENGINE_FAILS = { timeout: 15000 };
 
 afterEach(() => { cleanup(); tauri.handlers = {}; tauri.calls.length = 0; tauri.listeners = {}; });
+// A launch reads the last song and whether it is the first one: each test starts as a first launch (the demo).
+beforeEach(() => localStorage.clear());
 
 function answerStartup() {
   tauri.handlers.take_pending_opens = () => [];

@@ -12,6 +12,7 @@ function fakeApp(openDelay?: (path: string) => Promise<void> | undefined) {
     openFirst: async (path: string, skipped: number) => {
       opened.push([path, skipped]);
       await openDelay?.(path);
+      return true;
     },
   };
 }
@@ -80,7 +81,14 @@ describe("open requests from Finder", () => {
   });
 
   it("a queue that fails to answer counts as empty", async () => {
-    const requests = createOpenRequests(async () => { throw new Error("ipc"); }, async () => {});
+    const requests = createOpenRequests(async () => { throw new Error("ipc"); }, async () => true);
+    expect(await requests.finishLaunch()).toBe(false);
+  });
+});
+
+describe("a file that cannot open at launch", () => {
+  it("finishLaunch resolves false, so the launch goes on to the last song", async () => {
+    const requests = createOpenRequests(async () => ["/work/bad.txt"], async () => false);
     expect(await requests.finishLaunch()).toBe(false);
   });
 });

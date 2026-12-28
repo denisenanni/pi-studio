@@ -56,6 +56,7 @@ async function mount(): Promise<Api> {
 }
 
 beforeEach(() => {
+  localStorage.clear();   // a launch reads the last song and whether it is the first one: each test starts as a first launch
   tauri.reset();
   tauri.listeners = {};
   tauri.handlers.take_pending_opens = () => [];

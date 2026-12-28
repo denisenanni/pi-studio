@@ -27,6 +27,14 @@ Decided by the user: a release build reads `rand-stream.wav` from the installed 
   - Backlog, before sharing the app with anyone: ask the Sonic Pi maintainers about the licence of `rand-stream.wav` (no licence is stated in Sonic Pi's LICENSE.md).
 - [ ] R6 Release build: `npm run test:all`, `/code-review`, `npx tauri build --bundles app`, reinstall, check every runtime file the app loads is in the built .app.
 
+## Now: what a launch shows (startup)
+
+Order, as the code does it: autosave (restore or discard) → a file from Finder → the last song (`sx-last-file`) → otherwise an empty song. The first launch (no `sx-launched` yet) still shows the demo. A later launch never shows the demo.
+
+- [x] S1 New, quit, reopen gives an empty song (not the demo, not the old song). Verify: harness test "New, quit, reopen gives an empty song" failed before the fix (showed the demo), passes after; mutation (no empty start) fails it.
+- [x] S2 A last song that cannot open: empty song and a notice that says why (missing or can't be opened). The pointer stays in every case; New clears it. empty song plus "The last song couldn't be found, so PiStudio starts with an empty song." Verify: harness test; mutation (keep old state) fails it.
+- [x] S3 The startup order is tested: an autosave is offered before the last song and the last song is not read when it is restored. Verify: harness "startup" tests.
+
 Plan: PiStudio, a Tauri 2 desktop app (React + TypeScript UI, Rust backend) that plays through a bundled scsynth (Sonic Pi 4.6.0 engine, see scripts/fetch-engine.sh). The Logic-style main window, MIDI keyboard, save/open, MIDI files, `.rb` export and bounce are built; this file lists what is left.
 sonic-browser is read-only — we copy from it, never modify it.
 
@@ -284,3 +292,4 @@ Rules for every task below: values come from one place (`sampleOptions` and `sen
 - Backlog (autosave, from the New/Quit fix): a write that stalls for more than 5 s and lands after the app has quit can bring the old song back at the next start. The queue re-clears a late write while the app is running, but quit does not wait for that re-clear. Fix needs the quit path to wait for in-flight writes, with a test that stalls a write across quit.
 - Backlog (tests, data folder): the data-folder wiring in `autosave_path` and the sample-library setup in `setup` (`src-tauri/src/lib.rs`) is not covered by a test; only `resolve_data_dir` and `data_dir_override` are. Needs a Tauri app handle (test feature / mock app), so a regression to `app_data_dir()` would not fail a test.
 - Backlog (engine): loading a song prints `/n_free` "Node not found" messages from scsynth (e.g. `Node 31000 not found`), seen in a dev run with the missing-sample test song. Not investigated: check whether a free is sent for a node that is already gone, and whether the messages happen with a song without samples.
+- Backlog (startup, review nit): a Finder file whose discard prompt is cancelled at launch now counts as handled, so the last song does not replace the current one. No test yet: it needs a dirty song while launch reads the Finder queue. Add one.

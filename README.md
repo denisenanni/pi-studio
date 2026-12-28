@@ -33,6 +33,8 @@ codesign --verify --deep --strict /Applications/PiStudio.app && \
 
 The installed app keeps its autosave and sample library in `~/Library/Application Support/dev.pistudio.app/`. A dev run (`npm run tauri dev`) uses its own folder, `~/Library/Application Support/PiStudio Dev/`, so it never reads or changes the installed app's files. Window settings (the last song, the Inspector width) are kept per build too, because the dev window and the installed app load from different addresses. Don't run the installed app and `npm run tauri dev` at the same time: both start scsynth on UDP port 57130.
 
+Random functions in code regions (`rrand`, `choose`, and the rest) use Sonic Pi's random table. The installed app reads it, read-only, from `/Applications/Sonic Pi.app` or `~/Applications/Sonic Pi.app` (and checks its SHA-256), so **Sonic Pi 4.6.0 must be installed**. Without it, those regions stay silent and the editor and the bounce dialog say that random functions need Sonic Pi. PiStudio never copies the table.
+
 To update: `git pull`, then run the build and install commands again.
 
 ## Recommended IDE Setup

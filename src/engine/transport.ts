@@ -76,6 +76,9 @@ function codeTimed(r: Region, t: Track, project: Project, budget: CodeBudget): S
   });
   budget.events = Math.max(0, budget.events - exp.events.length);
   budget.steps = Math.max(0, budget.steps - exp.steps);
+  // Silent for want of the table: the region is named, and only a song that draws random numbers gets this.
+  const table = randomTable.current;
+  if (exp.status === "loading" && table.status === "error") budget.notices.push(`${r.name}: ${table.message}`);
   if (exp.error) budget.notices.push(`${r.name}: ${exp.error}`);
   for (const p of exp.passErrors) budget.notices.push(`${r.name}, pass ${p.pass + 1}: ${p.message}`);
   return exp.events.map((e) => ({ offsetBars: e.beat / bpb, synthdef: `sonic-pi-${e.synth}`, note: e.note, params: e.params }));
@@ -94,9 +97,6 @@ export function buildSnapshot(project: Project, opts: SnapshotOptions = {}): Sna
 export function buildSnapshotWithNotices(project: Project, opts: SnapshotOptions = {}): { snapshot: Snapshot; notices: string[] } {
   syncMixer(project);
   const budget: CodeBudget = { events: MAX_SONG_EVENTS, steps: MAX_SONG_STEPS, notices: [] };
-  if (hasCodeRegion(project) && randomTable.current.status === "error") {
-    budget.notices.push(`the random table could not load (${randomTable.current.message}); code that draws random numbers is silent`);
-  }
   const anySolo = project.tracks.some((t) => t.solo);
   const tracks: SnapTrack[] = [];
   const silent: string[] = [];
@@ -266,8 +266,8 @@ export async function bounceNotices(project: Project): Promise<string[]> {
   await waitForSamples(ids);
   if (!hasCodeRegion(project)) return ids.length ? buildSnapshotWithNotices(project, { metronome: false }).notices : [];
   await withTimeout(randomTable.load(), TABLE_WAIT_MS, "the random table did not load in time");
-  const s = randomTable.current;
-  if (s.status !== "ready") throw new Error(s.status === "error" ? s.message : "the random table is still loading");
+  // A missing table is not a refusal: the bounce warns about the regions (in the notices) and records them silent.
+  if (randomTable.current.status === "idle" || randomTable.current.status === "loading") throw new Error("the random table is still loading");
   return buildSnapshotWithNotices(project, { metronome: false }).notices;
 }
 
@@ -289,7 +289,7 @@ export async function bounceStart(path: string, fromBar: number, toBar: number, 
   if (hasCodeRegion(project)) {
     await withTimeout(randomTable.load(), TABLE_WAIT_MS, "the random table did not load in time");
     const s = randomTable.current;
-    if (s.status !== "ready") throw new Error(s.status === "error" ? s.message : "the random table is still loading");
+    if (s.status === "idle" || s.status === "loading") throw new Error("the random table is still loading");
   }
   const { snapshot, notices } = buildSnapshotWithNotices(project, { metronome: false });
   setPlaybackNotice(notices.length ? notices.join("; ") : null);

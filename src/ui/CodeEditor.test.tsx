@@ -166,6 +166,12 @@ describe("code editor: the random table", () => {
     expect(screen.getByRole("status").textContent).toMatch(/did not load: no table file/);
   });
 
+  it("when the installed Sonic Pi has no table, the region says random functions need Sonic Pi", () => {
+    setTable({ status: "error", message: "Random functions need Sonic Pi installed on this Mac" });
+    mount(codeOf("play rrand(60, 72)"));
+    expect(screen.getByRole("status").textContent).toBe("Random functions need Sonic Pi installed on this Mac");
+  });
+
   it("code that draws nothing is not held up by the table", () => {
     setTable({ status: "error", message: "no table file" });
     mount(codeOf("play 60"));

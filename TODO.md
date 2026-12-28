@@ -14,6 +14,19 @@
 - Waiting on: the licence of `rand-stream.wav`. Release builds refuse code regions that use random numbers until it is settled.
 - Backlog: the `.rb` export refuses a song that contains the right half of a split code region.
 
+## Now: random functions use the installed Sonic Pi's table (release)
+
+Decided by the user: a release build reads `rand-stream.wav` from the installed Sonic Pi, read-only, never copies it into the app, the repo or the data folder. It is checked by SHA-256 (`e74bff97…b864`) and treated as missing when it doesn't match. Without it, the regions that draw are silent and say so. The licence guard in `build.rs` stays.
+
+- [x] R1 Rust: `random_table` in a release build reads the table from `/Applications/Sonic Pi.app` or `~/Applications/Sonic Pi.app` (first match, read-only, hash-checked). A missing or mismatched file gives the error "Random functions need Sonic Pi installed on this Mac". Debug builds keep the cached copy. Verify: cargo tests with temp folders (right file, wrong hash, missing, second folder used, nothing written); mutation check.
+- [x] R2 Release proof: `cargo test --release` reads the installed table and checks its values against the dev copy (same checksum); the fallback test runs in release. Verify: the test output.
+- [x] R3 Notice: a region whose draws need the table shows "Random functions need Sonic Pi installed on this Mac" in its editor and in the play notice; a song without such code shows nothing. Verify: CodeEditor, transport tests; mutation check.
+- [x] R4 Bounce warns before it starts: Continue/Cancel listing the affected regions; Continue records with those regions silent. Verify: bounce and transport tests; mutation check.
+- [x] R5 README: the installed app needs Sonic Pi.app for random functions. Backlog, before sharing the app: ask the Sonic Pi maintainers about the licence of `rand-stream.wav`.
+  - Verified: README paragraph added; the backlog line below is the licence question (before sharing the app).
+  - Backlog, before sharing the app with anyone: ask the Sonic Pi maintainers about the licence of `rand-stream.wav` (no licence is stated in Sonic Pi's LICENSE.md).
+- [ ] R6 Release build: `npm run test:all`, `/code-review`, `npx tauri build --bundles app`, reinstall, check every runtime file the app loads is in the built .app.
+
 Plan: PiStudio, a Tauri 2 desktop app (React + TypeScript UI, Rust backend) that plays through a bundled scsynth (Sonic Pi 4.6.0 engine, see scripts/fetch-engine.sh). The Logic-style main window, MIDI keyboard, save/open, MIDI files, `.rb` export and bounce are built; this file lists what is left.
 sonic-browser is read-only — we copy from it, never modify it.
 

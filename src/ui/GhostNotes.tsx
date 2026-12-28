@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useSyncExternalStore } from "react";
 import { ghostOf } from "../code/ghost";
 import type { Expansion } from "../code/expand";
-import { randomTable, type TableState } from "../code/randomTable";
+import { RANDOM_NEEDS_SONIC_PI, randomTable, type TableState } from "../code/randomTable";
 import type { Region, Track } from "../project/types";
 
 const subscribeTable = (cb: () => void) => randomTable.subscribe(() => cb());
@@ -29,8 +29,13 @@ export function useGhost(region: Region, track: Track, beatsPerBar: number): { e
 export function CodeGhostPreview({ region, track, beatsPerBar, lengthBars, widthPx }: {
   region: Region; track: Track; beatsPerBar: number; lengthBars: number; widthPx: number;
 }) {
-  const { exp } = useGhost(region, track, beatsPerBar);
-  return <GhostNotes events={exp?.events ?? []} lengthBeats={lengthBars * beatsPerBar} width={Math.max(1, widthPx)} height={34} />;
+  const { exp, table } = useGhost(region, track, beatsPerBar);
+  // The code draws numbers and the installed Sonic Pi has no table: the region says so, and why (its title).
+  const needsSonicPi = exp?.status === "loading" && table.status === "error" && table.message === RANDOM_NEEDS_SONIC_PI;
+  return <>
+    <GhostNotes events={exp?.events ?? []} lengthBeats={lengthBars * beatsPerBar} width={Math.max(1, widthPx)} height={34} />
+    {needsSonicPi && <div className="sx-region-warn" title={RANDOM_NEEDS_SONIC_PI}>Needs Sonic Pi</div>}
+  </>;
 }
 
 /** Ghost notes drawn across `lengthBeats`, pitch up. Empty when there are no notes. */

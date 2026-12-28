@@ -11,6 +11,7 @@ const codeRegion = (source: string) =>
   region("c1", "t1", 0, 2, notePattern(1, []), { code: { source, valid: source, seed: 0 } });
 const song = (source = "play 60\nsleep 1"): Project => project([synthTrack("t1")], [codeRegion(source)]);
 const table = () => new Array<number>(STREAM_LENGTH).fill(0.25);
+const MISSING = "Random functions need Sonic Pi installed on this Mac";
 
 /** A promise the test resolves by hand, so the table can be slow. */
 function deferred<T>() {
@@ -76,11 +77,19 @@ describe("code regions in the snapshot", () => {
     expect(sent.tracks[0].regions[0].timed).toHaveLength(2);
   });
 
-  it("a bounce fails clearly when the table cannot load, and records nothing", async () => {
+  it("a bounce warns before it starts when the table is missing: the region is named and the bounce still records, with it silent", async () => {
     const { transport } = await freshEngine();
-    tauri.handlers.random_table = () => Promise.reject(new Error("random table missing (x): run scripts/extract-rand-table.sh"));
-    await expect(transport.bounceStart("/tmp/x.wav", 0, 2, () => song("play rrand_i(40, 80)"))).rejects.toThrow(/scripts\/extract-rand-table\.sh/);
-    expect(tauri.callsTo("bounce_start")).toHaveLength(0);
+    tauri.handlers.random_table = () => Promise.reject(new Error(MISSING));
+    const notices = await transport.bounceNotices(song("play rrand_i(40, 80)"));
+    expect(notices).toEqual([`c1: ${MISSING}`]);
+    await transport.bounceStart("/tmp/x.wav", 0, 2, () => song("play rrand_i(40, 80)"));
+    expect(tauri.callsTo("bounce_start")).toHaveLength(1);
+  });
+
+  it("a song that draws no random numbers has no random notice when the table is missing", async () => {
+    const { transport } = await freshEngine();
+    tauri.handlers.random_table = () => Promise.reject(new Error(MISSING));
+    expect(await transport.bounceNotices(song("play 60\nsleep 1"))).toEqual([]);
   });
 });
 
@@ -91,13 +100,13 @@ describe("playback notices and song-wide caps (review of M1.4)", () => {
     const { randomTable } = await import("../code/randomTable");
     const seen: (string | null)[] = [];
     notice.subscribePlaybackNotice((t) => seen.push(t));
-    tauri.handlers.random_table = () => Promise.reject(new Error("random table missing (x): run scripts/extract-rand-table.sh"));
+    tauri.handlers.random_table = () => Promise.reject(new Error(MISSING));
     tauri.handlers.transport_play = () => undefined;
     transport.transportPlay(0, song("play rrand_i(40, 80)\nsleep 1"));
     await flush();
     expect(randomTable.current.status).toBe("error");
     expect(tauri.callsTo("transport_play")).toHaveLength(1);
-    expect(seen.at(-1)).toMatch(/random table.*scripts\/extract-rand-table\.sh/);
+    expect(seen.at(-1)).toBe(`c1: ${MISSING}`);
     transport.transportStop();
     expect(seen.at(-1)).toBeNull();
   });
@@ -211,10 +220,10 @@ describe("bounceNotices (the bounce dialog's list)", () => {
     expect(tauri.callsTo("random_table")).toHaveLength(0);
   });
 
-  it("fails with the table's message when the table cannot load", async () => {
+  it("a table that cannot load is a notice naming the region, not a failure", async () => {
     const { transport } = await freshEngine();
     tauri.handlers.random_table = () => Promise.reject(new Error("random table missing (x)"));
-    await expect(transport.bounceNotices(song("play rrand_i(40, 80)"))).rejects.toThrow(/random table missing/);
+    expect(await transport.bounceNotices(song("play rrand_i(40, 80)"))).toEqual(["c1: random table missing (x)"]);
   });
 });
 

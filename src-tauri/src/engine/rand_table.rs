@@ -5,6 +5,7 @@
 //! When it is missing, nothing substitutes other numbers: the caller gets an error.
 #![allow(dead_code)]
 
+use sha2::{Digest, Sha256};
 use std::path::{Path, PathBuf};
 
 /// Values in Sonic Pi's random stream (`SPRand`, core.rb: 441000).
@@ -14,6 +15,14 @@ pub const FILE_NAME: &str = "rand-stream.wav";
 pub const TABLE_BYTES: usize = 882_044;
 
 const HINT: &str = "run scripts/extract-rand-table.sh (it reads the cached Sonic Pi DMG)";
+
+/// The installed Sonic Pi app, and where its table sits inside the app bundle.
+const SONIC_PI_APP: &str = "Sonic Pi.app";
+const TABLE_IN_APP: &str = "Contents/Resources/etc/buffers/rand-stream.wav";
+/// SHA-256 of the table in Sonic Pi 4.6.0 (the same pin as scripts/extract-rand-table.sh). Any other file is not used.
+pub const TABLE_SHA256: &str = "e74bff97bc3a613ed6593b16aca1082ee77fc4e3cd20bf6b2d148e776e46b864";
+/// What the app says when no usable table is installed (also the message the user sees).
+pub const MISSING_MESSAGE: &str = "Random functions need Sonic Pi installed on this Mac";
 
 /// Decode a mono 16-bit PCM WAV into floats: value / 32768, as WaveFile does (buffer.rb:200).
 pub fn decode_mono16(bytes: &[u8]) -> Result<Vec<f64>, String> {
@@ -70,12 +79,61 @@ pub fn cached_path(manifest_dir: &Path) -> PathBuf {
     manifest_dir.join("../.engine-cache").join(FILE_NAME)
 }
 
-/// The cached table, read by debug builds only: a release build has no table to read.
+/// The cached table, for dev runs (debug builds).
 pub fn load_dev(manifest_dir: &Path) -> Result<Vec<f64>, String> {
+    load_from(&cached_path(manifest_dir))
+}
+
+/// Where an installed Sonic Pi's table may be: in /Applications, then in the user's ~/Applications.
+pub fn installed_candidates(home: Option<&Path>) -> Vec<PathBuf> {
+    let mut apps = vec![PathBuf::from("/Applications")];
+    if let Some(h) = home {
+        apps.push(h.join("Applications"));
+    }
+    apps.into_iter().map(|a| a.join(SONIC_PI_APP).join(TABLE_IN_APP)).collect()
+}
+
+/// Decode a table file if it is exactly the pinned one (its SHA-256) and has the table's shape.
+pub fn check_table_bytes(bytes: &[u8], expected_sha256: &str) -> Result<Vec<f64>, String> {
+    let hex: String = Sha256::digest(bytes).iter().map(|b| format!("{b:02x}")).collect();
+    if hex != expected_sha256 {
+        return Err(format!("sha256 {hex} is not the pinned table"));
+    }
+    let values = decode_mono16(bytes)?;
+    if values.len() != FRAMES {
+        return Err(format!("{} values, expected {FRAMES}", values.len()));
+    }
+    Ok(values)
+}
+
+/// Read the table from the first candidate that is there and matches. Read-only: nothing is copied or written.
+/// A candidate that is missing, unreadable or not the pinned file is skipped (the reason goes to stderr), and
+/// when none is usable the error is MISSING_MESSAGE.
+pub fn load_installed_from(candidates: &[PathBuf], expected_sha256: &str) -> Result<Vec<f64>, String> {
+    for c in candidates {
+        match std::fs::read(c) {
+            Ok(bytes) => match check_table_bytes(&bytes, expected_sha256) {
+                Ok(values) => return Ok(values),
+                Err(why) => eprintln!("[random table] {}: {why}", c.display()),
+            },
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+            Err(e) => eprintln!("[random table] {}: {e}", c.display()),
+        }
+    }
+    Err(MISSING_MESSAGE.into())
+}
+
+/// The table in the installed Sonic Pi (release builds), checked against the pinned hash.
+pub fn load_installed(home: Option<&Path>) -> Result<Vec<f64>, String> {
+    load_installed_from(&installed_candidates(home), TABLE_SHA256)
+}
+
+/// The table this build uses: the cached copy in a debug build, the installed Sonic Pi's in a release build.
+pub fn load_for_build(manifest_dir: &Path, home: Option<&Path>) -> Result<Vec<f64>, String> {
     if cfg!(debug_assertions) {
-        load_from(&cached_path(manifest_dir))
+        load_dev(manifest_dir)
     } else {
-        Err("the random table is not available in this build".into())
+        load_installed(home)
     }
 }
 
@@ -230,4 +288,91 @@ mod tests {
     }
 
     const REFERENCE_LAST: f64 = 0.472686767578125;
+
+    /// A full-size table file (every value 1) and its SHA-256, as the check computes it.
+    fn table_file() -> (Vec<u8>, String) {
+        let bytes = wav(1, 1, 16, &pcm16(&vec![1i16; FRAMES]));
+        let hex = sha2::Sha256::digest(&bytes).iter().map(|b| format!("{b:02x}")).collect();
+        (bytes, hex)
+    }
+
+    fn dir_listing(dir: &Path) -> Vec<String> {
+        let mut names: Vec<String> = std::fs::read_dir(dir).unwrap().map(|e| e.unwrap().file_name().to_string_lossy().into_owned()).collect();
+        names.sort();
+        names
+    }
+
+    #[test]
+    fn the_installed_table_is_looked_up_in_applications_then_the_users_applications() {
+        let got = installed_candidates(Some(Path::new("/Users/me")));
+        assert_eq!(got, vec![
+            PathBuf::from("/Applications/Sonic Pi.app/Contents/Resources/etc/buffers/rand-stream.wav"),
+            PathBuf::from("/Users/me/Applications/Sonic Pi.app/Contents/Resources/etc/buffers/rand-stream.wav"),
+        ]);
+        assert_eq!(installed_candidates(None).len(), 1);
+    }
+
+    #[test]
+    fn an_installed_table_with_the_pinned_hash_loads_and_is_read_only() {
+        let root = unique_dir("installed-ok");
+        let (bytes, hex) = table_file();
+        let p = root.join("rand-stream.wav");
+        std::fs::write(&p, &bytes).unwrap();
+        let before = dir_listing(&root);
+        let v = load_installed_from(std::slice::from_ref(&p), &hex).unwrap();
+        assert_eq!(v.len(), FRAMES);
+        assert_eq!(dir_listing(&root), before, "nothing may be written next to the installed table");
+        assert_eq!(std::fs::read(&p).unwrap(), bytes, "the installed table is not changed");
+    }
+
+    #[test]
+    fn a_table_that_does_not_match_the_pinned_hash_counts_as_missing() {
+        let root = unique_dir("installed-bad");
+        let (bytes, _) = table_file();
+        let p = root.join("rand-stream.wav");
+        std::fs::write(&p, &bytes).unwrap();
+        let err = load_installed_from(std::slice::from_ref(&p), &"0".repeat(64)).unwrap_err();
+        assert_eq!(err, MISSING_MESSAGE);
+        assert_eq!(dir_listing(&root), vec!["rand-stream.wav".to_string()]);
+    }
+
+    #[test]
+    fn no_installed_table_says_random_functions_need_sonic_pi() {
+        let root = unique_dir("installed-none");
+        let p = root.join("Sonic Pi.app/Contents/Resources/etc/buffers/rand-stream.wav");
+        assert_eq!(load_installed_from(std::slice::from_ref(&p), "x").unwrap_err(), "Random functions need Sonic Pi installed on this Mac");
+    }
+
+    #[test]
+    fn a_second_installed_copy_is_used_when_the_first_is_missing_or_wrong() {
+        let root = unique_dir("installed-second");
+        let (bytes, hex) = table_file();
+        let wrong = root.join("first.wav");
+        std::fs::write(&wrong, vec![0u8; 10]).unwrap();
+        let good = root.join("second.wav");
+        std::fs::write(&good, &bytes).unwrap();
+        let missing = root.join("third-not-there.wav");
+        let v = load_installed_from(&[wrong, missing, good], &hex).unwrap();
+        assert_eq!(v.len(), FRAMES);
+    }
+
+    #[test]
+    fn the_release_guard_still_refuses_a_bundled_copy_of_the_table() {
+        // The licence guard in build.rs uses table_copies_in: a bundled folder with the table is refused.
+        let root = unique_dir("guard-kept");
+        std::fs::write(root.join(FILE_NAME), vec![0u8; TABLE_BYTES]).unwrap();
+        assert_eq!(table_copies_in(&[&root]), vec![root.join(FILE_NAME)]);
+    }
+
+    /// Release proof: the installed Sonic Pi's table is the same values as the dev copy. Run it in release
+    /// mode, where the app reads the installed file: `cargo test --release installed_table_matches -- --ignored`.
+    #[test]
+    #[ignore = "needs Sonic Pi.app installed and .engine-cache/rand-stream.wav (npm run extract-rand-table)"]
+    fn installed_table_matches_the_dev_copy() {
+        let home = std::env::var_os("HOME").map(PathBuf::from);
+        let installed = load_installed(home.as_deref()).unwrap();
+        let cached = load_from(&cached_path(Path::new(env!("CARGO_MANIFEST_DIR")))).unwrap();
+        assert_eq!(installed.len(), FRAMES);
+        assert!(installed == cached, "the installed table differs from the dev copy");
+    }
 }

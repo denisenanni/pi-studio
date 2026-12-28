@@ -12,7 +12,7 @@ import type { Project, Region, Track } from "../project/types";
 import { GhostNotes, useGhost } from "./GhostNotes";
 import { newSeed } from "../code/ghost";
 import { codeToNotes, conversionBasis, type ToNotes } from "../code/toNotes";
-import { randomTable } from "../code/randomTable";
+import { RANDOM_NEEDS_SONIC_PI, randomTable } from "../code/randomTable";
 import { convertDialog } from "./convertText";
 import { Modal } from "./Modal";
 
@@ -92,7 +92,9 @@ export function CodeEditor({ project, region, track, dispatch }: {
       const tail = !savedParses ? "silent until it is valid" : "the last valid code keeps playing";
       return { bad: true, text: `Not valid yet: ${error.message}. ${tail[0].toUpperCase()}${tail.slice(1)}.` };
     }
-    if (exp?.status === "loading" && table.status === "error") return { bad: true, text: `The random table did not load: ${table.message}` };
+    if (exp?.status === "loading" && table.status === "error") {
+      return { bad: true, text: table.message === RANDOM_NEEDS_SONIC_PI ? table.message : `The random table did not load: ${table.message}` };
+    }
     if (exp?.status === "loading") return { bad: false, text: "Preparing the random table…" };
     if (exp?.status === "silent") return { bad: true, text: "This code has never been valid: the region is silent." };
     if (exp?.error) return { bad: true, text: exp.error };

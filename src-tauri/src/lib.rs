@@ -308,11 +308,13 @@ fn engine_quit(engine: State<'_, Engine>) {
 #[derive(Default)]
 struct PendingOpens(std::sync::Mutex<Vec<String>>);
 
-/// Sonic Pi's random table for dev playback (debug builds only; see engine/rand_table.rs).
+/// Sonic Pi's random table: the cached copy in a dev build, the installed Sonic Pi's in a release build
+/// (read-only; see engine/rand_table.rs).
 #[tauri::command]
 async fn random_table() -> Result<Vec<f64>, String> {
     let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-    tauri::async_runtime::spawn_blocking(move || rand_table::load_dev(&dir))
+    let home = std::env::var_os("HOME").map(PathBuf::from);
+    tauri::async_runtime::spawn_blocking(move || rand_table::load_for_build(&dir, home.as_deref()))
         .await
         .map_err(|e| e.to_string())?
 }
@@ -388,8 +390,8 @@ mod data_dir_tests {
     use super::*;
     use std::path::Path;
 
-    const APP_DATA: &str = "/home/someone/Library/Application Support/dev.pistudio.app";
-    const DATA_ROOT: &str = "/home/someone/Library/Application Support";
+    const APP_DATA: &str = "/Users/me/Library/Application Support/dev.pistudio.app";
+    const DATA_ROOT: &str = "/Users/me/Library/Application Support";
 
     fn dev() -> PathBuf { Path::new(DATA_ROOT).join("PiStudio Dev") }
 

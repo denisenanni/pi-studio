@@ -64,6 +64,9 @@ export class RandomTable {
   }
 }
 
+/** What the user is told when the installed Sonic Pi has no usable table (the backend's message, too). */
+export const RANDOM_NEEDS_SONIC_PI = "Random functions need Sonic Pi installed on this Mac";
+
 /** The app's loader: the backend's `random_table` command. */
 export function createRandomTable(): RandomTable {
   return new RandomTable(() => invoke<number[]>("random_table"));

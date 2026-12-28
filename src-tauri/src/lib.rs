@@ -236,8 +236,30 @@ fn read_binary_file(path: String) -> Result<tauri::ipc::Response, String> {
     Ok(tauri::ipc::Response::new(bytes))
 }
 
-fn autosave_path(app: &AppHandle) -> Result<std::path::PathBuf, String> {
-    let dir = app.path().app_data_dir().map_err(|e| e.to_string())?;
+/// Where autosave and the sample library live. A release build uses the app's own folder (the owner's songs and
+/// samples). A debug build (a dev run, the tests) uses a separate folder, so it never writes to the real one.
+/// `PISTUDIO_DATA_DIR` overrides both.
+pub fn resolve_data_dir(override_dir: Option<PathBuf>, debug: bool, app_data: &std::path::Path, dev_data: &std::path::Path) -> PathBuf {
+    match override_dir {
+        Some(dir) => dir,
+        None if debug => dev_data.to_path_buf(),
+        None => app_data.to_path_buf(),
+    }
+}
+
+/// The override from `PISTUDIO_DATA_DIR`. An empty value is no override (it would mean the current folder).
+fn data_dir_override(value: Option<std::ffi::OsString>) -> Option<PathBuf> {
+    value.filter(|v| !v.is_empty()).map(PathBuf::from)
+}
+
+fn data_dir(app: &AppHandle) -> tauri::Result<PathBuf> {
+    let app_data = app.path().app_data_dir()?;
+    let dev_data = app.path().data_dir()?.join("PiStudio Dev");
+    Ok(resolve_data_dir(data_dir_override(std::env::var_os("PISTUDIO_DATA_DIR")), cfg!(debug_assertions), &app_data, &dev_data))
+}
+
+fn autosave_path(app: &AppHandle) -> Result<PathBuf, String> {
+    let dir = data_dir(app).map_err(|e| e.to_string())?;
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     Ok(dir.join("autosave.pistudio"))
 }
@@ -318,7 +340,7 @@ pub fn run() {
         .manage(ClosePending::default())
         .manage(PendingOpens::default())
         .setup(|app| {
-            let library = app.path().app_data_dir()?.join("samples");
+            let library = data_dir(app.handle())?.join("samples");
             app.manage(samples::Library::new(library));
             let menu = app_menu::build(app.handle())?;
             app.set_menu(menu)?;
@@ -359,6 +381,45 @@ pub fn run() {
             }
             _ => {}
         });
+}
+
+#[cfg(test)]
+mod data_dir_tests {
+    use super::*;
+    use std::path::Path;
+
+    const APP_DATA: &str = "/home/someone/Library/Application Support/dev.pistudio.app";
+    const DATA_ROOT: &str = "/home/someone/Library/Application Support";
+
+    fn dev() -> PathBuf { Path::new(DATA_ROOT).join("PiStudio Dev") }
+
+    #[test]
+    fn a_release_build_uses_the_apps_own_folder() {
+        let got = resolve_data_dir(None, false, Path::new(APP_DATA), &dev());
+        assert_eq!(got, Path::new(APP_DATA));
+    }
+
+    #[test]
+    fn a_debug_build_uses_its_own_folder_and_never_the_apps_folder() {
+        let got = resolve_data_dir(None, true, Path::new(APP_DATA), &dev());
+        assert_eq!(got, dev());
+        assert_ne!(got, Path::new(APP_DATA));
+        assert!(!got.starts_with(APP_DATA));
+    }
+
+    #[test]
+    fn an_empty_override_is_no_override() {
+        assert_eq!(data_dir_override(Some(std::ffi::OsString::new())), None);
+        assert_eq!(data_dir_override(None), None);
+        assert_eq!(data_dir_override(Some("/tmp/x".into())), Some(PathBuf::from("/tmp/x")));
+    }
+
+    #[test]
+    fn an_explicit_override_wins_in_both_builds() {
+        let over = PathBuf::from("/tmp/pistudio-test-data");
+        assert_eq!(resolve_data_dir(Some(over.clone()), true, Path::new(APP_DATA), &dev()), over);
+        assert_eq!(resolve_data_dir(Some(over.clone()), false, Path::new(APP_DATA), &dev()), over);
+    }
 }
 
 #[cfg(test)]

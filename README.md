@@ -31,7 +31,7 @@ codesign --verify --deep --strict /Applications/PiStudio.app && \
   rm -rf src-tauri/target/release/bundle/macos/PiStudio.app   # build copy removed only after the install verifies (Spotlight would list two)
 ```
 
-The installed app keeps its songs, settings and sample library in `~/Library/Application Support/dev.pistudio.app/`, the same folder the dev version uses (the bundle identifier is the same). Don't run the installed app and `npm run tauri dev` at the same time: both start scsynth on UDP port 57130.
+The installed app keeps its autosave and sample library in `~/Library/Application Support/dev.pistudio.app/`. A dev run (`npm run tauri dev`) uses its own folder, `~/Library/Application Support/PiStudio Dev/`, so it never reads or changes the installed app's files. Window settings (the last song, the Inspector width) are kept per build too, because the dev window and the installed app load from different addresses. Don't run the installed app and `npm run tauri dev` at the same time: both start scsynth on UDP port 57130.
 
 To update: `git pull`, then run the build and install commands again.
 

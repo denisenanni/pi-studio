@@ -12,6 +12,27 @@ Built with Tauri 2, React and TypeScript (Vite). The audio engine (scsynth, its 
 - `npm run test:all` — TypeScript tests, Rust tests and clippy
 - `npm run test:bounce` — realtime bounce tests (close the app first; they boot their own scsynth)
 
+## Build and install (this Mac, unsigned)
+
+The app is built ad hoc (`signingIdentity: "-"` in `src-tauri/tauri.conf.json`): no certificate, no notarization. It runs on the Mac that built it. Requires Node, Rust and Xcode command line tools.
+
+```sh
+npm install
+npm run fetch-engine                      # already run by the build; skips when up to date
+npx tauri build --bundles app             # writes src-tauri/target/release/bundle/macos/PiStudio.app
+```
+
+Install (replace an older copy by moving it to the Trash first, so it can be restored):
+
+```sh
+[ -d /Applications/PiStudio.app ] && mv /Applications/PiStudio.app ~/.Trash/
+ditto src-tauri/target/release/bundle/macos/PiStudio.app /Applications/PiStudio.app
+```
+
+The installed app keeps its songs, settings and sample library in `~/Library/Application Support/dev.pistudio.app/`, the same folder the dev version uses (the bundle identifier is the same). Don't run the installed app and `npm run tauri dev` at the same time: both start scsynth on UDP port 57130.
+
+To update: `git pull`, then run the build and install commands again.
+
 ## Recommended IDE Setup
 
 - [VS Code](https://code.visualstudio.com/) + [Tauri](https://marketplace.visualstudio.com/items?itemName=tauri-apps.tauri-vscode) + [rust-analyzer](https://marketplace.visualstudio.com/items?itemName=rust-lang.rust-analyzer)

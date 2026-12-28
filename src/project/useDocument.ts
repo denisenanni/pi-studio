@@ -33,6 +33,19 @@ const RECENT_KEY = "sx-recent";
 const LAST_KEY = "sx-last-file";
 const MAX_RECENT = 10;
 const AUTOSAVE_MS = 30_000;
+/** How long a queued autosave step may wait for the backend: a write that never answers must not hold back the next clear. */
+const AUTOSAVE_WAIT_MS = 5_000;
+
+/** Resolves with the result when `p` settles, or with undefined after `ms`, or on failure. */
+function settleWithin<T>(p: Promise<T>, ms: number): Promise<T | undefined> {
+  return new Promise((resolve) => {
+    const timer = window.setTimeout(() => resolve(undefined), ms);
+    p.then(
+      (v) => { window.clearTimeout(timer); resolve(v); },
+      () => { window.clearTimeout(timer); resolve(undefined); },
+    );
+  });
+}
 
 type Autosave = { path: string | null; savedAt: string; file: string };
 
@@ -99,6 +112,28 @@ export function useDocument(opts: {
   }, []);
   useEffect(() => { invoke("set_recent_menu", { paths: recent }).catch(() => {}); }, [recent]);
 
+  // Autosave writes and clears go out one at a time, in the order they were asked: a clear never overtakes a write
+  // that was already sent. A write that lands after a clear was asked for is cleared again, so it cannot bring the
+  // old song back at the next start.
+  const autosaveTail = useRef<Promise<unknown>>(Promise.resolve());
+  const clearCount = useRef(0);
+  const queueAutosave = useCallback((cmd: string, args?: Record<string, unknown>): Promise<void> => {
+    if (cmd === "autosave_clear") clearCount.current += 1;
+    const gen = clearCount.current;
+    const step = autosaveTail.current.then(() => {
+      const raw = invoke(cmd, args);
+      if (cmd === "autosave_write") {
+        raw.then(() => undefined, () => undefined).then(() => {
+          if (clearCount.current !== gen) void queueAutosave("autosave_clear");
+        });
+      }
+      return settleWithin(raw, AUTOSAVE_WAIT_MS);
+    });
+    const next = step.then(() => undefined, () => undefined);
+    autosaveTail.current = next;
+    return next;
+  }, []);
+
   const loadProject = useCallback((opened: Project, filePath: string | null) => {
     songSeqRef.current += 1;
     live.current.onBeforeLoad?.();
@@ -133,7 +168,7 @@ export function useDocument(opts: {
     pushRecent(filePath);
     if (proj.name !== name) { markSavedNext.current = true; live.current.dispatch({ type: "setName", name }); }
     else { savedRef.current = proj; force((n) => n + 1); }
-    void invoke("autosave_clear");
+    void queueAutosave("autosave_clear");
     live.current.onMessage(`Saved ${name}.${FILE_EXT}`);
     return true;
   }, [pushRecent]);
@@ -173,6 +208,7 @@ export function useDocument(opts: {
       const text = await invoke<string>("read_text_file", { path: filePath });
       const p = parseProject(text);
       loadProject({ ...p, name: songNameFromPath(filePath) }, filePath);
+      void queueAutosave("autosave_clear");   // the song it replaced is gone (Don't Save), so no recovery copy of it
       return true;
     } catch (err) {
       if (!quiet) live.current.onMessage(String(err).replace(/^Error: /, ""), true);
@@ -190,7 +226,7 @@ export function useDocument(opts: {
   const newSong = useCallback(async () => {
     if (!(await confirmDiscard())) return;
     loadProject(makeEmptyProject(), null);
-    void invoke("autosave_clear");
+    void queueAutosave("autosave_clear");
   }, [confirmDiscard, loadProject]);
 
   // ── Export / import ───────────────────────────────────────────────────────
@@ -264,7 +300,7 @@ export function useDocument(opts: {
         lengthBars: Math.max(base.lengthBars, Math.ceil(end / 8) * 8),
       };
       loadProject(song, null); // clean until edited: the .mid is still on disk, nothing to lose
-      void invoke("autosave_clear");
+      void queueAutosave("autosave_clear");
       live.current.onMessage(`Imported ${r.noteCount} notes on ${r.tracks.length} track${r.tracks.length === 1 ? "" : "s"} from ${fileName}`);
     } catch (err) {
       live.current.onMessage(`Import failed: ${String(err).replace(/^Error: /, "")}`, true);
@@ -279,7 +315,7 @@ export function useDocument(opts: {
     quitting.current = true;
     try {
       if (await confirmDiscard()) {
-        await invoke("autosave_clear");
+        await queueAutosave("autosave_clear");
         await invoke("app_exit");
       }
     } finally {
@@ -381,7 +417,7 @@ export function useDocument(opts: {
             restored = true;
           }
         } catch { /* unreadable autosave: ignore */ }
-        if (!restored) await invoke("autosave_clear");
+        if (!restored) await queueAutosave("autosave_clear");
       }
       // A file from Finder wins over the last song; after a restore it asks before replacing the restored song.
       if (restored) {
@@ -407,7 +443,7 @@ export function useDocument(opts: {
       flushPendingEdits();   // typed text is in the recovery file too
       if (!dirtyRef.current) return;
       const a: Autosave = { path: pathRef.current, savedAt: new Date().toISOString(), file: serializeProject(live.current.project) };
-      void invoke("autosave_write", { contents: JSON.stringify(a) }).catch(() => {});
+      void queueAutosave("autosave_write", { contents: JSON.stringify(a) });
     }, AUTOSAVE_MS);
     return () => window.clearInterval(id);
   }, []);

@@ -17,6 +17,7 @@ import { bounceStart, bounceNotices, transportPlay, transportStop } from "../eng
 import { exportRb } from "./exportRb";
 import { exportMidi } from "./midiFile";
 import type { Project } from "./types";
+import { makeEmptyProject, serializeProject } from "./projectFile";
 import { hasUserSamples, loadUserSample } from "../engine/userSamples";
 
 vi.mock("@tauri-apps/api/window", () => ({ getCurrentWindow: () => ({ setTitle: async () => {} }) }));
@@ -66,9 +67,9 @@ function Harness({ api }: { api: Api }) {
   const doc = useDocument({ project: state.project, dispatch, onMessage: () => {}, onEditCommand: () => {} });
   const pb = usePlayback(state.project, true, false);
   api.current = { doc, pb };
-  const r = state.project.regions.find((x) => x.id === "c")!;
+  const r = state.project.regions.find((x) => x.id === "c");   // gone after New: the editor goes with it
   return <>
-    <CodeEditor key={r.id} project={state.project} region={r} track={state.project.tracks[0]} dispatch={dispatch} />
+    {r && <CodeEditor key={r.id} project={state.project} region={r} track={state.project.tracks[0]} dispatch={dispatch} />}
     <DialogHost />
   </>;
 }
@@ -219,5 +220,95 @@ describe("closing a song frees its user samples", () => {
     expect(vi.mocked(transportStop)).toHaveBeenCalled();
     expect(tauri.callsTo("sample_free_all")).toHaveLength(1);
     expect(hasUserSamples()).toBe(false);
+  });
+});
+
+describe("New and quit: an old song never comes back at the next start", () => {
+  // The autosave file as the Rust side keeps it: a write takes a moment to land.
+  let file: string | null;
+  beforeEach(() => {
+    file = null;
+    localStorage.removeItem("sx-last-file");
+    tauri.handlers.autosave_write = async (a) => {
+      await new Promise((r) => setTimeout(r, 1000));
+      file = String(a.contents);
+    };
+    tauri.handlers.autosave_clear = () => { file = null; };
+    tauri.handlers.autosave_read = () => file;
+  });
+
+  it("New while an autosave write is still running leaves no autosave behind", async () => {
+    await typeNow();
+    // The 30 s autosave starts writing the song; the write has not landed yet when New is chosen.
+    await act(async () => { vi.advanceTimersByTime(30_000); });
+    vi.mocked(message).mockResolvedValue("Don't Save");
+    await menu("new");
+    await act(async () => { vi.advanceTimersByTime(2000); });
+    expect(file).toBeNull();
+  });
+
+  it("New, then quit: the next start finds no autosave and no last song", async () => {
+    localStorage.setItem("sx-last-file", "/work/old.pistudio");
+    await typeNow();
+    await act(async () => { vi.advanceTimersByTime(30_000); });
+    await act(async () => { vi.advanceTimersByTime(2000); });
+    expect(file).not.toBeNull();   // the song was autosaved
+    vi.mocked(message).mockResolvedValue("Don't Save");
+    await menu("new");
+    await menu("quit");
+    await act(async () => { vi.advanceTimersByTime(2000); });
+    expect(file).toBeNull();
+    expect(localStorage.getItem("sx-last-file")).toBeNull();
+    expect(tauri.callsTo("app_exit")).toHaveLength(1);
+  });
+
+  it("Open with Don't Save: the song that was replaced leaves no autosave behind", async () => {
+    await typeNow();
+    await act(async () => { vi.advanceTimersByTime(30_000); });
+    await act(async () => { vi.advanceTimersByTime(2000); });
+    expect(file).not.toBeNull();   // song A is autosaved
+    tauri.handlers.read_text_file = () => serializeProject(makeEmptyProject());
+    vi.mocked(message).mockResolvedValue("Don't Save");
+    vi.mocked(open).mockResolvedValue("/work/b.pistudio");
+    await menu("open");
+    await act(async () => { vi.advanceTimersByTime(2000); });
+    expect(file).toBeNull();   // a crash now must not offer to restore song A
+  });
+
+  it("a write that never answers does not hold back the next clear", async () => {
+    tauri.handlers.autosave_write = () => new Promise(() => {});
+    await typeNow();
+    await act(async () => { vi.advanceTimersByTime(30_000); });
+    vi.mocked(message).mockResolvedValue("Don't Save");
+    await menu("new");
+    await act(async () => { vi.advanceTimersByTime(6000); });
+    expect(tauri.callsTo("autosave_clear").length).toBeGreaterThan(0);
+  });
+
+  it("a write that lands after the clear is cleared again: the old song does not come back", async () => {
+    // The write is slower than the 5 s wait, so the clear runs first; the write then lands and must be cleared again.
+    tauri.handlers.autosave_write = async (a) => {
+      await new Promise((r) => setTimeout(r, 6000));
+      file = String(a.contents);
+    };
+    await typeNow();
+    await act(async () => { vi.advanceTimersByTime(30_000); });
+    vi.mocked(message).mockResolvedValue("Don't Save");
+    await menu("new");
+    // 35 s: the 5 s wait gives up and the clear goes out; 36 s: the write lands after it.
+    await act(async () => { vi.advanceTimersByTime(5_000); });
+    await act(async () => { vi.advanceTimersByTime(1_000); });
+    await act(async () => { vi.advanceTimersByTime(3_000); });
+    expect(file).toBeNull();
+  });
+
+  it("a write that fails does not stop the clear after it", async () => {
+    tauri.handlers.autosave_write = async () => { throw new Error("disk full"); };
+    await typeNow();
+    await act(async () => { vi.advanceTimersByTime(30_000); });
+    vi.mocked(message).mockResolvedValue("Don't Save");
+    await menu("new");
+    await act(async () => { vi.advanceTimersByTime(100); });
+    expect(tauri.callsTo("autosave_clear").length).toBeGreaterThan(0);
   });
 });

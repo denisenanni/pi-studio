@@ -712,6 +712,15 @@ button { font: inherit; color: inherit; }
 /* Sample Inspector rows: the label on the left, the value box on the right (64 px, numbers right-aligned), the unit
    in dim text after it. Dividers only between groups (.sx-sample-group). */
 .sx-sample-group { padding: 3px 0; }
+/* The missing-file notice: the same 10 px inset as the rows below; its button is full width, one line of text. */
+.sx-missing { padding: 6px 10px 8px; font-size: 11px; color: var(--sx-text); line-height: 1.35; }
+.sx-missing p { margin: 0 0 6px; }
+.sx-missing-btn {
+  display: block; width: 100%; height: 22px; padding: 0 8px; box-sizing: border-box;
+  white-space: nowrap; font-size: 11px; color: var(--sx-text);
+  background: var(--sx-bg-3); border: 1px solid var(--sx-line); border-radius: 3px; cursor: pointer;
+}
+.sx-missing-btn:hover { background: var(--sx-bg-2); }
 .sx-sample-group + .sx-sample-group { border-top: 1px solid var(--sx-line); }
 .sx-inspector-option {
   display: grid; grid-template-columns: 1fr 64px 36px 18px; align-items: center; column-gap: 4px;

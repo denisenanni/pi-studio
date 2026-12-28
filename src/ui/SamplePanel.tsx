@@ -120,7 +120,7 @@ export function SamplePanel({ track, project, dispatch, onLocate }: { track: Tra
       {missing ? (
         <div className="sx-missing" role="status">
           <p>&quot;{missing}&quot; is missing. The track is silent until you locate the file. Importing the same file also reconnects it.</p>
-          {onLocate && <button type="button" className="sx-mini-btn" onClick={onLocate}>Locate file…</button>}
+          {onLocate && <button type="button" className="sx-missing-btn" onClick={onLocate}>Locate file…</button>}
         </div>
       ) : (
         <Waveform view={view} grips={grips} />

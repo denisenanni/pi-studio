@@ -27,6 +27,8 @@ Install (replace an older copy by moving it to the Trash first, so it can be res
 ```sh
 [ -d /Applications/PiStudio.app ] && mv /Applications/PiStudio.app ~/.Trash/
 ditto src-tauri/target/release/bundle/macos/PiStudio.app /Applications/PiStudio.app
+codesign --verify --deep --strict /Applications/PiStudio.app && \
+  rm -rf src-tauri/target/release/bundle/macos/PiStudio.app   # build copy removed only after the install verifies (Spotlight would list two)
 ```
 
 The installed app keeps its songs, settings and sample library in `~/Library/Application Support/dev.pistudio.app/`, the same folder the dev version uses (the bundle identifier is the same). Don't run the installed app and `npm run tauri dev` at the same time: both start scsynth on UDP port 57130.
